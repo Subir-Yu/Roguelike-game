@@ -1,12 +1,13 @@
 class_name Player
 extends Node2D
-## The wandering swordsman: movement, stats, weapons and XP. All attacks are
+## The wandering hero: movement, stats, weapons and XP. All attacks are
 ## fired automatically; the player only steers and chooses level-up boons.
 
 signal leveled_up(count: int)
 signal stats_changed
 
 const STEP_INTERVAL: float = 0.28
+const MAGNET_PICKUP_MULT: float = 1.6
 
 var game: Node = null
 var alive: bool = true
@@ -14,6 +15,8 @@ var hp: float = 100.0
 var level: int = 1
 var xp: float = 0.0
 var xp_to_next: float = 16.0
+var character_id: String = "swordsman"
+var magnet_time: float = 0.0
 var weapons: Dictionary = {"moon_slash": 1}
 var passives: Dictionary = {}
 
@@ -32,6 +35,14 @@ var camera: Camera2D
 
 func setup(game_ref: Node) -> void:
 	game = game_ref
+	var meta: Node = get_node_or_null("/root/MetaProgression")
+	if meta != null and meta.has_method("get_selected_character"):
+		character_id = str(meta.get_selected_character())
+	# The default blade is replaced with the hero's starting weapon unless a
+	# caller already supplied a custom arsenal before setup.
+	if weapons.size() == 1 and weapons.has("moon_slash") and int(weapons["moon_slash"]) == 1:
+		var start_id: String = str(character_cfg().get("start_weapon", "moon_slash"))
+		weapons = {start_id: 1}
 	_build_visuals()
 	hp = max_hp()
 	_timers = {}
@@ -40,6 +51,7 @@ func setup(game_ref: Node) -> void:
 
 
 func _build_visuals() -> void:
+	var cfg: Dictionary = character_cfg()
 	shadow = Sprite2D.new()
 	shadow.texture = ArtRegistry.texture("vfx/shadow", "res://assets/art/vfx/shadow.png")
 	shadow.position = Vector2(0, -1)
@@ -48,14 +60,12 @@ func _build_visuals() -> void:
 
 	sprite = AnimatedSprite2D.new()
 	sprite.sprite_frames = ArtRegistry.sprite_frames(
-		"res://assets/art/characters/swordsman/frames",
-		[
-			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 6.0, "loop": true},
-			{"name": "run", "prefix": "walk_", "count": 4, "fps": 10.0, "loop": true},
-		],
-		"characters/swordsman"
+		str(cfg.get("frames", "res://assets/art/characters/swordsman/frames")),
+		cfg.get("anims", []),
+		str(cfg.get("art_key", "characters/swordsman"))
 	)
-	sprite.offset = Vector2(0, -19)
+	sprite.offset = Vector2(0, float(cfg.get("sprite_offset_y", -19.0)))
+	sprite.scale = Vector2.ONE * float(cfg.get("sprite_scale", 1.0))
 	sprite.position = Vector2(0, 0)
 	add_child(sprite)
 	sprite.play("idle")
@@ -70,13 +80,21 @@ func _build_visuals() -> void:
 
 
 # ------------------------------------------------------------------ stats
+func character_cfg() -> Dictionary:
+	return GameData.character_cfg(character_id)
+
+
+func display_name() -> String:
+	return str(character_cfg().get("name", "孤刃客"))
+
+
 func max_hp() -> float:
 	# 境界淬体：每升一重也加一点气血，后期即使升级变慢，也不会被怪潮一轮带走。
-	return GameData.PLAYER_START_HP + 20.0 * float(passives.get("qi_blood", 0)) + 2.0 * float(level - 1)
+	return float(character_cfg().get("hp", GameData.PLAYER_START_HP)) + 20.0 * float(passives.get("qi_blood", 0)) + 2.0 * float(level - 1)
 
 
 func move_speed() -> float:
-	return GameData.PLAYER_BASE_SPEED * (1.0 + 0.08 * float(passives.get("light_step", 0)) + 0.008 * float(level - 1))
+	return float(character_cfg().get("speed", GameData.PLAYER_BASE_SPEED)) * (1.0 + 0.08 * float(passives.get("light_step", 0)) + 0.008 * float(level - 1))
 
 
 ## Each realm (level) slightly tempers body and blade, so even as level-ups slow
@@ -86,19 +104,36 @@ func mastery_multiplier() -> float:
 
 
 func damage_mult() -> float:
-	return (1.0 + 0.12 * float(passives.get("keen_eye", 0))) * mastery_multiplier()
+	var base: float = float(character_cfg().get("damage_mult", 1.0))
+	return base * (1.0 + 0.12 * float(passives.get("keen_eye", 0))) * (1.0 + 0.05 * float(passives.get("soul_siphon", 0))) * mastery_multiplier()
 
 
 func crit_chance() -> float:
-	return 0.05 + 0.03 * float(passives.get("keen_eye", 0))
+	return float(character_cfg().get("crit_bonus", 0.0)) + 0.05 + 0.03 * float(passives.get("keen_eye", 0))
 
 
 func attack_speed_mult() -> float:
-	return 1.0 + 0.08 * float(passives.get("swift_blade", 0))
+	return float(character_cfg().get("attack_speed_mult", 1.0)) * (1.0 + 0.08 * float(passives.get("swift_blade", 0)))
 
 
 func pickup_radius() -> float:
-	return GameData.PLAYER_START_PICKUP * (1.0 + 0.20 * float(passives.get("spirit_gather", 0)))
+	var radius: float = GameData.PLAYER_START_PICKUP * float(character_cfg().get("pickup_mult", 1.0)) * (1.0 + 0.20 * float(passives.get("spirit_gather", 0)))
+	if magnet_time > 0.0:
+		radius *= MAGNET_PICKUP_MULT
+	return radius
+
+
+func activate_magnet(seconds: float = 10.0) -> void:
+	magnet_time = maxf(magnet_time, seconds)
+	stats_changed.emit()
+
+
+func coin_gain_multiplier() -> float:
+	return 1.0 + 0.20 * float(passives.get("gilded_luck", 0))
+
+
+func kill_heal() -> float:
+	return 0.15 * float(passives.get("soul_siphon", 0))
 
 
 func xp_mult() -> float:
@@ -115,7 +150,7 @@ func regen_per_second() -> float:
 
 ## Luck drives both fusion-roll chance and how often catalyst weapons appear.
 func luck() -> float:
-	return GameData.BASE_LUCK + GameData.LUCK_PER_STACK * float(passives.get("lucky_star", 0))
+	return float(character_cfg().get("luck_bonus", 0.0)) + GameData.BASE_LUCK + GameData.LUCK_PER_STACK * float(passives.get("lucky_star", 0)) + 4.0 * float(passives.get("gilded_luck", 0))
 
 
 # ------------------------------------------------------------------- xp
@@ -217,6 +252,8 @@ func restore_snapshot(snapshot: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if not alive or game == null:
 		return
+	if magnet_time > 0.0:
+		magnet_time = maxf(0.0, magnet_time - delta)
 	if invuln > 0.0:
 		invuln = maxf(0.0, invuln - delta)
 	if _hit_flash > 0.0:

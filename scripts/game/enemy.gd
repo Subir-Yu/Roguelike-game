@@ -21,6 +21,7 @@ var contact_cd: float = 0.85
 var body_scale: float = 1.0
 var is_boss: bool = false
 var is_final_boss: bool = false
+var is_elite: bool = false
 var alive: bool = true
 
 var _hit_flash: float = 0.0
@@ -38,13 +39,15 @@ var _telegraph_color: Color = Color(1.0, 0.45, 0.35)
 var _cast_windup: float = 0.5
 var _projectile_damage: float = 12.0
 var _after_dash_volley: bool = false
+var _base_modulate: Color = Color.WHITE
+var _elite_aura: Sprite2D = null
 
 var sprite: AnimatedSprite2D
 var shadow: Sprite2D
 var telegraph: Sprite2D
 
 
-func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: float = 1.0, boss_conf: Dictionary = {}) -> void:
+func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: float = 1.0, boss_conf: Dictionary = {}, elite: bool = false) -> void:
 	game = game_ref
 	kind = kind_id
 	cfg = GameData.ENEMIES[kind]
@@ -74,6 +77,17 @@ func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: floa
 		radius = float(cfg["radius"])
 		if bool(cfg.get("ranged", false)):
 			_cast_cd = game.rng.randf_range(0.6, 2.2)
+		if elite:
+			is_elite = true
+			max_hp *= 6.5
+			speed *= 0.92
+			damage *= 1.35
+			ranged_damage *= 1.25
+			xp_value = int(round(float(xp_value) * 6.0))
+			radius *= 1.25
+			body_scale *= 1.32
+			display_name = "精英·" + display_name
+			_base_modulate = Color(1.08, 1.0, 0.86, 1.0)
 	hp = max_hp
 	_contact_cd = game.rng.randf_range(0.15, 0.5)
 	_build_visuals()
@@ -95,6 +109,14 @@ func _build_visuals() -> void:
 		telegraph.modulate = Color(_telegraph_color.r, _telegraph_color.g, _telegraph_color.b, 0.0)
 		telegraph.z_index = -1
 		add_child(telegraph)
+
+	if is_elite:
+		_elite_aura = Sprite2D.new()
+		_elite_aura.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
+		_elite_aura.position = Vector2(0, -14.0 * body_scale)
+		_elite_aura.scale = Vector2(0.72, 0.72) * body_scale
+		_elite_aura.modulate = Color(1.0, 0.76, 0.28, 0.55)
+		add_child(_elite_aura)
 
 	sprite = AnimatedSprite2D.new()
 	var anims: Array = []
@@ -147,7 +169,9 @@ func _process(delta: float) -> void:
 		_hit_flash -= delta
 		sprite.modulate = Color(1.85, 1.55, 1.45, 1.0)
 	else:
-		sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		sprite.modulate = _base_modulate
+	if _elite_aura != null:
+		_elite_aura.modulate.a = 0.48 + 0.16 * sin(Time.get_ticks_msec() * 0.006 + float(get_instance_id() % 100))
 	_contact_cd = maxf(0.0, _contact_cd - delta)
 
 	var to_player: Vector2 = player.global_position - global_position

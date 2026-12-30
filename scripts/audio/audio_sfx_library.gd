@@ -30,6 +30,10 @@ const WEAPON_SFX: Dictionary = {
 	"sun_blaze": "weapon_sun_blaze",
 	"bamboo_domain": "weapon_bamboo_domain",
 	"blossom_gale": "weapon_blossom_gale",
+	"blood_blade": "weapon_blood_blade",
+	"coin_darts": "weapon_coin_darts",
+	"blood_river": "weapon_blood_river",
+	"money_storm": "weapon_money_storm",
 }
 
 const FOOTSTEP_SFX: Array = ["footstep_a", "footstep_b"]
@@ -43,7 +47,7 @@ const SFX: Dictionary = {
 	"weapon_thunder_seal": {"label": "雷符", "volume_db": -4.5},
 	"weapon_flame_talisman": {"label": "烈焰符", "volume_db": -4.5},
 	"weapon_bamboo_swords": {"label": "青竹剑", "volume_db": -5.5},
-	"weapon_peach_boomerang": {"label": "桃花回旋镖", "volume_db": -6.0},
+	"weapon_peach_boomerang": {"label": "桃花飞旋镖", "volume_db": -6.0},
 	"weapon_moon_eclipse": {"label": "月蚀", "volume_db": -2.5},
 	"weapon_pear_storm": {"label": "梨花暴雨", "volume_db": -3.5},
 	"weapon_moon_singularity": {"label": "月之奇点", "volume_db": -2.5},
@@ -52,6 +56,10 @@ const SFX: Dictionary = {
 	"weapon_sun_blaze": {"label": "大日金焰", "volume_db": -2.0},
 	"weapon_bamboo_domain": {"label": "万竹剑域", "volume_db": -3.0},
 	"weapon_blossom_gale": {"label": "落英花信", "volume_db": -4.0},
+	"weapon_blood_blade": {"label": "血饮刀", "volume_db": -5.5},
+	"weapon_coin_darts": {"label": "铜钱镖", "volume_db": -6.0},
+	"weapon_blood_river": {"label": "血河", "volume_db": -2.5},
+	"weapon_money_storm": {"label": "钱通神", "volume_db": -3.0},
 	"footstep_a": {"label": "足音·甲", "volume_db": -22.0},
 	"footstep_b": {"label": "足音·乙", "volume_db": -22.0},
 	"enemy_hit": {"label": "命中", "volume_db": -12.0},
@@ -61,10 +69,13 @@ const SFX: Dictionary = {
 	"player_die": {"label": "陨落", "volume_db": -2.0},
 	"pickup_xp": {"label": "拾取修为", "volume_db": -16.0},
 	"pickup_heal": {"label": "拾取回春", "volume_db": -8.0},
+	"pickup_magnet": {"label": "拾取聚灵符", "volume_db": -7.0},
 	"level_up": {"label": "境界突破", "volume_db": -5.0},
 	"upgrade_pick": {"label": "择取秘技", "volume_db": -8.0},
 	"ultimate_ready": {"label": "孤月斩就绪", "volume_db": -7.0},
 	"ultimate_cast": {"label": "孤月斩", "volume_db": -0.5},
+	"ultimate_sunfire": {"label": "赤霄敕", "volume_db": -0.5},
+	"ultimate_myriad": {"label": "万剑归宗", "volume_db": -0.5},
 	"boss_spawn": {"label": "Boss 现身", "volume_db": -1.5},
 	"boss_cast": {"label": "Boss 冲锋", "volume_db": -4.0},
 	"boss_enrage": {"label": "Boss 狂暴", "volume_db": -1.0},
@@ -101,6 +112,10 @@ static func build(sfx_id: String) -> AudioStreamWAV:
 		"weapon_sun_blaze": samples = _weapon_sun_blaze(rng)
 		"weapon_bamboo_domain": samples = _weapon_bamboo_domain(rng)
 		"weapon_blossom_gale": samples = _weapon_blossom_gale(rng)
+		"weapon_blood_blade": samples = _weapon_blood_blade(rng)
+		"weapon_coin_darts": samples = _weapon_coin_darts(rng)
+		"weapon_blood_river": samples = _weapon_blood_river(rng)
+		"weapon_money_storm": samples = _weapon_money_storm(rng)
 		"footstep_a": samples = _footstep(rng, 0)
 		"footstep_b": samples = _footstep(rng, 1)
 		"enemy_hit": samples = _enemy_hit(rng)
@@ -110,10 +125,13 @@ static func build(sfx_id: String) -> AudioStreamWAV:
 		"player_die": samples = _player_die(rng)
 		"pickup_xp": samples = _pickup_xp(rng)
 		"pickup_heal": samples = _pickup_heal(rng)
+		"pickup_magnet": samples = _pickup_magnet(rng)
 		"level_up": samples = _level_up(rng)
 		"upgrade_pick": samples = _upgrade_pick(rng)
 		"ultimate_ready": samples = _ultimate_ready(rng)
 		"ultimate_cast": samples = _ultimate_cast(rng)
+		"ultimate_sunfire": samples = _ultimate_sunfire(rng)
+		"ultimate_myriad": samples = _ultimate_myriad(rng)
 		"boss_spawn": samples = _boss_spawn(rng)
 		"boss_cast": samples = _boss_cast(rng)
 		"boss_enrage": samples = _boss_enrage(rng)
@@ -829,6 +847,142 @@ static func _weapon_blossom_gale(rng: RandomNumberGenerator) -> PackedFloat32Arr
 
 
 # ============================================================ footsteps & small feedback
+# ==================================================== expansion weapons (v2)
+## 血饮刀：贴腕一抹的湿重刀风，伴随血珠坠地的低沉“嗒”声。
+static func _weapon_blood_blade(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(0.36)
+	_stamp_partials(buf, 0.0, 0.26, 0.002, [[520.0, 0.32, 18.0], [780.0, 0.22, 24.0], [1560.0, 0.12, 30.0]])
+	_stamp_partials(buf, 0.055, 0.20, 0.001, [[1040.0, 0.24, 30.0], [2080.0, 0.15, 44.0]])
+	var lp := 0.0
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var n: float = rng.randf_range(-1.0, 1.0)
+		lp += (n - lp) * 0.16
+		var env: float = minf(1.0, t / 0.012) * exp(-t * 12.0)
+		buf[i] += (lp * 1.8 + n * 0.34 * exp(-t * 34.0) * (0.6 + 0.4 * sin(TAU * 38.0 * t))) * env
+	return buf
+
+
+## 血河：成片血浪翻涌而过，四道刀光叠成一条悠长的暗红潮汐。
+static func _weapon_blood_river(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(0.78)
+	_stamp_partials(buf, 0.0, 0.64, 0.004, [[146.8, 0.34, 4.2], [220.0, 0.26, 5.2], [293.6, 0.2, 6.5], [440.0, 0.12, 8.5]])
+	_stamp_partials(buf, 0.16, 0.46, 0.003, [[587.3, 0.24, 10.0], [880.0, 0.16, 16.0]])
+	var lp_hi := 0.0
+	var lp_lo := 0.0
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var n: float = rng.randf_range(-1.0, 1.0)
+		var swell: float = clampf(t / 0.68, 0.0, 1.0)
+		var sweep: float = sin(PI * swell)
+		var fc: float = 360.0 + 1900.0 * sweep
+		lp_hi += (n - lp_hi) * clampf(1.0 - exp(-TAU * fc / sr), 0.01, 0.92)
+		lp_lo += (n - lp_lo) * clampf(1.0 - exp(-TAU * 120.0 / sr), 0.01, 0.9)
+		var env: float = minf(1.0, t / 0.02) * pow(maxf(0.0, sin(PI * swell)), 0.7)
+		var pulse: float = 0.62 + 0.38 * pow(sin(TAU * 4.6 * t), 2.0)
+		buf[i] += (lp_hi - lp_lo) * env * pulse * 1.55
+	return buf
+
+
+## 铜钱镖：两枚方孔铜钱先后甩出，清脆的金属相击伴着短促破空。
+static func _weapon_coin_darts(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(0.34)
+	_stamp_partials(buf, 0.0, 0.2, 0.0008, [[2480.0, 0.32, 28.0], [3720.0, 0.22, 34.0], [4960.0, 0.12, 42.0]])
+	_stamp_partials(buf, 0.045, 0.19, 0.0008, [[2960.0, 0.3, 30.0], [4440.0, 0.2, 38.0], [5920.0, 0.1, 50.0]])
+	var hp := 0.0
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var n: float = rng.randf_range(-1.0, 1.0)
+		hp += (n - hp) * 0.72
+		var tick: float = exp(-t * 66.0)
+		if t >= 0.045:
+			tick += 0.6 * exp(-(t - 0.045) * 82.0)
+		buf[i] += (n - hp) * tick * 0.48
+	return buf
+
+
+## 钱通神：十数枚铜钱旋成金色钱雨，叮当连响、此起彼落。
+static func _weapon_money_storm(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(1.02)
+	for k in range(14):
+		var st: float = float(k) * 0.058 + rng.randf_range(0.0, 0.014)
+		var base: float = rng.randf_range(2100.0, 3900.0)
+		_stamp_partials(buf, st, 0.25, 0.0008, [[base, 0.24, 30.0], [base * 1.5, 0.15, 38.0], [base * 2.02, 0.08, 52.0]])
+	var lp_hi := 0.0
+	var lp_lo := 0.0
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var n: float = rng.randf_range(-1.0, 1.0)
+		var swell: float = sin(PI * clampf(t / 0.96, 0.0, 1.0))
+		var fc: float = 480.0 + 2600.0 * swell
+		lp_hi += (n - lp_hi) * clampf(1.0 - exp(-TAU * fc / sr), 0.01, 0.94)
+		lp_lo += (n - lp_lo) * clampf(1.0 - exp(-TAU * 400.0 / sr), 0.01, 0.9)
+		buf[i] += (lp_hi - lp_lo) * swell * 1.0
+	return buf
+
+
+# ============================================================== dlc utility
+## 聚灵符：一声清亮风铃般的符纸展开音。
+static func _pickup_magnet(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(0.46)
+	_stamp_partials(buf, 0.0, 0.4, 0.002, [[1174.7, 0.3, 8.5], [1568.0, 0.22, 10.0], [2349.3, 0.15, 15.0]])
+	_stamp_partials(buf, 0.07, 0.34, 0.002, [[1760.0, 0.26, 10.0], [2637.0, 0.16, 16.0]])
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var n: float = rng.randf_range(-1.0, 1.0)
+		buf[i] += n * exp(-t * 42.0) * 0.25
+	return buf
+
+
+## 赤霄敕：四道焚天敕令接连炸落，低频火雷裹着灼热风噪。
+static func _ultimate_sunfire(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(1.7)
+	for k in range(4):
+		var st: float = float(k) * 0.4
+		var accent: float = 1.0 if k == 0 else 0.72
+		_stamp_partials(buf, st, 0.72, 0.003, [[62.0 * accent, 0.5, 3.0], [93.0, 0.36, 3.8], [124.5, 0.3, 4.6], [186.0, 0.2, 5.5], [372.0, 0.12, 7.5]])
+		_stamp_partials(buf, st + 0.012, 0.42, 0.001, [[740.0, 0.16, 11.0], [1480.0, 0.12, 16.0]])
+	var lp_warm := 0.0
+	var lp_hi := 0.0
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var n: float = rng.randf_range(-1.0, 1.0)
+		lp_warm += (n - lp_warm) * 0.1
+		lp_hi += (n - lp_hi) * 0.55
+		var env: float = minf(1.0, t / 0.02) * exp(-t * 2.6)
+		var crackle: float = (n - lp_hi) * 0.55 * (0.5 + 0.5 * sin(TAU * 11.0 * t)) * exp(-t * 5.5)
+		buf[i] += (lp_warm * 0.85 + crackle) * env
+	return buf
+
+
+## 万剑归宗：十声剑鸣由低至高环列成阵，最后归于一记清越的长吟。
+static func _ultimate_myriad(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(2.55)
+	for k in range(10):
+		var st: float = float(k) * 0.25
+		var f: float = 146.8 * pow(2.0, float(k % 5) / 5.0) * 2.0
+		_stamp_partials(buf, st, 0.86, 0.0015, [[f, 0.32, 5.5], [f * 2.01, 0.18, 8.0], [f * 3.97, 0.1, 12.0], [f * 6.02, 0.05, 18.0]])
+		_stamp_partials(buf, st + 0.006, 0.18, 0.0008, [[f * 4.0, 0.16, 30.0]])
+	_stamp_partials(buf, 2.25, 0.28, 0.002, [[293.6, 0.36, 9.0], [586.3, 0.28, 12.0], [1174.7, 0.16, 20.0]])
+	var lp_hi := 0.0
+	var lp_lo := 0.0
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var n: float = rng.randf_range(-1.0, 1.0)
+		var swell: float = sin(PI * clampf(t / 2.45, 0.0, 1.0))
+		lp_hi += (n - lp_hi) * clampf(1.0 - exp(-TAU * (520.0 + 2200.0 * swell) / sr), 0.01, 0.93)
+		lp_lo += (n - lp_lo) * clampf(1.0 - exp(-TAU * 150.0 / sr), 0.01, 0.9)
+		buf[i] += (lp_hi - lp_lo) * swell * 0.95
+	return buf
+
+
 static func _footstep(rng: RandomNumberGenerator, variant: int) -> PackedFloat32Array:
 	var sr: float = float(Synth.SFX_RATE)
 	var buf := _buf(0.20)

@@ -1,5 +1,5 @@
 extends SceneTree
-## 无人值守整局模拟：60 FPS 固定步长 + 3 倍速，约 25 秒跑完 6 分钟流程。
+## 无人值守整局模拟：60 FPS 固定步长 + 3 倍速，跑完 12 分钟流程。
 ## 用法（在项目根目录）：
 ##   HOME=/tmp/mingyue_test MINGYUE_SAVE_PATH=/tmp/mingyue_test/progress.cfg \
 ##     godot --headless --path . --fixed-fps 60 --script tests/sim_full_run.gd
@@ -31,8 +31,8 @@ func _choose() -> void:
 	var choices: Array = game._active_choices
 	if choices.is_empty():
 		return
-	# 接近正常玩家的取舍：见“神兵合成”必拿；前期先集中培养 2 把主兵器，
-	# 血量与催化剂到位后再补新兵器，最后补心法。池子快空时才会出现调息。
+	# 接近正常玩家的取舍：见“神兵合成”必拿；优先培养有催化剂的新兵器，
+	# 逐步凑满 6 把兵器并补齐催化剂，残血时才会调息。
 	var weapons_owned: int = game.player.weapons.size()
 	var pick: Dictionary = choices[0]
 	var best_score: int = -1
@@ -43,24 +43,35 @@ func _choose() -> void:
 		var score: int = 0
 		var hp_ratio: float = game.player.hp / maxf(1.0, game.player.max_hp())
 		if bool(c.get("is_evolution", false)):
-			score = 220
+			score = 1000
 		elif kind == "rest":
-			score = 150 if hp_ratio < 0.45 else 1
+			score = 240 if hp_ratio < 0.5 else 1
 		elif kind == "passive":
 			score = 54
 			var cat_state: Dictionary = _catalyst_state(cid)
 			if bool(cat_state.get("owned", false)) and int(cat_state.get("have", 0)) < int(cat_state.get("need", 3)):
-				score = 164 if bool(cat_state.get("maxed", false)) else 112
+				score = 190 if bool(cat_state.get("maxed", false)) else 132
+			# 已有还未配催化剂的新兵器时，优先把它的催化剂拿上。
+			var wanted_by_new: bool = false
+			for base_id in GameData.WEAPON_ORDER:
+				var w: Dictionary = GameData.WEAPONS[base_id]
+				if str(w.get("evolve_passive", "")) == cid and int(game.player.weapons.get(base_id, 0)) > 0 and not game.player.weapons.has(str(w.get("evolves_to", ""))):
+					wanted_by_new = true
+			if wanted_by_new and int(game.player.passives.get(cid, 0)) < 3:
+				score = 140
 			if hp_ratio < 0.5 and cid in ["qi_blood", "breath", "iron_robe", "light_step"]:
 				score += 26
 		elif kind == "weapon":
 			if is_new:
-				score = 108 if weapons_owned < 2 else (74 if weapons_owned < 4 else (48 if weapons_owned < int(GameData.MAX_WEAPONS) else -1))
+				score = 108 if weapons_owned < 2 else (86 if weapons_owned < 4 else (66 if weapons_owned < int(GameData.MAX_WEAPONS) else -1))
+				var catalyst: String = str(GameData.WEAPONS[cid].get("evolve_passive", ""))
+				if int(game.player.passives.get(catalyst, 0)) > 0:
+					score += 55
 			else:
-				score = 118
+				score = 126
 				var pid: String = str(GameData.WEAPONS[cid].get("evolve_passive", ""))
 				if pid != "" and int(game.player.weapons.get(cid, 0)) >= 3 and int(game.player.passives.get(pid, 0)) < int(GameData.WEAPONS[cid].get("evolve_passive_level", 3)):
-					score = 92
+					score = 100
 				if score < 0:
 					continue
 		if score > best_score:
@@ -93,7 +104,7 @@ func _catalyst_state(pid: String) -> Dictionary:
 func _total_xp(level: int, remainder: float) -> float:
 	var total: float = remainder
 	for l in range(1, level):
-		total += 8.0 + 2.0 * float(l) + float(l * l) + 0.015 * pow(float(l), 3) + 0.008 * pow(float(l), 4)
+		total += game.player.xp_needed(l)
 	return total
 
 func _run() -> void:
@@ -105,13 +116,15 @@ func _run() -> void:
 		OS.set_environment("MINGYUE_SEED", "1")
 	print("SIM_SEED=" + OS.get_environment("MINGYUE_SEED"))
 	Engine.time_scale = 3.0
+	var meta: Node = root.get_node_or_null("MetaProgression")
+	var coins_before: int = int(meta.coins) if meta != null else 0
 	game = load("res://scenes/game/game.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
 	var dir_idx := 0
 	var dirs := [Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1)]
 	_set_move(dirs[0])
-	while frame < 9000:
+	while frame < 17000:
 		await process_frame
 		frame += 1
 		if game.state == game.State.RESULT:
@@ -137,15 +150,26 @@ func _run() -> void:
 			if danger.length() > 0.35:
 				move_dir = (move_dir * 0.55 + danger.normalized() * 1.6).normalized()
 			_set_move(move_dir)
+			# 模拟玩家在蓄满后及时按空格：附近有敌人时释放当前装备的大招。
+			if game._ultimate_charge >= game.ULT_MAX and game._ult_pulses_left <= 0 and not game.enemies.is_empty():
+				var near: bool = false
+				for e in game.enemies:
+					if is_instance_valid(e) and e.alive and e.center().distance_to(game.player.global_position) < 250.0:
+						near = true
+						break
+				if near and frame % 12 == 0:
+					game._try_cast_ultimate()
 		if game.elapsed - last_report >= 10.0 or game.elapsed < last_report:
 			last_report = game.elapsed
-			print("T %.1f hp %.0f/%.0f lvl %d xp_total %.0f kills %d enemies %d proj %d pickups %d pools %d boss %s phase_hud=[%s]" % [game.elapsed, game.player.hp, game.player.max_hp(), game.player.level, _total_xp(game.player.level, game.player.xp), game.kills, game.enemies.size(), game.projectiles.size(), game.pickups.size(), game.pools.size(), (str(game._boss.display_name) + ":" + str(int(game._boss.hp)) if game._boss != null else "-"), game._phase_label.text])
-		if frame > 8000:
+			print("T %.1f hp %.0f/%.0f lvl %d xp_total %.0f kills %d coins %d enemies %d proj %d pickups %d pools %d boss %s phase_hud=[%s]" % [game.elapsed, game.player.hp, game.player.max_hp(), game.player.level, _total_xp(game.player.level, game.player.xp), game.kills, game.coins, game.enemies.size(), game.projectiles.size(), game.pickups.size(), game.pools.size(), (str(game._boss.display_name) + ":" + str(int(game._boss.hp)) if game._boss != null else "-"), game._phase_label.text])
+		if frame > 15800:
 			print("TIMEOUT")
 			break
 	_set_move(Vector2.ZERO)
-	var ok: bool = game.state == game.State.RESULT and bool(game._result_victory)
-	print("RESULT state=%d victory=%s elapsed=%.2f kills=%d level=%d weapons=%s passives=%s" % [game.state, str(game._result_victory), game.elapsed, game.kills, game.player.level, str(game.player.weapons), str(game.player.passives)])
+	var coins_credited: bool = meta != null and int(meta.coins) == coins_before + int(game.coins)
+	print("COINS_PERSISTED=%s run_coins=%d total_coins=%d" % [str(coins_credited), int(game.coins), int(meta.coins) if meta != null else -1])
+	var ok: bool = game.state == game.State.RESULT and bool(game._result_victory) and coins_credited
+	print("RESULT state=%d victory=%s elapsed=%.2f kills=%d coins=%d level=%d weapons=%s passives=%s" % [game.state, str(game._result_victory), game.elapsed, game.kills, game.coins, game.player.level, str(game.player.weapons), str(game.player.passives)])
 	if not ok:
 		print("FAILED: full run did not reach the victory result within the simulation window")
 	quit(0 if ok else 1)

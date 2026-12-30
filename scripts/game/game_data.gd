@@ -3,8 +3,8 @@ extends RefCounted
 ## Static design data for 《孤刃长夜》. Keeping numbers and copy in one place
 ## makes balance passes and future data-driven content easy to add.
 
-const RUN_DURATION := 360.0
-const FINAL_BOSS_TIME := 300.0
+const RUN_DURATION := 720.0
+const FINAL_BOSS_TIME := 660.0
 const CAMERA_ZOOM := 2.0
 const GROUND_TILE := 64.0
 
@@ -19,6 +19,16 @@ const LUCK_PER_STACK := 8.0
 const EVO_CHANCE_BASE := 0.35
 const EVO_CHANCE_PER_LUCK := 0.015
 const EVO_CHANCE_CAP := 0.95
+
+# ------------------------------------------------------------- meta growth
+const ULT_MAX_UPGRADE := 4
+const ULT_CHARGE_STEP := 0.25
+const ULT_DAMAGE_STEP := 0.30
+const ULT_RANGE_STEP := 0.15
+const ULT_UPGRADE_BASE_COST := {"charge": 40, "damage": 55, "range": 35}
+const ULT_STAT_ORDER: Array[String] = ["charge", "damage", "range"]
+const ULT_STAT_NAMES := {"charge": "蓄力", "damage": "伤害", "range": "范围"}
+const VICTORY_COIN_BONUS := 60
 
 # ------------------------------------------------------------- projectiles
 ## kind -> frame directory; ArtRegistry checks ai_generated/<art key>/<frame>.png first.
@@ -50,6 +60,7 @@ const PROJECTILE_ART_KEYS := {
 const WEAPON_ORDER: Array[String] = [
 	"moon_slash", "pear_rain", "moon_ring", "gourd_venom",
 	"thunder_seal", "flame_talisman", "bamboo_swords", "peach_boomerang",
+	"blood_blade", "coin_darts",
 ]
 
 const WEAPONS := {
@@ -187,15 +198,15 @@ const WEAPONS := {
 		"intro": "万竹听令，剑域之中片叶皆兵。",
 		"evolve_passive": "light_step", "evolve_passive_level": 3,
 	},
-	# ---- 桃花回风镖 → 落樱风暴（福缘）
+	# ---- 桃花飞旋镖 → 落樱风暴（福缘）
 	"peach_boomerang": {
-		"name": "桃花回风镖", "glyph": "镖", "color": Color("#ff9ec2"), "family": "peach_boomerang", "max_level": 5,
+		"name": "桃花飞旋镖", "glyph": "镖", "color": Color("#ff9ec2"), "family": "peach_boomerang", "max_level": 5,
 		"cooldown": [1.80, 1.70, 1.60, 1.50, 1.40],
 		"damage": [16.0, 22.0, 30.0, 39.0, 50.0],
 		"count": [2, 2, 3, 3, 4], "pierce": [4, 4, 5, 5, 6],
 		"range": 320.0, "speed": 380.0, "spread_deg": 34.0, "hit_radius": 16.0,
 		"spin": 13.0, "scale": 0.85, "tint": Color("#ffb7d5"),
-		"intro": "掷出桃花镖，去而复返，来回穿敌。",
+		"intro": "掷出桃花镖，去而折返，往复穿敌。",
 		"evolves_to": "blossom_gale", "evolve_passive": "lucky_star", "evolve_passive_level": 3,
 	},
 	"blossom_gale": {
@@ -204,8 +215,48 @@ const WEAPONS := {
 		"cooldown": [0.72], "damage": [88.0], "count": [8], "pierce": [9],
 		"range": 360.0, "speed": 430.0, "radial": true, "hit_radius": 20.0,
 		"spin": 16.0, "scale": 1.25, "tint": Color("#ffd6e6"),
-		"intro": "落樱化刃，回风过处芳华成杀。",
+		"intro": "落樱化刃，旋风过处芳华成杀。",
 		"evolve_passive": "lucky_star", "evolve_passive_level": 3,
+	},
+	# ---- 血饮刀 → 血河饮夜（饮血诀）
+	"blood_blade": {
+		"name": "血饮刀", "glyph": "血", "color": Color("#e56f6f"), "family": "moon_slash", "max_level": 5,
+		"cooldown": [0.95, 0.86, 0.77, 0.69, 0.62],
+		"damage": [26.0, 35.0, 46.0, 60.0, 78.0],
+		"pierce": [2, 3, 3, 4, 5],
+		"count": [1, 1, 1, 1, 1], "spread_deg": 0.0,
+		"range": 300.0, "speed": 420.0, "life": 0.9, "hit_radius": 17.0,
+		"intro": "以血养刃，斩出沉猛的血色刀气。",
+		"evolves_to": "blood_river", "evolve_passive": "soul_siphon", "evolve_passive_level": 3,
+	},
+	"blood_river": {
+		"name": "血河饮夜", "glyph": "河", "color": Color("#ff8f86"), "family": "moon_slash", "max_level": 1,
+		"evolved": true, "base": "blood_blade",
+		"cooldown": [0.50], "damage": [105.0], "pierce": [10],
+		"count": [4], "spread_deg": 30.0, "scale": 1.55, "tint": Color("#ff9e9e"),
+		"range": 380.0, "speed": 500.0, "life": 0.86, "hit_radius": 20.0,
+		"intro": "血河倒卷，四道赤刃饮尽长夜。",
+		"evolve_passive": "soul_siphon", "evolve_passive_level": 3,
+	},
+	# ---- 金钱镖 → 金玉满堂（聚宝诀）
+	"coin_darts": {
+		"name": "金钱镖", "glyph": "钱", "color": Color("#ffd36b"), "family": "peach_boomerang", "max_level": 5,
+		"cooldown": [1.50, 1.40, 1.30, 1.20, 1.10],
+		"damage": [14.0, 19.0, 25.0, 33.0, 43.0],
+		"count": [2, 3, 3, 4, 5], "pierce": [3, 4, 4, 5, 5],
+		"range": 330.0, "speed": 400.0, "spread_deg": 38.0, "hit_radius": 14.0,
+		"spin": 15.0, "scale": 0.85, "tint": Color("#ffe08a"),
+		"intro": "掷出金钱镖，叮当作响，去而复返。",
+		"evolves_to": "money_storm", "evolve_passive": "gilded_luck", "evolve_passive_level": 3,
+	},
+	"money_storm": {
+		"name": "金玉满堂", "glyph": "满", "color": Color("#ffe7a0"), "family": "peach_boomerang", "max_level": 1,
+		"evolved": true, "base": "coin_darts",
+		"cooldown": [0.68], "damage": [82.0], "count": [10], "pierce": [8],
+		"range": 370.0, "speed": 450.0, "radial": true, "hit_radius": 18.0,
+		"spin": 18.0, "scale": 1.25, "tint": Color("#ffe5a0"),
+		"intro": "铜钱化雨，金玉满堂处，宵小无所遁形。",
+		"evolve_passive": "gilded_luck", "evolve_passive_level": 3,
 	},
 }
 
@@ -213,6 +264,7 @@ const WEAPONS := {
 const PASSIVE_ORDER: Array[String] = [
 	"qi_blood", "light_step", "iron_robe", "keen_eye",
 	"spirit_gather", "breath", "swift_blade", "lucky_star",
+	"gilded_luck", "soul_siphon",
 ]
 
 const PASSIVES := {
@@ -232,6 +284,10 @@ const PASSIVES := {
 		"desc": "出招间隔缩短 8%（攻速 +8%）。"},
 	"lucky_star": {"name": "福缘", "glyph": "福", "color": Color("#ffd77a"), "max_level": 5,
 		"desc": "幸运 +8。幸运越高，越容易刷出可合成神兵的武器与机缘。"},
+	"gilded_luck": {"name": "聚宝诀", "glyph": "宝", "color": Color("#ffd66b"), "max_level": 5,
+		"desc": "金币获取 +20%，幸运 +4。"},
+	"soul_siphon": {"name": "饮血诀", "glyph": "噬", "color": Color("#e37777"), "max_level": 5,
+		"desc": "所有伤害 +5%，每次击杀恢复 0.15 点气血。"},
 }
 
 # ---------------------------------------------------------------- enemies
@@ -259,11 +315,21 @@ const ENEMIES := {
 			{"name": "move", "prefix": "walk_", "count": 4, "fps": 7.0, "loop": true},
 		],
 		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 1.0, "boss": false,
-		"ranged": true, "attack_range": 185.0, "keep_distance": 125.0, "cast_cd": 2.9, "projectile_speed": 168.0, "projectile_damage": 10.0,
+		"ranged": true, "attack_range": 178.0, "keep_distance": 135.0, "cast_cd": 3.8, "projectile_speed": 150.0, "projectile_damage": 9.0,
+	},
+	# 精英「血刃舞姬」：高速近战，独立帧（与可选角色绯月剑姬共用素材但配色更暗更凶）。
+	"blade_dancer": {
+		"name": "血刃舞姬", "hp": 42.0, "speed": 92.0, "damage": 10.0, "radius": 13.0, "xp": 9.0, "scale": 1.0,
+		"frames": "res://assets/art/characters/blade_dancer/frames",
+		"anims": [
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
+			{"name": "move", "prefix": "walk_", "count": 4, "fps": 11.0, "loop": true},
+		],
+		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 0.75, "boss": false,
 	},
 	# ---- 三 Boss 分套帧与招式：护法=双刀冲锋；长老=法杖血符弹幕；宗主=大刀冲锋+落地血环
 	"boss_guardian": {
-		"name": "血衣护法", "hp": 620.0, "speed": 54.0, "damage": 16.0, "radius": 27.0, "xp": 48.0, "scale": 1.05,
+		"name": "血衣护法", "hp": 820.0, "speed": 54.0, "damage": 16.0, "radius": 27.0, "xp": 48.0, "scale": 1.05,
 		"frames": "res://assets/art/characters/boss_guardian/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
@@ -275,7 +341,7 @@ const ENEMIES := {
 		"pattern": "dash", "preferred": 96.0, "cast_cd": 4.6, "cast_windup": 0.55, "dash_mult": 5.0, "telegraph_color": Color("#ff8a5c"),
 	},
 	"boss_elder": {
-		"name": "血衣长老", "hp": 1320.0, "speed": 56.0, "damage": 19.0, "radius": 28.0, "xp": 76.0, "scale": 1.20,
+		"name": "血衣长老", "hp": 1900.0, "speed": 56.0, "damage": 19.0, "radius": 28.0, "xp": 76.0, "scale": 1.20,
 		"frames": "res://assets/art/characters/boss_elder/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
@@ -288,7 +354,7 @@ const ENEMIES := {
 		"volley_count": 5, "volley_spread_deg": 54.0, "projectile_speed": 176.0, "projectile_damage": 14.0, "telegraph_color": Color("#c58cff"),
 	},
 	"boss_lord": {
-		"name": "血衣宗主", "hp": 2300.0, "speed": 58.0, "damage": 22.0, "radius": 34.0, "xp": 120.0, "scale": 1.40,
+		"name": "血衣宗主", "hp": 3600.0, "speed": 58.0, "damage": 22.0, "radius": 34.0, "xp": 120.0, "scale": 1.40,
 		"frames": "res://assets/art/characters/boss_lord/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
@@ -304,10 +370,136 @@ const ENEMIES := {
 
 ## Boss schedule. The last entry must be the final boss.
 const BOSS_SCHEDULE := [
-	{"time": 120.0, "kind": "boss_guardian", "name": "血衣护法", "hp": 620.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false},
-	{"time": 240.0, "kind": "boss_elder", "name": "血衣长老", "hp": 1320.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false},
-	{"time": 300.0, "kind": "boss_lord", "name": "血衣宗主", "hp": 2300.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true},
+	{"time": 180.0, "kind": "boss_guardian", "name": "血衣护法", "hp": 820.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 25},
+	{"time": 420.0, "kind": "boss_elder", "name": "血衣长老", "hp": 1900.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 40},
+	{"time": 660.0, "kind": "boss_lord", "name": "血衣宗主", "hp": 3600.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 65},
 ]
+
+# ------------------------------------------------------------- characters
+## Selectable heroes. Cosmetic frames plus small stat leans; starting weapon
+## comes from here rather than being hard-coded on the Player.
+const CHARACTER_ORDER: Array[String] = ["swordsman", "blade_dancer"]
+const CHARACTERS := {
+	"swordsman": {
+		"name": "孤刃客", "title": "守夜剑客", "glyph": "刃", "color": Color("#9fd9ec"), "price": 0,
+		"desc": "独行守夜的剑客。气血与身法均衡，初始携带明月斩。",
+		"hp": 100.0, "speed": 155.0, "damage_mult": 1.0, "attack_speed_mult": 1.0,
+		"pickup_mult": 1.0, "crit_bonus": 0.0, "luck_bonus": 0.0, "start_weapon": "moon_slash",
+		"frames": "res://assets/art/characters/swordsman/frames", "art_key": "characters/swordsman",
+		"sprite_offset_y": -19.0, "sprite_scale": 1.0,
+		"anims": [
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
+			{"name": "run", "prefix": "walk_", "count": 4, "fps": 11.0, "loop": true},
+		],
+		"idle_anim": "idle", "move_anim": "run",
+	},
+	"blade_dancer": {
+		"name": "绯月剑姬", "title": "飞花剑姬", "glyph": "绯", "color": Color("#ff9ec2"), "price": 180,
+		"desc": "身法轻盈的飞花剑姬。攻速更快、气血清薄，初始携带桃花飞旋镖。",
+		"hp": 82.0, "speed": 172.0, "damage_mult": 1.0, "attack_speed_mult": 1.12,
+		"pickup_mult": 1.05, "crit_bonus": 0.05, "luck_bonus": 4.0, "start_weapon": "peach_boomerang",
+		"frames": "res://assets/art/characters/blade_dancer/frames", "art_key": "characters/blade_dancer",
+		"sprite_offset_y": -19.0, "sprite_scale": 1.0,
+		"anims": [
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
+			{"name": "run", "prefix": "walk_", "count": 4, "fps": 11.0, "loop": true},
+		],
+		"idle_anim": "idle", "move_anim": "run",
+	},
+}
+
+# --------------------------------------------------------------- ultimates
+## Coin-upgraded active skills. 孤月斩 is the starter ultimate owned by every
+## profile; 赤霄敕 and 万剑归宗 are purchased later in the study.
+const ULT_ORDER: Array[String] = ["lone_moon", "sunfire_edict", "myriad_swords"]
+const ULTIMATES := {
+	"lone_moon": {
+		"name": "孤月斩", "glyph": "月", "color": Color("#ffe7a8"), "price": 0,
+		"tag": "月华 · 环身爆斩",
+		"desc": "圆月一瞬，斩尽身周所有敌人。",
+		"base_damage": 95.0, "base_radius": 260.0, "pulses": 1, "interval": 1.0, "duration": 0.0,
+		"vfx": "moon", "sfx": "ultimate_cast",
+	},
+	"sunfire_edict": {
+		"name": "赤霄敕", "glyph": "焚", "color": Color("#ffb057"), "price": 220,
+		"tag": "赤霄 · 焚野连爆",
+		"desc": "赤霄敕令落下，一息半内四度焚尽身周妖氛。",
+		"base_damage": 58.0, "base_radius": 315.0, "pulses": 4, "interval": 0.4, "duration": 1.6,
+		"vfx": "fire", "sfx": "ultimate_sunfire",
+	},
+	"myriad_swords": {
+		"name": "万剑归宗", "glyph": "宗", "color": Color("#a9f4ff"), "price": 320,
+		"tag": "万剑 · 金雨绵延",
+		"desc": "剑意化雨，两息半间万剑轮转，寸草不生。",
+		"base_damage": 34.0, "base_radius": 280.0, "pulses": 10, "interval": 0.25, "duration": 2.5,
+		"vfx": "sword", "sfx": "ultimate_myriad",
+	},
+}
+
+const CHARACTER_DEFAULT := "swordsman"
+const ULTIMATE_DEFAULT := "lone_moon"
+
+
+static func character_cfg(id: String) -> Dictionary:
+	if CHARACTERS.has(id):
+		return CHARACTERS[id]
+	return CHARACTERS[CHARACTER_DEFAULT]
+
+
+static func ultimate_cfg(id: String) -> Dictionary:
+	if ULTIMATES.has(id):
+		return ULTIMATES[id]
+	return {}
+
+
+static func ultimate_price(id: String) -> int:
+	return int(ultimate_cfg(id).get("price", 0))
+
+
+static func character_price(id: String) -> int:
+	return int(character_cfg(id).get("price", 0))
+
+
+static func ult_stat_multiplier(stat: String, level: int) -> float:
+	match stat:
+		"charge":
+			return 1.0 + ULT_CHARGE_STEP * clampi(level, 0, ULT_MAX_UPGRADE)
+		"damage":
+			return 1.0 + ULT_DAMAGE_STEP * clampi(level, 0, ULT_MAX_UPGRADE)
+		"range":
+			return 1.0 + ULT_RANGE_STEP * clampi(level, 0, ULT_MAX_UPGRADE)
+	return 1.0
+
+
+## Cost to go from `current_level` to `current_level + 1`; 0 when maxed.
+static func ult_upgrade_cost(id: String, stat: String, current_level: int) -> int:
+	if not ULTIMATES.has(id) or not ULT_UPGRADE_BASE_COST.has(stat):
+		return 0
+	if current_level >= ULT_MAX_UPGRADE:
+		return 0
+	return int(ULT_UPGRADE_BASE_COST[stat]) * (clampi(current_level, 0, ULT_MAX_UPGRADE) + 1)
+
+
+static func ult_damage_per_pulse(id: String, level: int) -> float:
+	return float(ultimate_cfg(id).get("base_damage", 0.0)) * ult_stat_multiplier("damage", level)
+
+
+static func ult_radius(id: String, level: int) -> float:
+	return float(ultimate_cfg(id).get("base_radius", 0.0)) * ult_stat_multiplier("range", level)
+
+
+static func ult_stat_text(id: String, stat: String, level: int) -> String:
+	var cfg := ultimate_cfg(id)
+	if cfg.is_empty():
+		return ""
+	match stat:
+		"charge":
+			return "蓄力速度 ×%.2f" % ult_stat_multiplier("charge", level)
+		"damage":
+			return "每段伤害 %d" % int(round(ult_damage_per_pulse(id, level)))
+		"range":
+			return "作用半径 %d" % int(round(ult_radius(id, level)))
+	return ""
 
 
 # ------------------------------------------------------------ stat helpers
@@ -355,7 +547,7 @@ static func weapon_stats_text(id: String, level: int) -> String:
 		"bamboo_swords":
 			return "剑影 %d 道 • 伤害 %d • 环绕半径 %d • 间隔 %.2f 秒" % [int(weapon_stat(id, "count", level, 2)), int(dmg), int(weapon_stat(id, "orbit_radius", level, 70)), cd]
 		"peach_boomerang":
-			return "回旋镖 %d 枚 • 伤害 %d • 贯穿 %d • 间隔 %.2f 秒" % [int(weapon_stat(id, "count", level, 2)), int(dmg), int(weapon_stat(id, "pierce", level, 4)), cd]
+			return "飞旋镖 %d 枚 • 伤害 %d • 贯穿 %d • 间隔 %.2f 秒" % [int(weapon_stat(id, "count", level, 2)), int(dmg), int(weapon_stat(id, "pierce", level, 4)), cd]
 	return ""
 
 

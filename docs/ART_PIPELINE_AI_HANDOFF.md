@@ -2,7 +2,7 @@
 
 本文档写给“后续接入生图模型 / 人工美术”的使用者与 Agent。目标：**不改游戏逻辑，只靠放入图片文件，就能把当前代码生成的美术逐项替换为 AI 生成或手绘的高质量素材。**
 
-> 当前状态：已有 59 张代码生成 / `agent-sprite-forge` 规范的像素美术和占位级特效；`assets/art/ai_generated/` 目录已预留，读取逻辑已生效，尚未接入任何生图模型。
+> 当前状态：已有 136 张代码生成 / `agent-sprite-forge` 规范的像素美术、图标、升级卡插画与特效；`assets/art/ai_generated/` 目录已预留，读取逻辑已生效，尚未接入任何生图模型。本轮新增了第二位侠客「绯月剑姬」、磁吸符拾取物、4 枚兵器图标与 6 张升级卡插画（全部为 Pillow 代码生成像素画）。
 
 ---
 
@@ -39,6 +39,7 @@
 | 血衣护法（Boss） | `characters/boss_guardian` | `idle_0.png`、`idle_1.png`（5 fps 循环）、`cast_windup.png`、`cast_strike.png`（4 fps，不循环） | 56×72 | 金甲双刀护法；`cast_windup` 双刀蓄势，`cast_strike` 前冲交叉斩。代码缩放 1.05 |
 | 血衣长老（Boss） | `characters/boss_elder` | `idle_0.png`、`idle_1.png`（5 fps 循环）、`cast_windup.png`、`cast_strike.png`（4 fps，不循环） | 56×72 | 红袍紫帽白须、持青光法杖的长老；`cast_windup` 举杖蓄力，`cast_strike` 点地引动血符弹幕。代码缩放 1.20 |
 | 血衣宗主（最终 Boss） | `characters/boss_lord` | `idle_0.png`、`idle_1.png`（5 fps 循环）、`cast_windup.png`、`cast_strike.png`（4 fps，不循环） | 56×72 | 高冠红缨、紫甲红披风、手持大刀的宗主；`cast_windup` 拖刀蓄势，`cast_strike` 劈斩落地血环。代码缩放 1.40 |
+| 第二侠客·绯月剑姬 | `characters/blade_dancer` | `idle_0.png`、`idle_1.png`（6 fps 循环）、`walk_0.png`～`walk_3.png`（10 fps 循环） | 32×32 | 局外解锁角色（180 灵钱）；绯红披帛、紫衣飞旋的飞刀剑姬，初始携带桃花飞旋镖，攻速 ×1.12、身法 172、气血 82、幸运 +4、拾取 +5% |
 
 > 动画配置的权威来源：`scripts/game/game_data.gd` 的 `ENEMIES`，主角在 `scripts/game/player.gd` 的 `_build_visuals()`。表中是当前值。
 
@@ -64,6 +65,7 @@
 | 玄铁魂火（普通经验） | `pickups/qi_orb/steel` | `orb_0.png`～`orb_2.png`（6 fps） | 12×12 | 冷青蓝矿石 / 魂火 |
 | 天品魂火（精英 / Boss 经验） | `pickups/qi_orb/heaven` | `orb_0.png`～`orb_2.png`（7 fps） | 12×12 | 金色发光魂火；也可以按同尺寸画成更华丽的品种 |
 | 回春葫芦（回复） | `pickups/gourd` | `bob_0.png`、`bob_1.png`（4 fps） | 14×18 | 翠绿葫芦，代码会轻微上下浮动 |
+| 磁吸符（全屏聚灵） | `pickups/magnet` | `magnet_0.png`、`magnet_1.png`（4.5 fps，循环） | 16×20 | 精英必掉、Boss 也会掉落；拾取后 10 秒大拾取范围并强力吸附灵蕴，金蓝符纸造型 |
 
 `assets/art/pickups/qi_orb/heal/` 是早期素材目录，当前逻辑未读取，可以不补。
 
@@ -97,6 +99,12 @@
 
 - 项目根目录 `icon.png`（256×256，RGBA，圆角金框 + 斜置长刀 + 血月 + “刃”字朱印）。Godot 通过 `project.godot` 的 `application/config/icon` 引用它。
 - `assets/art/ui/icon.png`（256×256）与 `icon_128.png`（128×128）保留作图标源文件。若重新生成应用图标，请同步替换根目录 `icon.png`。
+
+### 2.8 兵器图标与升级卡插画（无 `ai_generated` 覆盖层）
+
+- 兵器图标：`assets/art/ui/weapon_icons/<weapon_id>.png`，64×64 RGBA，共 20 枚（10 基础 + 10 神兵，含本轮新增 `blood_blade`、`blood_river`、`coin_darts`、`money_storm`）。
+- 升级卡插画：`assets/art/ui/card_art/<card_id>.png`，256×128 RGBA，共 31 张（20 兵器 + 10 心法 + `rest`；本轮新增 `blood_blade`、`blood_river`、`coin_darts`、`money_storm`、`gilded_luck`、`soul_siphon`）。
+- 这些 UI 图由 `scripts/game/game.gd` 直接按 `res://assets/art/ui/...` 路径读取，**不经过 `ArtRegistry` 的 AI 覆盖协议**；若改用 AI 生图，直接替换同名 PNG 即可（保持尺寸、透明通道与卡面右侧留给文字的空间）。
 
 ---
 
@@ -147,7 +155,8 @@
 
 ### 当前实现情况与尚未预留的能力
 
-- 已落地：16 枚兵器图标（`assets/art/ui/weapon_icons/<weapon_id>.png`，64×64）、25 张升级卡插画（`assets/art/ui/card_art/<card_id>.png`，256×128，覆盖 16 兵器 + 8 心法 + `rest`）；三套独立 Boss 帧集（`characters/boss_guardian`、`boss_elder`、`boss_lord`，均为 56×72）；三组新弹道帧（`fire_talisman`、`peach_boomerang`、`bamboo_sword`）。它们由 `tools/art/generate_expansion_art.py` 生成，升级卡与兵器图标在 `game.gd` 中直接按 `res://assets/art/ui/...` 路径读取。
+- 已落地：**20 枚兵器图标**（`assets/art/ui/weapon_icons/<weapon_id>.png`，64×64）与 **31 张升级卡插画**（`assets/art/ui/card_art/<card_id>.png`，256×128，覆盖 20 兵器 + 10 心法 + `rest`）；三套独立 Boss 帧集（`characters/boss_guardian`、`boss_elder`、`boss_lord`，均为 56×72）；绯月剑姬 6 帧（`characters/blade_dancer`，32×32）；磁吸符 2 帧（`pickups/magnet`，16×20）；三组扩展弹道帧（`fire_talisman`、`peach_boomerang`、`bamboo_sword`）。
+- 生成脚本分工：基础图标 / 卡图 / Boss 帧 / 扩展弹道由 `tools/art/generate_expansion_art.py` 生成；本轮新增的 4 枚兵器图标、6 张卡图、绯月剑姬 6 帧与磁吸符 2 帧由 `tools/art/generate_meta_art.py` 生成（支持 `--only icons|cards|character|pickups`）。
 - `ArtRegistry` 与 `verify_art.py` 的 AI 覆盖只覆盖 §2 表中的角色 / 弹道 / 拾取物 / 特效 / 菜单背景 / 应用图标；**升级卡插画与兵器图标没有 `ai_generated/` 覆盖层**，要换成 AI 生图需直接替换 `assets/art/ui/weapon_icons` 与 `card_art` 下的同名 PNG（保持尺寸与透明通道），或扩展 `game.gd` 的加载路径。
 - 生图 API 客户端 / 自动任务队列（当前只预留文件协议，不绑定具体模型或厂商）。
 - 对话头像、Boss 独立立绘（半身像）、高分辨率手绘版升级卡与图标；目前升级卡为 2× 逻辑分辨率（256×128）的代码像素插画。
@@ -161,6 +170,7 @@
 | :--- | :--- |
 | `tools/art/generate_specs.py` | 生成 `agent-sprite-forge` 的像素规格 JSON：主角、山匪、刺客、武僧、旧版 Boss、弹道、拾取物、地面 / 摆件等 |
 | `tools/art/generate_expansion_art.py` | 生成扩展内容：三位独立 Boss 的 4 帧（待机 2 + 施法 2）、16 枚兵器图标、25 张升级卡插画、三组新弹道帧与对照 contact sheets；纯 Python + Pillow，支持 `--only bosses|icons|cards|projectiles|sheets` |
+| `tools/art/generate_meta_art.py` | 生成本轮成长系统素材：绯月剑姬 6 帧、磁吸符 2 帧、4 枚新兵器图标、6 张新卡图；纯 Python + Pillow，支持 `--only icons|cards|character|pickups`（与上一支脚本合计 20 枚图标 / 31 张卡图） |
 | `tools/art/specs/*.json` | 上述规格，可作为重绘或换皮时的像素结构参考 |
 | `tools/art/generate_backdrop.py` | 生成主菜单 / 开场的像素夜月竹林背景与图标（当前已随仓库提供成品） |
 | `tools/art/generate_vfx.py` | 生成 `vfx/glow.png`、`shadow.png`、`boss_telegraph.png` |
@@ -169,3 +179,5 @@
 | `assets/art/ai_generated/README.md` | 覆盖目录的快速提示 |
 
 字体（`assets/fonts/`）：`Fusion Pixel 10px`（正文）、`ZCOOL XiaoWei`（标题 / 按钮）、`Ma Shan Zheng`（书法主标题），均附有 OFL 许可证文本。
+
+**字体注意**：`ZCOOL XiaoWei` 的 `回` 字形会显示成实心方块。正文统一改写为「恢复」，桃花镖定名「桃花飞旋镖」，分隔符用 `•`；新 UI 文案请避开 `回` 字。卡面若自行重绘，也请保留右侧的文字留白区，避免与 `game.gd` 的数值文字重叠。

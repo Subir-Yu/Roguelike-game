@@ -1,6 +1,6 @@
 extends SceneTree
-## 音频子系统验证：音效池上限/冷却、随机变速与微调音高、六轨同步与分层淡入、
-## Boss 激昂切换、-6dB 压低与自动恢复、四技能四音效映射。
+## 音频子系统验证：46 个 SFX（含 20 种兵器独立音色）、音效池上限/冷却、随机变速与微调音高、
+## 六轨同步与分层淡入、Boss 激昂切换、-6dB 压低与自动恢复。
 ## 用法（项目根目录）：
 ##   godot --headless --path . --script tests/test_audio_director.gd
 
@@ -32,9 +32,10 @@ func _run() -> void:
 	_check(AudioServer.get_bus_send(AudioServer.get_bus_index("MusicDuck")) == "Music", "MusicDuck routes into Music")
 	_check(AudioServer.get_bus_index("Music") >= 0 and AudioServer.get_bus_index("SFX") >= 0, "Music / SFX buses exist")
 
-	# ---- warm thread
+	# ---- warm thread（扩到 20 把兵器与 20+ 独立音效后，无头模式跑得比合成线程快，
+	# 给足帧预算，避免把“线程还在勤劳地合成”误判为失败）
 	var waited := 0
-	while not ad._sfx_warm_ready and waited < 600:
+	while not ad._sfx_warm_ready and waited < 3600:
 		await process_frame
 		waited += 1
 	_check(ad._sfx_warm_ready, "background SFX synthesis warmed (%d frames)" % waited)

@@ -1,123 +1,133 @@
-# 测试与截图脚本
+# 测试与验证说明
 
-以下脚本可在 **Godot 4.8.stable**（Windows / macOS / Linux 桌面版；本轮回归环境为 Windows，GL Compatibility，1280×720）运行。`$godot` 请替换为你的 Godot 4.8 可执行文件路径，命令都在项目根目录执行。
+工程使用 Godot 4.8（GDScript，GL Compatibility）。本轮所有结果均在 **Windows 桌面、Godot 4.8.stable、1280×720** 下取得（2026-12-30）。整局模拟与大部分无窗口测试在约 2–4 分钟内完成；全部脚本不依赖第三方测试框架。
 
-> **务必隔离存档和设置。** 所有测试脚本都会实际写入或重置存档；`gui_smoke.gd` 还会改音量并自动保存。`MINGYUE_SAVE_PATH` / `MINGYUE_SETTINGS_PATH` 是在 Godot 启动时由自动加载 `MetaProgression` 读取的，必须在**启动进程前**设置好，而不是只在脚本内部设置。`gui_smoke.gd` 在未检测到隔离环境时直接以退出码 2 拒绝运行。
+> **重要：先隔离存档再跑测试。** 任何真实对局流程（`_finish_run` → `MetaProgression.record_run`）都会写入存档，GUI 测试还会写音量设置。请始终把 `MINGYUE_SAVE_PATH` / `MINGYUE_SETTINGS_PATH` / `MINGYUE_QA_OUT` 指向一次性临时目录；不要指向 `user://mingyue_progress.cfg`。`gui_smoke.gd` 与 `menu_meta_flow.gd` 在缺少隔离变量时会直接拒绝运行；`sim_full_run.gd` 不会自动拒绝，必须由你传入隔离路径。
 
-## 0. 先设置隔离环境
-
-### PowerShell（Windows，本轮验证用法）
+## 0. 准备（PowerShell，项目根目录）
 
 ```powershell
-$godot = 'C:\path\to\Godot_v4.8-stable_win64_console.exe'
-$qa = Join-Path $env:TEMP 'mingyue_qa'
-if (Test-Path $qa) { Remove-Item -Recurse -Force $qa }
-New-Item -ItemType Directory -Force -Path $qa, "$qa\shots" | Out-Null
-$env:MINGYUE_SAVE_PATH     = "$qa\progress.cfg"
-$env:MINGYUE_SETTINGS_PATH = "$qa\settings.cfg"
-$env:MINGYUE_QA_OUT        = "$qa\shots"
+$godot = 'C:\Users\admin\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe'  # 换成本机路径
+$qa = Join-Path $env:TEMP ('mingyue_qa_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path (Join-Path $qa 'shots') -Force | Out-Null
+$env:MINGYUE_SAVE_PATH = Join-Path $qa 'progress.cfg'
+$env:MINGYUE_SETTINGS_PATH = Join-Path $qa 'settings.cfg'
+$env:MINGYUE_QA_OUT = Join-Path $qa 'shots'
+# 可选：指定整局模拟种子（默认 1）
+# $env:MINGYUE_SEED = '1'
 ```
 
-### Bash（macOS / Linux / Git Bash）
+Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式传入即可（`HOME` 也建议指向临时目录）。测试脚本会读取 `MINGYUE_SAVE_PATH` 覆盖 `MetaProgression` 的默认存档路径，读取 `MINGYUE_SETTINGS_PATH` 覆盖主菜单的 `user://mingyue_settings.cfg`。**每次跑 GUI 测试建议使用全新的 `$qa` 目录**；复用同一目录时 `menu_meta_flow` 依赖空档开始（它自己使用该目录作为隔离库）。
 
-```bash
-GODOT=/path/to/godot
-QA=/tmp/mingyue_qa
-rm -rf "$QA" && mkdir -p "$QA/shots"
-export MINGYUE_SAVE_PATH="$QA/progress.cfg"
-export MINGYUE_SETTINGS_PATH="$QA/settings.cfg"
-export MINGYUE_QA_OUT="$QA/shots"
-```
+## 1. 脚本一览与当前结果
 
-测试结束后可直接删除整个临时目录（Windows 的 `$qa` / Bash 的 `$QA`），不会影响你的真实存档。不要把 `MINGYUE_SAVE_PATH` 指向自己的真实进度文件。
+| 脚本 | 类型 | 当前结果（2026-12-30 重跑） |
+| :--- | :--- | :--- |
+| `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **33 PASS / 0 FAIL**，退出码 0 |
+| `tests/test_meta_progression.gd` | 局外逻辑 + 存档读写，headless | **49 PASS / 0 FAIL**，退出码 0 |
+| `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0 |
+| `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0 |
+| `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | **SIM_EXIT=0**：顺畅通关并断言灵钱入账 |
+| `tests/gui_smoke.gd` | 真实窗口鼠标 / 键盘 GUI 流程 | `FLOW_FAILURES=0`，退出码 0，6 张流程截图 |
+| `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 修行阁 / 侠客录流程 | **189 PASS / 0 FAIL**，退出码 0，14 张截图 |
+| `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/` |
+| `tests/capture_showcase.gd` | 旧版 README 展示截图采集（可选） | 本轮未重新运行；以 `visual_capture` + `gui_smoke` + `menu_meta_flow` 为最新截图来源 |
+| `tools/art/verify_art.py` | 美术覆盖校验（Python + Pillow） | 无 `ai_generated/` 覆盖目录时退出码 0 |
 
-## 1. 无窗口回归（最快，不需要图形环境）
+### `test_progression_fusion.gd` —— 成长 / 合成 / 美术回归
 
 ```powershell
-# 成长 / 合成 / 幸运 / Boss 独立帧 / 扩展美术（33 项断言）
 & $godot --headless --path . --script tests/test_progression_fusion.gd
-
-# 音频合成、音效池、六轨配乐、Boss 分层与压低（failures=0）
-& $godot --headless --path . --script tests/test_audio_director.gd
-
-# 真实 game.tscn 音频集成（64 项断言）
-& $godot --headless --path . --script tests/test_audio_integration.gd
-
-# 整局自动模拟（默认种子 1）
-& $godot --headless --path . --fixed-fps 60 --script tests/sim_full_run.gd
-
-# 冷启动主菜单 120 帧
-& $godot --headless --path . --quit-after 120
 ```
 
-本轮实测结果：
+覆盖：`xp_needed` 四次曲线严格递增、`add_xp` 前快后慢的升级次数、境界淬体（最大气血 / 移速 / 伤害）、20 兵器与 10 心法的顺序与数量、10 组合成关系唯一且材料正确、`evolution_chance`（幸运 5→42.5%、45→95%、65 封顶 95%）、材料齐备时合成牌必占栏位且高幸运更容易出现、高幸运对可合成新兵器与催化心法的权重倾斜、精英参数（`hp_mult/6.5` 与 `elite` 不双乘）、三位 Boss 各自的 `frames` 目录 / 招式模式 / 时间表、20 枚兵器图标与 31 张升级卡图实际存在、绯月剑姬 6 帧与磁铁 2 帧存在。失败时打印 `FAIL ...` 并以非 0 退出。
 
-- `test_progression_fusion.gd`：`PROGRESSION_FUSION_SUMMARY passes=33 failures=0`，退出码 0。覆盖：经验需求严格递增且凸（`xp_needed(l)=8+2l+l²+0.015l³+0.008l⁴`）、前便宜后昂贵（L5→6≈49.9、L20→21=1848、L30→31≈7853）、**真实 `add_xp` 流程**（初始门槛 16.0；11 只山匪 55 修为连升两级到第 3 重，12 只 60 修为连升三级到第 4 重）、L31 境界淬体（气血 160、增伤 ×1.9、移速 +24%）、福缘 5 重=幸运 45、16 兵器（8 基础 + 8 神兵）/ 8 心法一一对应、幸运 5 与 45 的合成率（42.5% / 95%）、400 次采样中合成牌出现次数（170 vs 376）、催化剂已持有与未持有的新兵器曝光对照（123 → 240 vs 123 → 131）、三位 Boss 独立 4 帧与招式模式 `dash/barrage/overlord`、16 枚图标 / 24 张升级卡 / 3 组新弹道可加载。
-- `test_audio_director.gd`：`AUDIO_TEST_SUMMARY failures=0`。覆盖 39 个 SFX 目录、4 通道 / 50ms 冷却 / 抢占、±10% 变速与音高微调、六层配乐样本对齐、Boss 前无配乐、Boss 出现后分层淡入与狂暴加强、击杀后归零、压低 6 dB 与多请求叠加恢复等。
-- `test_audio_integration.gd`：`AUDIO_INTEGRATION_SUMMARY passes=64 failures=0`。真实对局场景中覆盖脚步 / 兵器攻击 / 大招与对话压低 / Boss 淡入与狂暴 / 击杀后恢复等。
-- `sim_full_run.gd`：默认种子 1 到达胜利，`RESULT state=3 victory=true elapsed=360.02 kills=3739 level=34`；4 把神兵为 `flame_talisman` 2、`venom_abyss` 1、`blossom_gale` 1、`moon_eclipse` 1，另有 6 种心法。机器人只是固定折线走位、优先升武器再被动；**不是平衡性证明**，本轮只回归了默认种子 1。
-- 冷启动：日志仅有引擎版本横幅，退出码 0，无 ERROR / WARNING。
-- **已知警告**：`test_audio_director`、`test_audio_integration`、`sim_full_run.gd` 与 `visual_capture.gd` 在退出时会出现引擎的 `ObjectDB instances were leaked at exit` 警告（本轮分别约 12 / 26 / 57 / 20 个实例）；这是 `SceneTree` 测试脚本生命周期遗留，不是对局脚本错误，退出码均为 0。`test_progression_fusion.gd`、冷启动与 `gui_smoke.gd` 本轮无此警告。
-
-## 2. GUI 冒烟测试（需要图形环境）
+### `test_meta_progression.gd` —— 局外成长回归
 
 ```powershell
-& $godot --path . --script tests/gui_smoke.gd
+& $godot --headless --path . --script tests/test_meta_progression.gd
 ```
 
-- 必须先用第 0 节设置 `MINGYUE_SAVE_PATH` 与 `MINGYUE_SETTINGS_PATH`（或 POSIX 的 `/tmp/` 隔离 `HOME`）。缺少隔离环境时退出码为 2，并打印 `REFUSED`。
-- 内容：真实窗口、合成鼠标 / 键盘事件，依次验证：主菜单加载 → 打开设置 → 调主音量并自动保存 → 关闭设置 → 点击开始进入对局 → `ESC` 暂停 / 恢复 → `P` 暂停 / 恢复 → 升级面板出现三张卡 → 鼠标点击第二张卡且角色属性实际变化 → 再次升级，验证 `S` 将焦点下移、`W` 将焦点上移，再按 `S` 选中第二张卡并用 `Enter` 确认且属性实际变化 → 暂停菜单点“重新开始”回到全新对局 → 失败结算与存档写入 → “再战一场” → 胜利结算 → “返回山门”回主菜单，且累计记录为 2 局 / 1 胜。
-- 本轮实测：**29 项 PASS，0 FAIL**，`FLOW_FAILURES=0`，退出码 0，无 ERROR / WARNING。
-- 截图输出到 `MINGYUE_QA_OUT`（本轮为 `flow_settings.png`、`flow_pause.png`、`flow_levelup.png`、`flow_result_defeat.png`、`flow_result_victory.png`、`flow_menu_after.png`）；未设置时输出到 `user://qa/`。没有 `MINGYUE_QA_OUT` 时不会写入 `docs/screenshots`。
-- 每次重跑前清空临时 QA 目录；脚本断言累计局数为 2。脚本带 130 秒看门狗，超时会打印 `WATCHDOG_TIMEOUT` 并以 1 退出。
-- 要求桌面会话（Windows / macOS / Linux 的图形环境）；无桌面环境时只跑第 1 节，或跳过此脚本。
+必须传入隔离 `MINGYUE_SAVE_PATH`（脚本开头会检查）。覆盖：初始金币 / 魂火 / 默认大招 / 默认侠客；`record_run` 魂火公式与灵钱累计（旧断言已按「灵钱也入账」的新语义更新，不再把 160 当最终魂火）；同局重复累计 / 几场累加；三家大招价格（0 / 220 / 320）、余额不足拒绝、购买即装、装备 / 卸下、三条线淬炼费用（40 / 55 / 35 × 当前级+1，最高 4 级）与满级拒绝；角色 180 灵钱解锁、自动切换、已拥有才能切换；`load_progress` 往返与旧 / 损坏档回退默认。
 
-## 3. 真实窗口视觉采集（需要图形环境）
+### `test_audio_director.gd` —— 音频导演回归
+
+```powershell
+& $godot --headless --path . --script tests/test_audio_director.gd
+```
+
+覆盖 46 个 SFX（20 个兵器独立音色 + 26 个其他）全部已注册且可合成；每 id 的池上限 4 通道、50ms 冷却（并发触发不超上限，冷却后恢复）；每次播放覆盖 ±10% 速度与微调音高的有效范围；六层同步循环的循环长度 / 位置对齐；无 Boss 期间配乐保持静默（初始数值）；Boss 出现后鼓点 / 旋律层分层淡入并收敛到激昂增益；Boss 死亡后归零回落；对话 / 大招压低 6 dB，多个压低 token 叠加只压一次、全部释放才恢复。输出 `AUDIO_TEST_SUMMARY failures=<n>`，`failures=0` 为通过。首次运行会合成 / 预热全部流，测试给它约 2 秒等待（实际在 Windows 上约 1–1.5 秒完成，曾因机器冷启动把边距调到 3600 帧）。
+
+### `test_audio_integration.gd` —— 真实对局音频集成
+
+```powershell
+& $godot --headless --path . --script tests/test_audio_integration.gd
+```
+
+实例化真实 `scenes/game/game.tscn`；脚本自己把 `MINGYUE_SAVE_PATH` 指向 `user://qa/...` 隔离存档并在结束清掉。覆盖：真实移动触发脚步；20 种兵器（通过合法配置）/ 大招 / 对话 / Boss 出生 / 半血施法 / 狂暴 / 击杀恢复的事件接线；对话压低与关闭恢复；大招持续期间压低与结束恢复；Boss 出现配乐淡入、击杀后回落；测试结束不会把 Boss / 压低 token / 配乐状态留在下一次运行。共 64 项。
+
+### `sim_full_run.gd` —— 12 分钟整局模拟
+
+```powershell
+& $godot --headless --path . --fixed-fps 60 --script tests/sim_full_run.gd
+```
+
+**必须**通过 `MINGYUE_SAVE_PATH` 指向临时档（脚本不会替你保护真实存档）；`MINGYUE_SEED` 未设置时使用种子 1。以 60 FPS 固定步长 + 3 倍速运行到结算，不渲染。本轮结果（seed 1）：
+
+```text
+COINS_PERSISTED=true run_coins=5413 total_coins=5413
+RESULT state=3 victory=true elapsed=720.02 kills=5204 coins=5413 level=37
+weapons={ "bamboo_swords": 5, "venom_abyss": 1, "flame_talisman": 2, "moon_eclipse": 1, "thunder_punish": 1 }
+passives={ "iron_robe": 3, "light_step": 3, "breath": 3, "keen_eye": 3 }
+SIM_EXIT=0
+```
+
+脚本在开局记录 `coins_before = MetaProgression.coins`，结束时断言 `MetaProgression.coins == coins_before + game.coins` 并把结果打印为 `COINS_PERSISTED=...`；不一致则退出码非 0。**不要把 `--time_scale` 设得更高来加速**（弹道会穿透目标）。该机器人只会折线风筝，不会躲 Boss 弹幕；一个种子通关只证明流程可完成，不代表真人难度已调好。
+
+### `gui_smoke.gd` —— 真实窗口 GUI 流程冒烟
+
+```powershell
+& $godot --path . --resolution 1280x720 --script tests/gui_smoke.gd
+```
+
+需要图形环境（**不能加 `--headless`**）。必须设置隔离的 `MINGYUE_SAVE_PATH`，且 `MINGYUE_SETTINGS_PATH` 或临时 `HOME` 至少一个隔离设置路径，否则拒绝运行。流程：设置面板拖动后自动保存 → 开始对局 → ESC 暂停 → 恢复 → 注入经验打开升级面板 → 鼠标点选 / `W S Enter` 选牌并验证属性变化 → P 暂停 / 重开 → 失败结算 → 返回主菜单确认存档与界面统计 → 再开一局布置胜利结算 → 再战 / 返回。截图写入 `MINGYUE_QA_OUT`（未设时写 `user://qa/`），本轮 6 张：`flow_settings / flow_levelup / flow_pause / flow_result_defeat / flow_result_victory / flow_menu_after`。通过标志 `FLOW_FAILURES=0`。
+
+### `menu_meta_flow.gd` —— 主菜单局外成长真实窗口流程
+
+```powershell
+& $godot --path . --resolution 1280x720 --script tests/menu_meta_flow.gd
+```
+
+必须提供隔离的 `MINGYUE_SAVE_PATH`；`MINGYUE_SETTINGS_PATH` 与 `MINGYUE_QA_OUT` 用于隔离设置与截图，否则脚本会拒绝或写入 `user://qa`（建议全部显式给）。覆盖：空档主菜单布局与统计、修行阁初始仅孤月斩 / 灵钱不足态、注资后参悟赤霄敕并自动装备、确认扣款 / 按钮文案 / 数值变化、淬炼三条线（扣款 / 升级 / 满级显示）、满级再点无扣款、余额不足提示、侠客录初始锁定态、注资 180 后解锁绯月剑姬并自动切换 / 返回主菜单显示当前侠客、重载场景与重载 `MetaProgression.load_progress` 后金币 / 已购大招 / 淬炼等级 / 已选侠客 / 当前大招全部保留、设置兼容（旧配置不崩）、1280×720 版式边界、焦点圈定与 ESC 关闭。共 **189 PASS / 0 FAIL**；14 张截图（`01_menu_fresh`、`03_study_poor`、`04_study_rich`、`05_study_upgraded`、`06_study_bought`、`07_study_equipped`、`08_study_maxed`、`09_roster_poor`、`10_roster_rich`、`11_roster_unlocked`、`12_menu_after`、`13_menu_reloaded`、`14_study_insufficient_notice`）。`10_roster_rich.png` 的名称已修复为「桃花飞旋镖」。
+
+### `visual_capture.gd` —— 对局视觉采集
 
 ```powershell
 & $godot --path . --resolution 1280x720 --script tests/visual_capture.gd
 ```
 
-- 输出固定写入仓库内 `tests/shots/`（该目录已被 `.gitignore` 忽略），共 8 张 1280×720 PNG：
-  - `game_hud.png`、`game_ult_ready.png`：开局 HUD 与满能量提示；
-  - `game_levelup_art.png`：布置成型的构筑并反复抽取直到出现可合成牌，用于人工核对独立卡图、兵器图标、配方与长文案；
-  - `game_boss_0/1/2.png`：三位 Boss 的独立待机 / 施法帧与血条名牌（脚本暂停 AI 摆位展示，不代表自然出现站位）；
-  - `game_dialogue.png`、`game_result.png`：对话与失败结算。
-- 本轮实测：退出码 0；人工查看升级卡、Boss 与底部 HUD 无溢出 / 叠字。`docs/screenshots/levelup.png` 与 `docs/screenshots/boss.png` 已用本轮 `game_levelup_art.png` 与 `game_boss_2.png` 更新。
-- 脚本内部虽然也会设置隔离存档，但仍建议启动前先设好第 0 节变量。本轮运行后确认真实用户目录下未生成测试存档。
-- 退出时有约 20 个 `ObjectDB` 泄漏警告（见第 1 节说明），退出码仍为 0。
+需要图形环境；脚本自己在实例化游戏前把 `MINGYUE_SAVE_PATH` 设为 `user://qa/visual_capture_progress.cfg`，不碰真实存档。运行时清空杂兵、设 62 / 100 能量、布置能抽到合成牌的兵器 + 心法并循环挑种子、再显式 spawn 三 Boss 并截对话与结算。输出 8 张 1280×720 PNG 到 `tests/shots/`：`game_hud`、`game_ult_ready`、`game_levelup_art`、`game_boss_0/1/2`、`game_dialogue`、`game_result`。`tests/shots/` 为生成物，已列入 `.gitignore`；README 与 docs 展示图从中挑选后复制到受版本管理的 `docs/screenshots/`。本轮人工查看 `game_hud`、`game_levelup_art`、`game_boss_2` 等，无溢出 / 叠字。
 
-### 可选：旧版展示画面采集脚本
+### `capture_showcase.gd`（旧展示采集，可选）
+
+旧版用导出的 3 张展示图脚本（输出 `gameplay.png` / `levelup.png` / `boss.png` 到 `MINGYUE_QA_OUT` 或 `user://qa`）。本轮截图已改由 `visual_capture`（对局）+ `gui_smoke`（结算 / 暂停 / 设置）+ `menu_meta_flow`（主菜单 / 修行阁 / 侠客录）采集，未再运行它；保留作快速场景布置参考。
+
+## 2. 冷启动与美术校验
 
 ```powershell
-$env:MINGYUE_QA_OUT = (Join-Path (Get-Location) 'docs\screenshots')
-& $godot --path . --resolution 1280x720 --script tests/capture_showcase.gd
-```
+# 冷启动主菜单 120 帧后退出，检查启动日志无 ERROR / WARNING
+& $godot --path . --headless --quit-after 120
 
-- 输出 `gameplay.png`、`levelup.png`、`boss.png`，Boss 时机与站位、升级触发均为展示摆拍。注意：运行它会覆盖 `docs/screenshots/` 下的同名三张文件（包括本轮已由 `visual_capture.gd` 刷新的 `levelup.png` / `boss.png`）；它不保证抽到可合成牌，因此卡面展示不如 `game_levelup_art.png` 有代表性，运行前请确认是否确实要覆盖。
-- 仓库内 `docs/screenshots/` 的 `main_menu.png`、`settings.png`、`pause.png`、`result_defeat.png`、`result_victory.png` 保留自上一轮 `gui_smoke.gd` 输出；`gameplay.png` 也是上一轮 `capture_showcase.gd` 的截图。本轮只刷新了 `levelup.png` 与 `boss.png`。
-
-## 4. 扩展美术重生成与校验（不需要 Godot）
-
-```powershell
-python -m pip install pillow
-python tools/art/generate_expansion_art.py
+# 仅校验 assets/art/ai_generated 覆盖层；当前无覆盖目录 → 直接退出 0
 python tools/art/verify_art.py
 ```
 
-- `generate_expansion_art.py` 使用 Pillow 生成：三位 Boss 的 3×4=12 帧（56×72）、16 枚兵器图标（64×64）、25 张升级卡插画（256×128：16 兵器 + 8 心法 + `rest`）、3 组新弹道（各 2 帧）与 4 张对照表；支持 `--only bosses|icons|cards|projectiles|sheets`。脚本直接写 `assets/art/characters/boss_*`、`assets/art/ui/weapon_icons`、`assets/art/ui/card_art`、`assets/art/projectiles/*` 与 `tests/shots/expansion_art/`。
-- 既有角色 / 普通敌人 / 菜单背景 / 特效 / 旧弹道由 `tools/art/generate_specs.py`、`generate_backdrop.py`、`generate_vfx.py` 生成。
-- `verify_art.py` 只校验 `assets/art/ai_generated/` 覆盖目录；当前没有该目录，脚本提示后以 0 退出，表示游戏使用仓库内原素材。它**不检查** `ui/weapon_icons/`、`ui/card_art/`，也不提供 `--check-docs` 参数。升级卡与兵器图标的可加载性由 `test_progression_fusion.gd` 断言覆盖。
+## 3. 已知警告与常见坑（不是回归失败）
 
-## 5. 测试钩子说明
-
-- `MINGYUE_SEED`：`game.gd` 开局读取；未设置时正常随机，设置后按字符串哈希固定本局 RNG 种子。`sim_full_run.gd` 未指定时自动设为 `1`。
-- `MINGYUE_SAVE_PATH`：`MetaProgression` 的存档覆盖路径，必须进程启动前设置；GUI 冒烟测试要求非空。
-- `MINGYUE_SETTINGS_PATH`：设置文件覆盖路径；GUI 冒烟测试在没有 `/tmp/` 隔离 `HOME` 时要求非空。
-- `MINGYUE_QA_OUT`：`gui_smoke.gd` 的输出目录；`visual_capture.gd` 暂不支持该变量，固定写 `tests/shots/`。
-
-## 6. 测试局限
-
-- 所有回归都在无窗口或合成输入下完成，不能替代真人长时间试玩；难度曲线、幸运收益与合成节奏仍需真人手感校准。
-- 模拟机器人不会躲 Boss 弹幕；它到达胜利只证明完整流程可完成，不证明每个种子或每种构筑都能通关。
-- 未做 Web 导出回归、手柄 / 触屏 / 移动端测试或 CI；若接入 CI，需要自行提供 Godot 4.8、Python 3 + Pillow，以及 GUI 项所需的桌面会话 / 虚拟显示。
+- **`ObjectDB instances were leaked at exit`**：`test_audio_director`、`test_audio_integration`、`sim_full_run`、`visual_capture`、`menu_meta_flow` 等 `SceneTree` 脚本退出时会出现（本轮：sim 65、menu 12）。来源是脚本 / 采样流 / 节点在引擎退出顺序下的生命周期；均退出码 0。`gui_smoke` 与冷启动主菜单日志无此警告。不要用 grep 到 `WARNING` 就判断测试失败，要看 `AUDIO_TEST_SUMMARY` / `*_FAILURES` / `SIM_EXIT` / 退出码。
+- **没有 `--headless` 的脚本**：`gui_smoke.gd`、`menu_meta_flow.gd`、`visual_capture.gd`、`capture_showcase.gd` 必须用真实窗口运行；`--headless` 下会报显示 / 渲染相关错误或拿不到截图。无窗口脚本不要传分辨率参数。
+- **存档隔离**：本轮曾因测试在未设置隔离存档的情况下调用 `_finish_run`，把测试战绩写进真实 `user://mingyue_progress.cfg`（已删除该次污染）。现在 `gui_smoke` / `menu_meta_flow` 强制要求隔离变量，`test_audio_integration` / `visual_capture` 自行指向 `user://qa/`；跑 `sim_full_run`、`test_meta_progression` 或自定义脚本时请自行设置 `MINGYUE_SAVE_PATH`。测试结束后可检查 `$env:USERPROFILE\AppData\Roaming\Godot\app_userdata\<项目名>\mingyue_progress.cfg` 未被本轮测试修改。
+- **Windows 控制台编码**：输出含中文日志时若出现乱码，可先执行 `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`；不影响退出码与断言。
+- **旧截图**：`docs/screenshots/` 中的图片由真实窗口采集并已更新到 2026-12-30 21:21–21:27 版本；`tests/shots/` 每次跑会覆盖。`docs/screenshots/roster.png` 必须是 21:27 之后的重跑图（旧图在 10_roster_rich 中有「回」字方块的残影，勿混用）。
+- **整局模拟时间**：约 2 分钟（Godot 内 `time_scale=3` 推进 720 秒），首次执行不要误以为卡死；日志每 10 秒打印一次进度行。实际耗时取决于机器。
+- **`verify_art.py` 不校验图标 / 卡图**：它只查 `assets/art/ai_generated/` 覆盖键；图标与卡图的完整性由 `tests/test_progression_fusion.gd` 与 `tools/art/generate_*.py` 的计数断言覆盖。

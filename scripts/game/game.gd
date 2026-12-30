@@ -7,10 +7,13 @@ enum State { RUNNING, LEVEL_UP, PAUSED, RESULT, DIALOGUE }
 const VIEW_W := 1280.0
 const VIEW_H := 720.0
 const MAX_ENEMIES := 180
+const MAX_ENEMY_PROJECTILES := 70
+const ELITE_TIMES := [75.0, 300.0, 555.0]
 const BOSS_HUD_OFFSET := 330.0
 const ULT_MAX := 100.0
 const ULT_PASSIVE_GAIN := 2.4
 const ULT_KILL_GAIN := 8.0
+const ULT_ELITE_GAIN := 6.0
 const ULT_BOSS_GAIN := 20.0
 const ULT_RADIUS := 250.0
 const ULT_DAMAGE := 88.0
@@ -19,7 +22,7 @@ const ULT_DUCK_SECONDS := 1.8
 const DIALOGUE_LINES := [
 	{"who": "孤刃客", "text": "血月照山门，今夜的路，比往常更长。"},
 	{"who": "剑中旧影", "text": "听见刀声里的颤音了么？那是月魄在应你。"},
-	{"who": "孤刃客", "text": "孤月斩既成，便让这漫山血衣，见识何为始终。"},
+	{"who": "孤刃客", "text": "孤月既明，便让这漫山血衣，见识何为始终。"},
 ]
 
 const TITLE_FONT = preload("res://assets/fonts/MaShanZheng-Regular.ttf")
@@ -38,6 +41,7 @@ var state: int = State.RUNNING
 var player: Player = null
 var elapsed: float = 0.0
 var kills: int = 0
+var coins: int = 0
 var boss_index: int = 0
 var final_boss_dead: bool = false
 var enemies: Array = []
@@ -52,6 +56,12 @@ var _queued_level_ups: int = 0
 var _result_victory: bool = false
 var _ultimate_charge: float = 0.0
 var _ult_shown_ready: bool = false
+var _ult_id: String = ""
+var _ult_pulses_left: int = 0
+var _ult_pulse_timer: float = 0.0
+var _ult_pulse_cfg: Dictionary = {}
+var _elite_index: int = 0
+var _coin_frac: float = 0.0
 var _dialogue_index: int = 0
 
 var _ground: ArenaGround
@@ -71,12 +81,14 @@ var _toast_duration: float = 1.0
 var _ui_root: Control
 var _hud: Control
 var _vignette_mat: ShaderMaterial
+var _hero_name_label: Label
 var _hp_bar: ProgressBar
 var _hp_value_label: Label
 var _xp_bar: ProgressBar
 var _level_label: Label
 var _luck_label: Label
 var _kills_label: Label
+var _coins_label: Label
 var _loadout_panel: PanelContainer
 var _weapon_row: HBoxContainer
 var _passive_row: HBoxContainer
@@ -95,6 +107,7 @@ var _last_time_text: String = ""
 var _last_level_text: String = ""
 var _last_luck_text: String = ""
 var _last_kills_text: String = ""
+var _last_coins_text: String = ""
 var _last_phase_text: String = ""
 
 var _levelup_overlay: Control
@@ -114,6 +127,7 @@ var _result_time_value: Label
 var _result_kills_value: Label
 var _result_level_value: Label
 var _result_embers_value: Label
+var _result_coins_value: Label
 var _result_best_label: Label
 var _result_primary_button: Button
 
@@ -131,6 +145,18 @@ func _ready() -> void:
 		rng.randomize()
 	else:
 		rng.seed = hash(forced_seed)
+	coins = 0
+	_coin_frac = 0.0
+	_elite_index = 0
+	_ult_pulses_left = 0
+	_ult_pulse_timer = 0.0
+	_ult_pulse_cfg = {}
+	_ult_id = GameData.ULTIMATE_DEFAULT
+	var meta: Node = get_node_or_null("/root/MetaProgression")
+	if meta != null and meta.has_method("get_equipped_ultimate"):
+		var chosen: String = str(meta.get_equipped_ultimate())
+		if not GameData.ultimate_cfg(chosen).is_empty():
+			_ult_id = chosen
 	_build_world()
 	_build_ui()
 	_refresh_loadout()
@@ -268,16 +294,29 @@ func _refresh_audio_state() -> void:
 	AudioDirector.set_combat_active(run_like and (any_enemy_alive or boss_alive))
 
 
+func _ult_stat(stat: String) -> float:
+	var meta: Node = get_node_or_null("/root/MetaProgression")
+	if meta != null and meta.has_method("ultimate_stat") and not _ult_id.is_empty():
+		return float(meta.ultimate_stat(_ult_id, stat))
+	return 1.0
+
+
 func _update_ultimate(delta: float) -> void:
-	if _ultimate_charge >= ULT_MAX:
-		return
-	_add_ultimate_charge(ULT_PASSIVE_GAIN * delta)
+	# 多段大招（赤霄敕 / 万剑归宗）在持续时间内按 interval 连续落点。
+	if _ult_pulses_left > 0:
+		_ult_pulse_timer -= delta
+		while _ult_pulse_timer <= 0.0 and _ult_pulses_left > 0:
+			_ult_pulses_left -= 1
+			_execute_ult_pulse(_ult_pulse_cfg)
+			_ult_pulse_timer += maxf(0.05, float(_ult_pulse_cfg.get("interval", 0.3)))
+	if _ultimate_charge < ULT_MAX:
+		_add_ultimate_charge(ULT_PASSIVE_GAIN * delta)
 
 
 func _add_ultimate_charge(amount: float) -> void:
 	if _ultimate_charge >= ULT_MAX or amount <= 0.0:
 		return
-	_ultimate_charge = minf(ULT_MAX, _ultimate_charge + amount)
+	_ultimate_charge = minf(ULT_MAX, _ultimate_charge + amount * _ult_stat("charge"))
 	if _ultimate_charge >= ULT_MAX:
 		AudioDirector.play_sfx("ultimate_ready")
 
@@ -289,26 +328,56 @@ func _try_cast_ultimate() -> void:
 		# 未蓄满时轻点提示音（走 50ms 冷却池），不打断操作。
 		AudioDirector.play_sfx("ui_click", -8.0)
 		return
+	var cfg: Dictionary = GameData.ultimate_cfg(_ult_id)
+	if cfg.is_empty():
+		return
 	_ultimate_charge = 0.0
-	var origin: Vector2 = player.global_position
-	var damage: float = ULT_DAMAGE * player.damage_mult()
-	# 大招：配乐压低 6dB，持续 1.8 秒；技能音效不受影响（SFX 总线独立）。
-	AudioDirector.play_sfx("ultimate_cast")
-	AudioDirector.duck_for("ultimate", ULT_DUCK_SECONDS)
-	spawn_fx("ring", origin + Vector2(0, -10), {"color": Color("#ffe7a8"), "radius": ULT_RADIUS, "duration": 0.72})
-	spawn_fx("ring", origin + Vector2(0, -10), {"color": Color("#fff6dc"), "radius": ULT_RADIUS * 0.62, "duration": 0.5})
-	spawn_fx("burst", origin + Vector2(0, -10), {"color": Color("#ffe9b0"), "radius": 34.0, "count": 16, "duration": 0.55})
-	_shake = maxf(_shake, 0.34)
+	_ult_pulse_cfg = cfg
+	var total_pulses: int = maxi(1, int(cfg.get("pulses", 1)))
+	_ult_pulses_left = total_pulses - 1
+	_ult_pulse_timer = float(cfg.get("interval", 0.3))
+	# 大招：配乐压低 6dB；技能音效在独立 SFX 总线上，不受配乐压低影响。
+	AudioDirector.play_sfx(str(cfg.get("sfx", "ultimate_cast")))
+	var duration: float = float(cfg.get("duration", 0.0))
+	AudioDirector.duck_for("ultimate", maxf(ULT_DUCK_SECONDS, duration + 0.4))
+	_execute_ult_pulse(cfg)
+	_refresh_hud()
+
+
+func _execute_ult_pulse(cfg: Dictionary) -> void:
+	if player == null or not player.alive:
+		return
+	var caster_pos: Vector2 = player.global_position
+	var fx_pos: Vector2 = caster_pos + Vector2(0, -10)
+	var color: Color = cfg.get("color", C_GOLD)
+	var radius: float = float(cfg.get("base_radius", ULT_RADIUS)) * _ult_stat("range")
+	var damage: float = float(cfg.get("base_damage", ULT_DAMAGE)) * _ult_stat("damage") * player.damage_mult()
+	var vfx: String = str(cfg.get("vfx", "moon"))
+	var total_pulses: int = maxi(1, int(cfg.get("pulses", 1)))
+	match vfx:
+		"fire":
+			spawn_fx("ring", fx_pos, {"color": color, "radius": radius, "duration": 0.5})
+			spawn_fx("burst", fx_pos, {"color": Color("#ffd27a"), "radius": radius * 0.55, "count": 18, "duration": 0.45})
+			_shake = maxf(_shake, 0.2)
+		"sword":
+			spawn_fx("ring", fx_pos, {"color": color, "radius": radius * 0.86, "duration": 0.42})
+			spawn_fx("burst", fx_pos, {"color": color, "radius": radius * 0.45, "count": 10, "duration": 0.34})
+			_shake = maxf(_shake, 0.13)
+		_:
+			spawn_fx("ring", fx_pos, {"color": color, "radius": radius, "duration": 0.72})
+			spawn_fx("ring", fx_pos, {"color": Color("#fff6dc"), "radius": radius * 0.62, "duration": 0.5})
+			spawn_fx("burst", fx_pos, {"color": Color("#ffe9b0"), "radius": 34.0, "count": 16, "duration": 0.55})
+			_shake = maxf(_shake, 0.34)
 	var hit_any: bool = false
+	var show_numbers: bool = total_pulses <= 4 or _ult_pulses_left == 0
 	for e in enemies:
 		if not is_instance_valid(e) or not e.alive:
 			continue
-		if e.center().distance_to(origin) <= ULT_RADIUS + e.radius:
+		if e.center().distance_to(caster_pos) <= radius + e.radius:
 			hit_any = true
-			e.take_damage(damage, true)
+			e.take_damage(damage, true, show_numbers)
 	if hit_any:
-		AudioDirector.play_sfx("enemy_hit")
-	_refresh_hud()
+		AudioDirector.play_sfx("enemy_hit", -2.0)
 
 
 func _open_dialogue() -> void:
@@ -348,17 +417,27 @@ func _refresh_dialogue() -> void:
 	if _dialogue_who_label == null or _dialogue_text_label == null:
 		return
 	var line: Dictionary = DIALOGUE_LINES[clampi(_dialogue_index, 0, DIALOGUE_LINES.size() - 1)]
-	_dialogue_who_label.text = str(line["who"])
+	var speaker: String = str(line["who"])
+	if speaker == "孤刃客" and player != null and player.has_method("display_name"):
+		speaker = str(player.display_name())
+	_dialogue_who_label.text = speaker
 	_dialogue_text_label.text = str(line["text"])
 
 
 # ================================================================== spawning
 func _update_spawning(delta: float) -> void:
+	# 三名精英按固定时间点切入怪潮：血刃舞姬 / 金光护法 / 血刃舞姬。
+	while _elite_index < ELITE_TIMES.size() and elapsed >= float(ELITE_TIMES[_elite_index]):
+		_elite_index += 1
+		if _elite_index == 2:
+			_spawn_elite("monk", "金光护法", 13.0)
+		else:
+			_spawn_elite("blade_dancer", "血刃舞姬", 15.0 + float(_elite_index) * 1.5)
 	if enemies.size() >= MAX_ENEMIES:
 		_spawn_accum = minf(_spawn_accum, _spawn_interval())
 		return
 	var guard: int = 0
-	while _spawn_accum >= _spawn_interval() and guard < 6:
+	while _spawn_accum >= _spawn_interval() and guard < 8:
 		_spawn_accum -= _spawn_interval()
 		guard += 1
 		if enemies.size() >= MAX_ENEMIES:
@@ -370,31 +449,24 @@ func _update_spawning(delta: float) -> void:
 func _spawn_interval() -> float:
 	# 前期怪少、间隔长；越近黎明，怪潮越密。
 	var t: float = clampf(elapsed / GameData.RUN_DURATION, 0.0, 1.0)
-	var base: float = lerpf(0.82, 0.24, pow(t, 1.18))
+	var base: float = lerpf(0.78, 0.24, pow(t, 1.08))
 	if _boss != null:
-		base *= 1.12
+		base *= 1.05
 	if final_boss_dead and elapsed >= GameData.RUN_DURATION:
 		base = 10.0
 	return base
 
 
 func _spawn_wave() -> void:
-	# 波次人数随流程阶梯式膨胀，后期一次拉出一小队。
+	# 12 分钟长局：波次人数随流程阶梯式膨胀，后期一次拉出十余只的小队。
 	var progress: float = clampf(elapsed / GameData.RUN_DURATION, 0.0, 1.0)
 	var group: int = 1
-	if elapsed > 22.0:
+	for gate in [10.0, 30.0, 60.0, 100.0, 150.0, 210.0, 280.0, 360.0, 450.0, 550.0, 630.0]:
+		if elapsed > float(gate):
+			group += 1
+	if rng.randf() < clampf(progress * 0.6, 0.0, 0.55):
 		group += 1
-	if elapsed > 68.0:
-		group += 1
-	if elapsed > 122.0:
-		group += 1
-	if elapsed > 178.0:
-		group += 1
-	if elapsed > 232.0:
-		group += 1
-	if rng.randf() < clampf(progress * 0.58, 0.0, 0.52):
-		group += 1
-	if elapsed > 160.0 and rng.randf() < 0.34:
+	if elapsed > 180.0 and rng.randf() < clampf(progress * 0.8, 0.0, 0.70):
 		group += 1
 	for i in range(group):
 		if enemies.size() >= MAX_ENEMIES:
@@ -407,9 +479,10 @@ func _spawn_wave() -> void:
 
 func _pick_enemy_kind() -> String:
 	var t: float = clampf(elapsed / 320.0, 0.0, 1.0)
-	var w_bandit: float = lerpf(0.70, 0.24, t)
-	var w_assassin: float = clampf((elapsed - 26.0) / 240.0, 0.0, 1.0) * 0.38
-	var w_monk: float = clampf((elapsed - 58.0) / 220.0, 0.0, 1.0) * 0.40
+	# 后期仍保留足量近战怪；远程武僧只占约四分之一，避免 80+ 敌弹弹幕淹没操作空间。
+	var w_bandit: float = lerpf(0.76, 0.44, t)
+	var w_assassin: float = clampf((elapsed - 26.0) / 240.0, 0.0, 1.0) * 0.32
+	var w_monk: float = clampf((elapsed - 58.0) / 220.0, 0.0, 1.0) * 0.24
 	var total: float = maxf(0.01, w_bandit + w_assassin + w_monk)
 	var roll: float = rng.randf() * total
 	if roll < w_bandit:
@@ -419,16 +492,29 @@ func _pick_enemy_kind() -> String:
 	return "monk"
 
 
-func _spawn_enemy(kind: String, pos: Vector2, hp_scale: float = 1.0) -> Enemy:
+func _spawn_enemy(kind: String, pos: Vector2, hp_scale: float = 1.0, elite: bool = false) -> Enemy:
 	# 怪潮数量上涨的同时，个体血量/伤害也稳步抬升，避免后期玩家割草失去压力。
 	var hp_mult: float = (1.0 + elapsed / 84.0) * hp_scale
 	var dmg_mult: float = 1.0 + elapsed / 270.0
 	var e := Enemy.new()
-	e.setup(self, kind, hp_mult, dmg_mult)
+	e.setup(self, kind, hp_mult, dmg_mult, {}, elite)
 	e.position = pos
 	_entity_root.add_child(e)
 	enemies.append(e)
 	return e
+
+
+func _spawn_elite(kind: String, display: String, hp_mult: float) -> void:
+	if player == null:
+		return
+	var ang: float = rng.randf_range(0.0, TAU)
+	var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * 430.0
+	# Enemy.setup 的 elite 分支已含 6.5 倍气血与完整视觉放大；这里的 hp_mult
+	# 表示“相对同时段普通怪的总倍率”，所以传入前先除掉那 6.5 倍。
+	var e: Enemy = _spawn_enemy(kind, pos, hp_mult / 6.5, true)
+	e.display_name = display
+	spawn_fx("ring", pos + Vector2(0, -14), {"color": C_GOLD, "radius": 76.0, "duration": 0.65})
+	_show_toast("精英 · %s 现身！" % display, 2.4)
 
 
 ## 怪潮越晚越密，单只怪的灵蕴也随时间升值；配合玩家侧的四次升级曲线与
@@ -573,6 +659,12 @@ func spawn_player_projectile(kind: String, pos: Vector2, dir: Vector2, params: D
 func spawn_enemy_projectile(pos: Vector2, dir: Vector2, params: Dictionary) -> void:
 	if state != State.RUNNING:
 		return
+	var active_enemy_shots: int = 0
+	for pr in projectiles:
+		if is_instance_valid(pr) and pr.alive and pr.team == "enemy":
+			active_enemy_shots += 1
+	if active_enemy_shots >= MAX_ENEMY_PROJECTILES:
+		return
 	AudioDirector.play_sfx("enemy_cast", -4.0)
 	_add_projectile("enemy_slash", "enemy", pos, dir, {
 		"damage": float(params.get("damage", 10.0)),
@@ -618,6 +710,22 @@ func _spawn_pickup(type_id: String, pos: Vector2, params: Dictionary = {}) -> vo
 	pickups.append(p)
 
 
+func _coin_gain_multiplier() -> float:
+	if player != null and player.has_method("coin_gain_multiplier"):
+		return float(player.coin_gain_multiplier())
+	return 1.0
+
+
+func _add_coins(amount: float) -> void:
+	if amount <= 0.0:
+		return
+	_coin_frac += amount * _coin_gain_multiplier()
+	var whole: int = int(floor(_coin_frac + 0.0001))
+	if whole > 0:
+		_coin_frac -= float(whole)
+		coins += whole
+
+
 func collect_pickup(p: Pickup) -> void:
 	if player == null or not player.alive:
 		return
@@ -627,6 +735,12 @@ func collect_pickup(p: Pickup) -> void:
 		spawn_fx("sparkle", p.global_position, {"color": Color("#93e493"), "radius": 20.0, "duration": 0.32})
 		spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color("#8fe08a"), "radius": 24.0, "duration": 0.32})
 		spawn_damage_number(player.global_position + Vector2(0, -42), "+%d" % int(round(p.value)), Color("#95e594"), false, 0.8)
+	elif p.pickup_type == "magnet":
+		player.activate_magnet(10.0)
+		AudioDirector.play_sfx("pickup_magnet")
+		spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": C_GOLD, "radius": 76.0, "duration": 0.5})
+		spawn_fx("sparkle", p.global_position, {"color": C_GOLD, "radius": 20.0, "duration": 0.32})
+		spawn_damage_number(player.global_position + Vector2(0, -42), "灵眸·聚宝", C_GOLD, false, 0.9)
 	else:
 		player.add_xp(p.value)
 		AudioDirector.play_sfx("pickup_xp")
@@ -658,21 +772,24 @@ func on_enemy_killed(enemy: Enemy) -> void:
 	kills += 1
 	spawn_fx("burst", enemy.center(), {"color": Color("#ff9a80"), "radius": 18.0, "count": 6, "duration": 0.3})
 	if enemy.is_boss:
-		_add_ultimate_charge(ULT_BOSS_GAIN)
 		_on_boss_killed(enemy)
 	else:
-		_add_ultimate_charge(ULT_KILL_GAIN)
+		_add_ultimate_charge(ULT_KILL_GAIN + (ULT_ELITE_GAIN if enemy.is_elite else 0.0))
 		AudioDirector.play_sfx("enemy_die")
 		var xp_mult: int = _xp_reward_multiplier()
 		var value: float = float(enemy.xp_value) * float(xp_mult)
 		var rarity: String = "steel"
 		var luck: float = player.luck()
-		if rng.randf() < minf(0.35, 0.06 + luck * 0.008):
+		if rng.randf() < minf(0.45, 0.12 + luck * 0.012):
 			rarity = "heaven"
 			value *= 2.0
 		_spawn_pickup("xp", enemy.global_position + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-6.0, 6.0)), {
 			"value": value, "rarity": rarity, "pop": 48.0,
 		})
+		_add_coins(12.0 if enemy.is_elite else 1.0)
+		if enemy.is_elite:
+			# 精英必掉磁吸符，正好把它的掉落与周围怪潮的灵蕴一并收走。
+			_spawn_pickup("magnet", enemy.global_position + Vector2(rng.randf_range(-10.0, 10.0), 8.0), {"pop": 66.0})
 		if rng.randf() < minf(0.25, 0.035 + luck * 0.004):
 			_spawn_pickup("heal", enemy.global_position + Vector2(rng.randf_range(-14.0, 14.0), rng.randf_range(-8.0, 8.0)), {"value": 28.0, "pop": 44.0})
 	enemy.queue_free()
@@ -683,6 +800,8 @@ func _on_boss_killed(boss: Enemy) -> void:
 		_boss = null
 	AudioDirector.set_boss_active(false)
 	AudioDirector.play_sfx("boss_die")
+	_add_ultimate_charge(ULT_BOSS_GAIN)
+	_add_coins(float([25, 40, 65][clampi(boss_index - 1, 0, 2)]))
 	if boss.is_final_boss:
 		final_boss_dead = true
 	var center: Vector2 = boss.center()
@@ -692,6 +811,7 @@ func _on_boss_killed(boss: Enemy) -> void:
 	_shake = maxf(_shake, 0.38)
 	_spawn_pickup("heal", boss.global_position + Vector2(-26.0, 8.0), {"value": 30.0, "pop": 60.0})
 	_spawn_pickup("heal", boss.global_position + Vector2(26.0, 4.0), {"value": 30.0, "pop": 60.0})
+	_spawn_pickup("magnet", boss.global_position + Vector2(0.0, 28.0), {"pop": 72.0})
 	var xp_mult: int = _xp_reward_multiplier()
 	var total: float = float(boss.xp_value) * float(xp_mult) * 1.6
 	for i in range(5):
@@ -907,10 +1027,15 @@ func _finish_run(victory: bool) -> void:
 		_dialogue_overlay.visible = false
 	AudioDirector.end_run()
 	state = State.RESULT
+	_ult_pulses_left = 0
 	_result_victory = victory
+	if victory:
+		_add_coins(60.0)
 	_levelup_overlay.visible = false
 	_pause_overlay.visible = false
-	var result: Dictionary = MetaProgression.record_run({"time": elapsed, "kills": kills, "victory": victory})
+	var result: Dictionary = MetaProgression.record_run({
+		"time": elapsed, "kills": kills, "victory": victory, "coins": coins,
+	})
 	_setup_result_ui(victory, result)
 	_result_overlay.visible = true
 	_refresh_hud()
@@ -931,6 +1056,8 @@ func _setup_result_ui(victory: bool, result: Dictionary) -> void:
 	_result_kills_value.text = str(kills)
 	_result_level_value.text = "第 %d 重" % player.level
 	_result_embers_value.text = "+%d" % int(result.get("embers_gained", 0))
+	if _result_coins_value != null:
+		_result_coins_value.text = "+%d" % coins
 	var extra: String = "魂火总计 %d" % MetaProgression.embers
 	if bool(result.get("new_best_time", false)):
 		extra += "    •    新纪录•最长存活"
@@ -1072,7 +1199,8 @@ func _build_hud() -> void:
 	top_row.add_theme_constant_override("separation", 8)
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sv.add_child(top_row)
-	top_row.add_child(_label("孤刃客", 27, C_GOLD, TITLE_FONT, 3))
+	_hero_name_label = _label("孤刃客", 27, C_GOLD, TITLE_FONT, 3)
+	top_row.add_child(_hero_name_label)
 	_luck_label = _label("福缘 5", 16, C_JADE, null, 2)
 	_luck_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top_row.add_child(_luck_label)
@@ -1134,10 +1262,10 @@ func _build_hud() -> void:
 	_toast_label.visible = false
 	_hud.add_child(_toast_label)
 
-	# ---- top-right: kill count
+	# ---- top-right: kill count & coins
 	var kill_panel := _panel(_style(Color(0.035, 0.062, 0.10, 0.86), Color(0.45, 0.35, 0.24, 0.85), 8, 12, 8, 1))
 	kill_panel.position = Vector2(1086, 18)
-	kill_panel.size = Vector2(172, 74)
+	kill_panel.size = Vector2(172, 106)
 	_hud.add_child(kill_panel)
 	var kv := VBoxContainer.new()
 	kv.add_theme_constant_override("separation", 0)
@@ -1149,6 +1277,9 @@ func _build_hud() -> void:
 	_kills_label = _label("0", 30, C_GOLD, PIXEL_FONT, 4)
 	_kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	kv.add_child(_kills_label)
+	_coins_label = _label("灵钱 0", 16, C_GOLD, null, 2)
+	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kv.add_child(_coins_label)
 
 	# ---- bottom-left: weapons & passives
 	_loadout_panel = _panel(_style(Color(0.035, 0.062, 0.10, 0.86), Color(0.45, 0.35, 0.24, 0.85), 8, 12, 8, 1))
@@ -1167,7 +1298,7 @@ func _build_hud() -> void:
 	_passive_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lv.add_child(_passive_row)
 
-	# ---- bottom centre: 孤月斩 gauge (空格释放)
+	# ---- bottom centre: 装备的大招 gauge (空格释放)
 	_ult_label = _label("", 17, C_MUTED, null, 2)
 	_ult_label.position = Vector2(440, 626)
 	_ult_label.size = Vector2(400, 24)
@@ -1180,7 +1311,8 @@ func _build_hud() -> void:
 	_hud.add_child(_ult_bar)
 
 	# ---- bottom hint
-	var hint := _label("WASD / 方向键  移动    •    空格 孤月斩    •    E 心绪    •    ESC / P  暂停", 15, Color(0.78, 0.83, 0.85, 0.72), null, 2)
+	var ult_name: String = str(GameData.ultimate_cfg(_ult_id).get("name", "孤月斩")) if not _ult_id.is_empty() else "孤月斩"
+	var hint := _label("WASD / 方向键  移动    •    空格 %s    •    E 心绪    •    ESC / P  暂停" % ult_name, 15, Color(0.78, 0.83, 0.85, 0.72), null, 2)
 	hint.position = Vector2(480, 686)
 	hint.size = Vector2(560, 24)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1306,6 +1438,14 @@ func _refresh_hud() -> void:
 	if k_text != _last_kills_text:
 		_last_kills_text = k_text
 		_kills_label.text = k_text
+	var c_text: String = "灵钱 %d" % coins
+	if _coins_label != null and c_text != _last_coins_text:
+		_last_coins_text = c_text
+		_coins_label.text = c_text
+	if _hero_name_label != null and player.has_method("display_name"):
+		var hero_name: String = str(player.display_name())
+		if _hero_name_label.text != hero_name:
+			_hero_name_label.text = hero_name
 
 	# timer
 	var remaining: float = maxf(0.0, GameData.RUN_DURATION - elapsed)
@@ -1344,16 +1484,19 @@ func _refresh_hud() -> void:
 		_last_phase_text = phase_text
 		_phase_label.text = phase_text
 
-	# 孤月斩蓄势条
+	# 装备大招的蓄势条
 	if _ult_bar != null:
 		_ult_bar.value = clampf(_ultimate_charge, 0.0, ULT_MAX)
 		var ready: bool = _ultimate_charge >= ULT_MAX
 		if _ult_label != null:
+			var ult_cfg: Dictionary = GameData.ultimate_cfg(_ult_id)
+			var cur_ult_name: String = str(ult_cfg.get("name", "孤月斩"))
 			if ready:
-				_ult_label.text = "孤月斩 已就绪  •  空格释放"
+				_ult_label.text = "%s 已就绪  •  空格释放" % cur_ult_name
 				_ult_label.add_theme_color_override("font_color", Color("#ffe7a8"))
 			else:
-				_ult_label.text = "孤月斩蓄势  %d%%  •  空格释放" % int(round(_ultimate_charge))
+				_ult_label.text = "%s蓄势  %d%%  •  空格释放" % [cur_ult_name, int(round(_ultimate_charge))]
+				_ult_label.add_theme_color_override("font_color", C_MUTED)
 		if ready != _ult_shown_ready:
 			_ult_shown_ready = ready
 			var fill: StyleBoxFlat = _ult_bar.get_meta("fill_style")
@@ -1685,6 +1828,7 @@ func _build_result_overlay() -> void:
 	_result_kills_value = _add_stat_row(grid, "斩 敌")
 	_result_level_value = _add_stat_row(grid, "境 界")
 	_result_embers_value = _add_stat_row(grid, "获得魂火", C_GOLD)
+	_result_coins_value = _add_stat_row(grid, "灵 钱", C_GOLD)
 	_result_best_label = _label("", 16, C_MUTED)
 	_result_best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_result_best_label)
