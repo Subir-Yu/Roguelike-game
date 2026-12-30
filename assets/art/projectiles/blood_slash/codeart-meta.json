@@ -1,0 +1,195 @@
+{
+  "schema": "codeart2d.codeart_meta.v1",
+  "art_source": "code",
+  "placeholder": false,
+  "disclosure": "code-drawn, no image model",
+  "generator": "render_pixelspec.py",
+  "spec_sha256": "10d71e8c9ade1f4530b615371d11a401e8e7a624d113dd5abab1d17d43e422a0",
+  "renderer": {
+    "name": "codeart_core.render_pixelspec",
+    "version": "1.1"
+  },
+  "palette": {
+    "colors": {
+      "k": "#090d17",
+      "n": "#141f31",
+      "N": "#263b55",
+      "B": "#496883",
+      "w": "#e9e3cf",
+      "W": "#fff8e6",
+      "s": "#9eabb5",
+      "g": "#3b927a",
+      "G": "#84d9ad",
+      "j": "#1c514c",
+      "r": "#b2303c",
+      "R": "#e15843",
+      "d": "#681d2d",
+      "v": "#3d1220",
+      "a": "#2c5f48",
+      "A": "#5c9a62",
+      "q": "#a5d37d",
+      "y": "#d7a14f",
+      "Y": "#f6d68a",
+      "o": "#8f5e37",
+      "l": "#4b3028",
+      "L": "#7d543b",
+      "h": "#171217",
+      "p": "#e2af89",
+      "P": "#b67a62",
+      "e": "#c7b9a0",
+      "E": "#8e8883",
+      "z": "#13252a",
+      "Z": "#1b3235",
+      "t": "#27443f",
+      "u": "#3a5a4d",
+      "m": "#0c181e"
+    },
+    "variants": {}
+  },
+  "outputs": [
+    {
+      "path": "base/frames/fly_0.png",
+      "sha256": "a8edf65a64ba6c05d8033c9d1024c9ebb66625d9f6d2bcf0a83fa4c65e89c565",
+      "bytes": 266
+    },
+    {
+      "path": "base/frames/fly_1.png",
+      "sha256": "c3eb6b84506fc857a886bc328b9d77ca2feac22707c4520de4eff173ad0f7dab",
+      "bytes": 262
+    },
+    {
+      "path": "preview-x6.png",
+      "sha256": "2f3652f8454eb39afc147c261fccd35703fa9eaf878f63fddfebd480e0963beb",
+      "bytes": 597
+    }
+  ],
+  "qa": {
+    "status": "pass",
+    "method": "render_pixelspec.py: every published frame PNG is read back and measured with codeart_core.qa_pixels against the resolved palette of its variant (alpha census, exact palette lookup and, with an outline, 4-neighbour outline gaps and L-corners); each check is the worst frame against its gate in codeart_core.QA_PIXEL_GATES",
+    "notProven": [
+      "Readability, silhouette and appeal at game scale; check them on a review sheet (pixel_qa.py --review).",
+      "Motion, timing and spacing between frames; numbers do not judge animation quality.",
+      "That the art matches the brief and the intent of the spec."
+    ],
+    "checks": [
+      {
+        "id": "partial_alpha",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "off_palette",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "outline_gaps",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "l_corners",
+        "status": "pass",
+        "value": 5,
+        "threshold": 10
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../../../../../Users/yuxin/Desktop/projects/Roguelike-game/tools/art/specs/blood_slash.pixelspec.json",
+        "sha256": "10d71e8c9ade1f4530b615371d11a401e8e7a624d113dd5abab1d17d43e422a0",
+        "bytes": 1790
+      }
+    ],
+    "outputs": [
+      {
+        "path": "base/frames/fly_0.png",
+        "sha256": "a8edf65a64ba6c05d8033c9d1024c9ebb66625d9f6d2bcf0a83fa4c65e89c565",
+        "bytes": 266
+      },
+      {
+        "path": "base/frames/fly_1.png",
+        "sha256": "c3eb6b84506fc857a886bc328b9d77ca2feac22707c4520de4eff173ad0f7dab",
+        "bytes": 262
+      }
+    ],
+    "tool": {
+      "name": "render_pixelspec.py",
+      "version": "1.2.1"
+    },
+    "frames": [
+      {
+        "file": "base/frames/fly_0.png",
+        "variant": "base",
+        "frame": "fly_0",
+        "visible": 92,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 34,
+        "l_corners": 4,
+        "outline_gaps": 0,
+        "bbox": [
+          0,
+          1,
+          18,
+          12
+        ]
+      },
+      {
+        "file": "base/frames/fly_1.png",
+        "variant": "base",
+        "frame": "fly_1",
+        "visible": 89,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 30,
+        "l_corners": 5,
+        "outline_gaps": 0,
+        "bbox": [
+          0,
+          1,
+          18,
+          12
+        ]
+      }
+    ]
+  },
+  "pixelspec": {
+    "name": "blood_slash",
+    "schema": "codeart2d.pixelspec.v1",
+    "canvas": [
+      18,
+      12
+    ],
+    "anchor_px": [
+      9,
+      6
+    ],
+    "outline": "solid",
+    "variants": {
+      "base": "base"
+    },
+    "frames": [
+      {
+        "index": 0,
+        "name": "fly_0",
+        "file": "frames/fly_0.png"
+      },
+      {
+        "index": 1,
+        "name": "fly_1",
+        "file": "frames/fly_1.png"
+      }
+    ],
+    "preview": {
+      "file": "preview-x6.png",
+      "scale": 6,
+      "layout": "rows are variants, columns are distinct frames"
+    }
+  }
+}

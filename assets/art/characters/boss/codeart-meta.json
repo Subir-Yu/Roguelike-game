@@ -1,0 +1,261 @@
+{
+  "schema": "codeart2d.codeart_meta.v1",
+  "art_source": "code",
+  "placeholder": false,
+  "disclosure": "code-drawn, no image model",
+  "generator": "render_pixelspec.py",
+  "spec_sha256": "b79596f01cc66e6c3fdcb90a5412d38a771a0b567ab8151156c8540ce466897a",
+  "renderer": {
+    "name": "codeart_core.render_pixelspec",
+    "version": "1.1"
+  },
+  "palette": {
+    "colors": {
+      "k": "#090d17",
+      "n": "#141f31",
+      "N": "#263b55",
+      "B": "#496883",
+      "w": "#e9e3cf",
+      "W": "#fff8e6",
+      "s": "#9eabb5",
+      "g": "#3b927a",
+      "G": "#84d9ad",
+      "j": "#1c514c",
+      "r": "#b2303c",
+      "R": "#e15843",
+      "d": "#681d2d",
+      "v": "#3d1220",
+      "a": "#2c5f48",
+      "A": "#5c9a62",
+      "q": "#a5d37d",
+      "y": "#d7a14f",
+      "Y": "#f6d68a",
+      "o": "#8f5e37",
+      "l": "#4b3028",
+      "L": "#7d543b",
+      "h": "#171217",
+      "p": "#e2af89",
+      "P": "#b67a62",
+      "e": "#c7b9a0",
+      "E": "#8e8883",
+      "z": "#13252a",
+      "Z": "#1b3235",
+      "t": "#27443f",
+      "u": "#3a5a4d",
+      "m": "#0c181e"
+    },
+    "variants": {}
+  },
+  "outputs": [
+    {
+      "path": "base/frames/idle_0.png",
+      "sha256": "74fd9a2668e64ed0e7cdf5172d473a1410ed733dbb2f6e1cf7671c9c72d3af2b",
+      "bytes": 2149
+    },
+    {
+      "path": "base/frames/idle_1.png",
+      "sha256": "2c6c7ac7ca47edd3a1db3ff0fe6ac533c5bc995cfeb9bebb18324ac81fcf3e4c",
+      "bytes": 2158
+    },
+    {
+      "path": "base/frames/cast_windup.png",
+      "sha256": "6de89c72b3991e322dc9fd1130e884fb3b59384990cee44101628ec81daf60ef",
+      "bytes": 2186
+    },
+    {
+      "path": "base/frames/cast_strike.png",
+      "sha256": "5530e66d7607724b91d51a3088d123d7de898b59b16835508c4ca3b8adcf1769",
+      "bytes": 2133
+    },
+    {
+      "path": "preview-x6.png",
+      "sha256": "2e34ee03e288e9cf9801ec70e45b3043871a5dbe2483bdb7bf3e62a331457643",
+      "bytes": 7921
+    }
+  ],
+  "qa": {
+    "status": "pass",
+    "method": "render_pixelspec.py: every published frame PNG is read back and measured with codeart_core.qa_pixels against the resolved palette of its variant (alpha census, exact palette lookup and, with an outline, 4-neighbour outline gaps and L-corners); each check is the worst frame against its gate in codeart_core.QA_PIXEL_GATES",
+    "notProven": [
+      "Readability, silhouette and appeal at game scale; check them on a review sheet (pixel_qa.py --review).",
+      "Motion, timing and spacing between frames; numbers do not judge animation quality.",
+      "That the art matches the brief and the intent of the spec."
+    ],
+    "checks": [
+      {
+        "id": "partial_alpha",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "off_palette",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "outline_gaps",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "l_corners",
+        "status": "pass",
+        "value": 10,
+        "threshold": 10
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../../../../../Users/yuxin/Desktop/projects/Roguelike-game/tools/art/specs/boss.pixelspec.json",
+        "sha256": "b79596f01cc66e6c3fdcb90a5412d38a771a0b567ab8151156c8540ce466897a",
+        "bytes": 26835
+      }
+    ],
+    "outputs": [
+      {
+        "path": "base/frames/idle_0.png",
+        "sha256": "74fd9a2668e64ed0e7cdf5172d473a1410ed733dbb2f6e1cf7671c9c72d3af2b",
+        "bytes": 2149
+      },
+      {
+        "path": "base/frames/idle_1.png",
+        "sha256": "2c6c7ac7ca47edd3a1db3ff0fe6ac533c5bc995cfeb9bebb18324ac81fcf3e4c",
+        "bytes": 2158
+      },
+      {
+        "path": "base/frames/cast_windup.png",
+        "sha256": "6de89c72b3991e322dc9fd1130e884fb3b59384990cee44101628ec81daf60ef",
+        "bytes": 2186
+      },
+      {
+        "path": "base/frames/cast_strike.png",
+        "sha256": "5530e66d7607724b91d51a3088d123d7de898b59b16835508c4ca3b8adcf1769",
+        "bytes": 2133
+      }
+    ],
+    "tool": {
+      "name": "render_pixelspec.py",
+      "version": "1.2.1"
+    },
+    "frames": [
+      {
+        "file": "base/frames/idle_0.png",
+        "variant": "base",
+        "frame": "idle_0",
+        "visible": 1891,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 20,
+        "orphans": 186,
+        "l_corners": 7,
+        "outline_gaps": 0,
+        "bbox": [
+          4,
+          1,
+          50,
+          60
+        ]
+      },
+      {
+        "file": "base/frames/idle_1.png",
+        "variant": "base",
+        "frame": "idle_1",
+        "visible": 1871,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 20,
+        "orphans": 184,
+        "l_corners": 9,
+        "outline_gaps": 0,
+        "bbox": [
+          3,
+          1,
+          50,
+          60
+        ]
+      },
+      {
+        "file": "base/frames/cast_windup.png",
+        "variant": "base",
+        "frame": "cast_windup",
+        "visible": 1916,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 20,
+        "orphans": 185,
+        "l_corners": 5,
+        "outline_gaps": 0,
+        "bbox": [
+          3,
+          0,
+          50,
+          60
+        ]
+      },
+      {
+        "file": "base/frames/cast_strike.png",
+        "variant": "base",
+        "frame": "cast_strike",
+        "visible": 1851,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 20,
+        "orphans": 184,
+        "l_corners": 10,
+        "outline_gaps": 0,
+        "bbox": [
+          5,
+          2,
+          50,
+          60
+        ]
+      }
+    ]
+  },
+  "pixelspec": {
+    "name": "boss",
+    "schema": "codeart2d.pixelspec.v1",
+    "canvas": [
+      50,
+      60
+    ],
+    "anchor_px": [
+      25,
+      59
+    ],
+    "outline": "solid",
+    "variants": {
+      "base": "base"
+    },
+    "frames": [
+      {
+        "index": 0,
+        "name": "idle_0",
+        "file": "frames/idle_0.png"
+      },
+      {
+        "index": 1,
+        "name": "idle_1",
+        "file": "frames/idle_1.png"
+      },
+      {
+        "index": 2,
+        "name": "cast_windup",
+        "file": "frames/cast_windup.png"
+      },
+      {
+        "index": 3,
+        "name": "cast_strike",
+        "file": "frames/cast_strike.png"
+      }
+    ],
+    "preview": {
+      "file": "preview-x6.png",
+      "scale": 6,
+      "layout": "rows are variants, columns are distinct frames"
+    }
+  }
+}

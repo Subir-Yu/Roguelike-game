@@ -1,0 +1,195 @@
+{
+  "schema": "codeart2d.codeart_meta.v1",
+  "art_source": "code",
+  "placeholder": false,
+  "disclosure": "code-drawn, no image model",
+  "generator": "render_pixelspec.py",
+  "spec_sha256": "d7e612330c2dcf3bfa2e118f3d5922d96c64276f0f513dd6829eb167000418d0",
+  "renderer": {
+    "name": "codeart_core.render_pixelspec",
+    "version": "1.1"
+  },
+  "palette": {
+    "colors": {
+      "k": "#090d17",
+      "n": "#141f31",
+      "N": "#263b55",
+      "B": "#496883",
+      "w": "#e9e3cf",
+      "W": "#fff8e6",
+      "s": "#9eabb5",
+      "g": "#3b927a",
+      "G": "#84d9ad",
+      "j": "#1c514c",
+      "r": "#b2303c",
+      "R": "#e15843",
+      "d": "#681d2d",
+      "v": "#3d1220",
+      "a": "#2c5f48",
+      "A": "#5c9a62",
+      "q": "#a5d37d",
+      "y": "#d7a14f",
+      "Y": "#f6d68a",
+      "o": "#8f5e37",
+      "l": "#4b3028",
+      "L": "#7d543b",
+      "h": "#171217",
+      "p": "#e2af89",
+      "P": "#b67a62",
+      "e": "#c7b9a0",
+      "E": "#8e8883",
+      "z": "#13252a",
+      "Z": "#1b3235",
+      "t": "#27443f",
+      "u": "#3a5a4d",
+      "m": "#0c181e"
+    },
+    "variants": {}
+  },
+  "outputs": [
+    {
+      "path": "base/frames/bob_0.png",
+      "sha256": "dff22afd4f3a0dcea2ee7c1315d12e50f6080e44112b3e4563c8d07797980a40",
+      "bytes": 367
+    },
+    {
+      "path": "base/frames/bob_1.png",
+      "sha256": "4a27ec48ba023eb299c99ddae5195790d9143961fe3add67e68ed7eb3a5a2318",
+      "bytes": 356
+    },
+    {
+      "path": "preview-x6.png",
+      "sha256": "bb3ce5742c15b81f42be57166203befbc00b3a1b3e15d89475ac42c17b2bff84",
+      "bytes": 738
+    }
+  ],
+  "qa": {
+    "status": "pass",
+    "method": "render_pixelspec.py: every published frame PNG is read back and measured with codeart_core.qa_pixels against the resolved palette of its variant (alpha census, exact palette lookup and, with an outline, 4-neighbour outline gaps and L-corners); each check is the worst frame against its gate in codeart_core.QA_PIXEL_GATES",
+    "notProven": [
+      "Readability, silhouette and appeal at game scale; check them on a review sheet (pixel_qa.py --review).",
+      "Motion, timing and spacing between frames; numbers do not judge animation quality.",
+      "That the art matches the brief and the intent of the spec."
+    ],
+    "checks": [
+      {
+        "id": "partial_alpha",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "off_palette",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "outline_gaps",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "l_corners",
+        "status": "pass",
+        "value": 2,
+        "threshold": 10
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../../../../../Users/yuxin/Desktop/projects/Roguelike-game/tools/art/specs/gourd.pixelspec.json",
+        "sha256": "d7e612330c2dcf3bfa2e118f3d5922d96c64276f0f513dd6829eb167000418d0",
+        "bytes": 1530
+      }
+    ],
+    "outputs": [
+      {
+        "path": "base/frames/bob_0.png",
+        "sha256": "dff22afd4f3a0dcea2ee7c1315d12e50f6080e44112b3e4563c8d07797980a40",
+        "bytes": 367
+      },
+      {
+        "path": "base/frames/bob_1.png",
+        "sha256": "4a27ec48ba023eb299c99ddae5195790d9143961fe3add67e68ed7eb3a5a2318",
+        "bytes": 356
+      }
+    ],
+    "tool": {
+      "name": "render_pixelspec.py",
+      "version": "1.2.1"
+    },
+    "frames": [
+      {
+        "file": "base/frames/bob_0.png",
+        "variant": "base",
+        "frame": "bob_0",
+        "visible": 128,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 14,
+        "orphans": 26,
+        "l_corners": 2,
+        "outline_gaps": 0,
+        "bbox": [
+          2,
+          0,
+          14,
+          18
+        ]
+      },
+      {
+        "file": "base/frames/bob_1.png",
+        "variant": "base",
+        "frame": "bob_1",
+        "visible": 128,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 14,
+        "orphans": 26,
+        "l_corners": 2,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          0,
+          13,
+          18
+        ]
+      }
+    ]
+  },
+  "pixelspec": {
+    "name": "gourd",
+    "schema": "codeart2d.pixelspec.v1",
+    "canvas": [
+      14,
+      18
+    ],
+    "anchor_px": [
+      7,
+      17
+    ],
+    "outline": "solid",
+    "variants": {
+      "base": "base"
+    },
+    "frames": [
+      {
+        "index": 0,
+        "name": "bob_0",
+        "file": "frames/bob_0.png"
+      },
+      {
+        "index": 1,
+        "name": "bob_1",
+        "file": "frames/bob_1.png"
+      }
+    ],
+    "preview": {
+      "file": "preview-x6.png",
+      "scale": 6,
+      "layout": "rows are variants, columns are distinct frames"
+    }
+  }
+}

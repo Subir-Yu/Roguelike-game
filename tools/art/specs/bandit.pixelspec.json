@@ -1,0 +1,231 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "bandit",
+ "canvas": [
+  30,
+  30
+ ],
+ "anchor_px": [
+  15,
+  29
+ ],
+ "palette": {
+  "k": "#090d17",
+  "n": "#141f31",
+  "N": "#263b55",
+  "B": "#496883",
+  "w": "#e9e3cf",
+  "W": "#fff8e6",
+  "s": "#9eabb5",
+  "g": "#3b927a",
+  "G": "#84d9ad",
+  "j": "#1c514c",
+  "r": "#b2303c",
+  "R": "#e15843",
+  "d": "#681d2d",
+  "v": "#3d1220",
+  "a": "#2c5f48",
+  "A": "#5c9a62",
+  "q": "#a5d37d",
+  "y": "#d7a14f",
+  "Y": "#f6d68a",
+  "o": "#8f5e37",
+  "l": "#4b3028",
+  "L": "#7d543b",
+  "h": "#171217",
+  "p": "#e2af89",
+  "P": "#b67a62",
+  "e": "#c7b9a0",
+  "E": "#8e8883"
+ },
+ "outline": {
+  "mode": "solid",
+  "color": "k"
+ },
+ "layers": [
+  {
+   "name": "leg_l",
+   "z": 0,
+   "origin": [
+    9,
+    19
+   ],
+   "rows": [
+    ".lLl.",
+    ".lLl.",
+    ".lLl.",
+    ".Lyl.",
+    ".Lyl.",
+    ".ooo.",
+    ".kkk.",
+    ".kkk.",
+    ".kkk."
+   ]
+  },
+  {
+   "name": "leg_r",
+   "z": 1,
+   "origin": [
+    15,
+    19
+   ],
+   "rows": [
+    ".lLl.",
+    ".lLl.",
+    ".lLl.",
+    ".Lyl.",
+    ".Lyl.",
+    ".ooo.",
+    ".kkk.",
+    ".kkk.",
+    ".kkk."
+   ]
+  },
+  {
+   "name": "torso",
+   "z": 2,
+   "origin": [
+    7,
+    11
+   ],
+   "rows": [
+    "...lLLLyyLLLl...",
+    "..lLLLLyyLLLLl..",
+    "..lLLLpppLLLLl..",
+    "..lLLpLyyLpLLl..",
+    "..lLLpLyYyLpLl..",
+    "...lLLpRRpLLl...",
+    "...lLLyRRyLLl...",
+    "....lLLyyLLl....",
+    "....lLL..LLl....",
+    "...lLLl..lLLl...",
+    "...lLLl..lLLl..."
+   ]
+  },
+  {
+   "name": "head",
+   "z": 3,
+   "origin": [
+    8,
+    4
+   ],
+   "rows": [
+    "....hhhhhh....",
+    "...hrrrrrrh...",
+    "..hrrRRRRrrh..",
+    "..hpppppppph..",
+    "..hpkppppkph..",
+    "..hprrrrrrph..",
+    "...hrRrrrrh...",
+    "....hpph......"
+   ]
+  },
+  {
+   "name": "sabre",
+   "z": 4,
+   "origin": [
+    20,
+    10
+   ],
+   "rows": [
+    ".rL......",
+    ".rL......",
+    ".rL......",
+    "oyYy.....",
+    "..sws....",
+    "..swWw...",
+    "...swWw..",
+    "...swWw..",
+    "....swWw.",
+    "....swWw.",
+    ".....swWw",
+    ".....swWw",
+    ".....swww",
+    "......sww",
+    "......ww."
+   ]
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk_0",
+   "layers": {
+    "leg_l": {
+     "dx": -1,
+     "dy": -1
+    },
+    "leg_r": {
+     "dx": 1,
+     "dy": 1
+    },
+    "torso": {},
+    "head": {},
+    "sabre": {}
+   }
+  },
+  {
+   "name": "walk_1",
+   "layers": {
+    "leg_l": {},
+    "leg_r": {
+     "dy": -1
+    },
+    "torso": {
+     "dy": -1
+    },
+    "head": {
+     "dy": -1
+    },
+    "sabre": {
+     "dy": -1
+    }
+   }
+  },
+  {
+   "name": "walk_2",
+   "layers": {
+    "leg_l": {
+     "dx": 1,
+     "dy": 1
+    },
+    "leg_r": {
+     "dx": -1,
+     "dy": -1
+    },
+    "torso": {},
+    "head": {},
+    "sabre": {}
+   }
+  },
+  {
+   "name": "walk_3",
+   "layers": {
+    "leg_l": {
+     "dy": -1
+    },
+    "leg_r": {},
+    "torso": {
+     "dy": -1
+    },
+    "head": {
+     "dy": -1
+    },
+    "sabre": {
+     "dy": -1
+    }
+   }
+  }
+ ],
+ "clips": {
+  "walk": {
+   "frames": [
+    "walk_0",
+    "walk_1",
+    "walk_2",
+    "walk_3"
+   ],
+   "duration_ms": 160,
+   "loop": true
+  }
+ }
+}

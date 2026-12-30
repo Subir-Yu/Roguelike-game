@@ -1,0 +1,72 @@
+class_name Fx
+extends Node2D
+## Lightweight code-drawn one-shot effects (no textures needed):
+## hit bursts, expanding rings, dash dust puffs and pickup sparkles.
+
+var mode: String = "burst"
+var color: Color = Color("#9fd9ec")
+var radius: float = 16.0
+var duration: float = 0.28
+var _t: float = 0.0
+var _bits: Array = []
+
+
+func setup(kind: String, opts: Dictionary = {}) -> void:
+	mode = kind
+	color = opts.get("color", Color("#9fd9ec"))
+	radius = float(opts.get("radius", 16.0))
+	duration = float(opts.get("duration", 0.28))
+	if mode == "burst":
+		var count: int = int(opts.get("count", 7))
+		for i in range(count):
+			var ang: float = randf_range(0.0, TAU)
+			var spd: float = randf_range(45.0, 125.0) * (1.25 if opts.get("crit", false) else 1.0)
+			var bit := Sprite2D.new()
+			bit.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
+			bit.modulate = Color(color.r, color.g, color.b, 0.9)
+			bit.scale = Vector2(0.16, 0.16)
+			add_child(bit)
+			_bits.append({"node": bit, "vel": Vector2.RIGHT.rotated(ang) * spd})
+	z_index = 20
+
+
+func _process(delta: float) -> void:
+	if _t >= duration:
+		return
+	_t += delta
+	if mode == "burst":
+		for bit in _bits:
+			var n: Sprite2D = bit["node"]
+			n.position += (bit["vel"] as Vector2) * delta
+			bit["vel"] = (bit["vel"] as Vector2) * (1.0 - 2.2 * delta)
+	queue_redraw()
+	if _t >= duration:
+		queue_free()
+
+
+func _draw() -> void:
+	var p: float = clampf(_t / maxf(duration, 0.01), 0.0, 1.0)
+	var fade: float = 1.0 - p
+	match mode:
+		"burst":
+			draw_arc(Vector2.ZERO, radius * (0.35 + 0.85 * p), 0.0, TAU, 20, Color(color.r, color.g, color.b, fade * 0.85), maxf(1.0, 2.4 * fade), true)
+			draw_circle(Vector2.ZERO, radius * 0.4 * fade, Color(color.r, color.g, color.b, fade * 0.45))
+		"ring":
+			draw_arc(Vector2.ZERO, radius * (0.25 + 0.75 * p), 0.0, TAU, 44, Color(color.r, color.g, color.b, fade * 0.95), maxf(1.0, 4.0 * fade), true)
+			draw_arc(Vector2.ZERO, radius * (0.55 + 0.65 * p), 0.0, TAU, 44, Color(color.r, color.g, color.b, fade * 0.4), maxf(1.0, 2.0 * fade), true)
+			for i in range(8):
+				var ang: float = TAU * float(i) / 8.0 + p * 0.9
+				var r0: float = radius * (0.2 + 0.55 * p)
+				var r1: float = r0 + radius * 0.16 * fade
+				draw_line(Vector2.RIGHT.rotated(ang) * r0, Vector2.RIGHT.rotated(ang) * r1, Color(color.r, color.g, color.b, fade * 0.9), 2.0, true)
+		"dust":
+			draw_circle(Vector2(2, -1), radius * (0.35 + 0.5 * p), Color(color.r, color.g, color.b, fade * 0.32))
+			draw_circle(Vector2(-radius * 0.35, 2), radius * (0.2 + 0.35 * p), Color(color.r, color.g, color.b, fade * 0.2))
+		"sparkle":
+			var r: float = radius * (0.3 + 0.7 * p)
+			for i in range(4):
+				var ang2: float = TAU * float(i) / 4.0
+				var dir: Vector2 = Vector2.RIGHT.rotated(ang2)
+				draw_line(dir * (r * 0.2), dir * r, Color(color.r, color.g, color.b, fade), 1.6, true)
+		_:
+			draw_circle(Vector2.ZERO, radius * fade, Color(color.r, color.g, color.b, fade * 0.6))

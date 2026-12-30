@@ -1,0 +1,164 @@
+# 美术资源与 AI 生图接入说明
+
+本文档写给“后续接入生图模型 / 人工美术”的使用者与 Agent。目标：**不改游戏逻辑，只靠放入图片文件，就能把当前代码生成的美术逐项替换为 AI 生成或手绘的高质量素材。**
+
+> 当前状态：已有 59 张代码生成 / `agent-sprite-forge` 规范的像素美术和占位级特效；`assets/art/ai_generated/` 目录已预留，读取逻辑已生效，尚未接入任何生图模型。
+
+---
+
+## 1. 接入方式一览
+
+| 优先级 | 资源 | 放置位置 | 是否需要改代码 |
+| :---: | :--- | :--- | :--- |
+| A | 角色、敌人、Boss、弹道、拾取物、地面、场景摆件、特效 | `assets/art/ai_generated/<覆盖键>/<帧文件名>.png` | 不需要 |
+| B | 主菜单 / 开场背景 | `assets/art/ai_generated/ui/menu_backdrop.png` | 不需要 |
+| C | 应用图标 | 覆盖根目录 `icon.png`（256×256）；可选同步 `assets/art/ui/` | 不需要 |
+| D | 新增角色、武器、Boss 皮肤、立绘、配音等 | 新文件 + `GameData` / `ArtRegistry` 注册 | 需要 |
+
+覆盖读取由 `scripts/art/art_registry.gd` 完成：
+
+- `ArtRegistry.texture(key, fallback)`：先看 `res://assets/art/ai_generated/<key>.png`，存在则用 AI 版，否则加载 `fallback`。
+- `ArtRegistry.sprite_frames(base_dir, anims, override_key)`：**逐帧**检查 `res://assets/art/ai_generated/<override_key>/<帧文件名>.png`，某一帧有 AI 版就替换该帧，其余帧继续用原图。因此可以只补关键帧，也能整套替换。
+- 新文件加入后需要让 Godot 重新导入：在编辑器中打开项目，或执行 `godot --headless --path . --import`。游戏在导入后即可识别覆盖。
+- 如果只想整体换风格，最省事的是覆盖同名 `fallback` 原图；使用 `ai_generated/` 的好处是文件分开放、随时删除即可回退。
+
+---
+
+## 2. 自动覆盖键名表（A 类）
+
+“覆盖键”是 `ai_generated/` 下的相对路径（不含 `.png`）。**同一动画的所有帧必须保持和原图相同的画布尺寸**，脚底 / 旋转中心不要移动，否则碰撞与站位会看起来错位。
+
+### 2.1 角色与敌人
+
+| 逻辑单位 | 覆盖键 | 需要帧文件（放在 `ai_generated/<覆盖键>/`） | 原尺寸 | 说明 |
+| :--- | :--- | :--- | :---: | :--- |
+| 主角·孤刃客 | `characters/swordsman` | `idle_0.png`、`idle_1.png`（6 fps 循环）、`walk_0.png`～`walk_3.png`（10 fps 循环） | 32×32 | 箬笠、深蓝夜行衣、腰间与刀柄一点朱红。攻击是刀气，不需要单独攻击帧 |
+| 山匪 | `characters/bandit` | `walk_0.png`～`walk_3.png`（8 fps） | 30×30 | 粗布短打、破斗笠、柴刀，近战杂兵 |
+| 疾影刺客 | `characters/assassin` | `walk_0.png`～`walk_3.png`（11 fps） | 26×30 | 暗红蒙面、速度最快的近战杂兵 |
+| 邪教武僧 | `characters/monk` | `walk_0.png`～`walk_3.png`（7 fps） | 40×40 | 暗红袈裟、念珠，远程符火术士 |
+| 血衣 Boss | `characters/boss` | `idle_0.png`、`idle_1.png`（5 fps）、`cast_windup.png`、`cast_strike.png`（4 fps，不循环） | 50×60 | 三位 Boss 共用此帧集，通过代码内缩放 1.05 / 1.20 / 1.40 区分；`cast_windup` 是蓄力举刀，`cast_strike` 是衝锋前劈 |
+
+> 动画配置的权威来源：`scripts/game/game_data.gd` 的 `ENEMIES`，主角在 `scripts/game/player.gd` 的 `_build_visuals()`。表中是当前值。
+
+### 2.2 弹道
+
+| 逻辑名称 | 覆盖键 | 帧 | 原尺寸 | 说明 |
+| :--- | :--- | :--- | :---: | :--- |
+| 明月斩（主角） | `projectiles/moon_slash` | `fly_0.png`、`fly_1.png`（12 fps） | 18×12 | 青白月牙刀气，朝右绘制，代码自动旋转；当前素材在 2× 镜头下会偏小，AI 版可在同画布内画满 |
+| 梨花针（主角） | `projectiles/pear_needle` | `fly_0.png`、`fly_1.png`（12 fps） | 12×8 | 细长银白针，可带淡青流光 |
+| 月华珠（主角） | `projectiles/moon_qi` | `fly_0.png`、`fly_1.png`（10 fps） | 20×10 | 青蓝月华气旋 / 月牙 |
+| 毒葫芦飞弹（主角） | `projectiles/poison_dart` | `fly_0.png`、`fly_1.png`（12 fps） | 14×8 | 墨绿毒液 / 小葫芦 |
+| 血刃（敌人） | `projectiles/blood_slash` | `fly_0.png`、`fly_1.png`（12 fps） | 18×12 | 血衣术士、Boss 的猩红刀气 |
+
+投射物本体都会叠加柔光（`vfx/glow`），所以透明背景上保持边缘干净、发光柔和即可。
+
+### 2.3 拾取物
+
+| 逻辑名称 | 覆盖键 | 帧 | 原尺寸 | 说明 |
+| :--- | :--- | :--- | :---: | :--- |
+| 玄铁魂火（普通经验） | `pickups/qi_orb/steel` | `orb_0.png`～`orb_2.png`（6 fps） | 12×12 | 冷青蓝矿石 / 魂火 |
+| 天品魂火（精英 / Boss 经验） | `pickups/qi_orb/heaven` | `orb_0.png`～`orb_2.png`（7 fps） | 12×12 | 金色发光魂火；也可以按同尺寸画成更华丽的品种 |
+| 回春葫芦（回复） | `pickups/gourd` | `bob_0.png`、`bob_1.png`（4 fps） | 14×18 | 翠绿葫芦，代码会轻微上下浮动 |
+
+`assets/art/pickups/qi_orb/heal/` 是早期素材目录，当前逻辑未读取，可以不补。
+
+### 2.4 场景与地面
+
+| 逻辑名称 | 覆盖键 / 文件 | 帧 | 原尺寸 | 说明 |
+| :--- | :--- | :--- | :---: | :--- |
+| 月下石砖地面 | `environment/moon_ground/tile_0.png`、`tile_1.png`、`tile_2.png` | 3 张 64×64 | 64×64 | 最底层大面积平铺，**必须四边可无缝衔接**；主题为深青石砖、缝隙藏暗苔。这张图不经过 `ArtRegistry`，直接按路径读取 |
+| 幽竹 | `environment/bamboo/sway_0.png`、`sway_1.png`（2 fps） | 2 | 40×64 | 场景摆件，轻微摇曳 |
+| 石灯笼 | `environment/stone_lantern/burn_0.png`～`burn_2.png`（5 fps） | 3 | 28×44 | 暖黄灯焰循环；场景会自动放置多盏 |
+
+### 2.5 特效（单图或静态）
+
+| 键 | 文件 | 原尺寸 | 用途 |
+| :--- | :--- | :---: | :--- |
+| `vfx/glow` | `ai_generated/vfx/glow.png` | 64×64 | 径向柔光，叠加在经验球、弹道、屏幕粒子上；**白色 / 透明**，颜色由代码调节 |
+| `vfx/shadow` | `ai_generated/vfx/shadow.png` | 48×18 | 脚下椭圆投影，**纯黑 + 透明**，代码按角色缩放 |
+| `vfx/boss_telegraph` | `ai_generated/vfx/boss_telegraph.png` | 112×64 | Boss 蓄力时的地面红色预警圈，居中绘制，外圈清楚 |
+
+### 2.6 主菜单 / 开场背景（B 类）
+
+- 覆盖键：`ui/menu_backdrop` → 文件 `assets/art/ai_generated/ui/menu_backdrop.png`。
+- 原图：`assets/art/ui/menu_backdrop@4x.png`（1280×720，16:9）；主菜单与开场场景共用。
+- 画面会以 `STRETCH_KEEP_ASPECT_COVERED` 铺满 16:9 画面，主菜单还会在**左侧、顶部、底部加暗色渐变**并叠标题与按钮。因此：
+  - 建议 16:9、1280×720 或更高（1920×1080）；
+  - 主体（圆月、竹林、石灯笼、持刀远行者）放中右侧；左侧保持较暗、较空，方便压字；
+  - **不要把“孤刃长夜”标题和按钮画进背景**，它们是代码叠加的独立 UI。
+- 首版背景是 `tools/art/generate_backdrop.py` 用代码生成的像素竹林夜月图，可作构图参考。AI 版可延续“东方武侠 × 月夜竹林”的氛围，但不强制像素风。
+
+### 2.7 应用图标（C 类）
+
+- 项目根目录 `icon.png`（256×256，RGBA，圆角金框 + 斜置长刀 + 血月 + “刃”字朱印）。Godot 通过 `project.godot` 的 `application/config/icon` 引用它。
+- `assets/art/ui/icon.png`（256×256）与 `icon_128.png`（128×128）保留作图标源文件。若重新生成应用图标，请同步替换根目录 `icon.png`。
+
+---
+
+## 3. 当前画风基准（喂给生图模型时使用）
+
+- 题材：东方武侠、月夜、竹林、朱砂血衣邪教；基调清冷克制，不是西式奇幻。
+- 视角：主角与敌人为 3/4 俯视（能看见斗笠顶和一点正脸），场景为斜俯视；2D 精灵在地面上站立，不是横版侧面。
+- 像素规格（沿用现素材时）：硬边像素、无抗锯齿、无半透明描边；小画布（12–64 px）画满是关键，避免大量透明留白。若改用高清手绘 / 插画风，则整套一起换，不要同一角色混用两种精度。
+- 推荐色板（完整 `agent-sprite-forge` 规范见 `tools/art/specs/*.json` 与 `tools/art/generate_specs.py`）：
+  - 夜色 `#0b1622` / `#142536` / `#1e3548`
+  - 月金 `#f3e7c4` / `#e8d6a8` / `#d6b97c`
+  - 竹青 `#1f5a4a` / `#3f8f6f` / `#7fc99b`
+  - 血朱 `#7a1f2b` / `#b3323a` / `#e05a4a`
+  - 象牙白 `#fff8e6`、玄铁 `#66798b`
+- 禁止：水印、画内文字（图标“刃”字除外）、多余投影/地面（角色脚下阴影由代码绘制）、背景色块、棋盘格假透明、被裁掉的肢体、多出来的武器。
+
+### 可直接复制的角色 / 敌人提示词模板
+
+```text
+[主体] + [动作与朝向] +，东方武侠，月夜竹林，3/4 俯视 2D 游戏精灵，
+像素风硬边、无抗锯齿，16-bit 质感，深蓝墨色轮廓，月金与朱红点睛，
+单个角色居中、脚底贴近画布下沿、背景透明，
+画布 [宽]×[高] 像素，不要文字、水印、地面、边框、棋盘格。
+负向：模糊、渐变光晕、3D 渲染、写实照片、侧面视角、多人物、多肢体、裁切、白色背景。
+```
+
+示例（山匪）：`粗布短打的山匪，破斗笠，右手提柴刀，迈步向右的行走循环第 1 帧，东方武侠，3/4 俯视 2D 游戏精灵，像素风硬边、无抗锯齿……画布 30×30 像素……`
+
+### 主菜单背景提示词模板
+
+```text
+东方武侠、月夜竹林、圆月、石灯笼、持刀旅人的背影，1280–1920 宽、16:9 游戏主菜单背景，
+深靛蓝与青绿为主色，金色月光，右侧为主体构图，左侧留出暗色留白给标题与按钮，
+电影感氛围，无文字、无 UI、无水印、无角色特写。
+```
+
+（若继续像素路线：补充 `像素艺术、硬边、限色、无抗锯齿`。）
+
+---
+
+## 4. 后续接入生图模型的推荐流程
+
+1. **先补最显眼的 3 项**：`ui/menu_backdrop` → `characters/swordsman`（6 帧）→ `characters/boss`（4 帧）。这三项决定第一眼质感。
+2. 由外部脚本调用生图模型，按本文章节 2 的键名与帧名保存 RGBA PNG 到 `assets/art/ai_generated/...`；多帧模型输出可用 PIL 切帧，透明背景建议先生成纯色底再抠图，最后缩小到目标尺寸（缩小像素图用 `Image.Resampling.NEAREST` 或按套图重采样）。
+3. 运行 `python tools/art/verify_art.py` 检查 `ai_generated/` 下每张图的文件名、尺寸、RGBA 与透明通道；它不会修改文件。
+4. `godot --headless --path . --import`，再运行游戏核对：菜单文字压在背景左侧是否清晰、角色脚底有没有错位、弹道朝向是否正确、血条和升级面板有没有被大图干扰。
+5. 需要回退某一项：删除 `ai_generated/` 下对应 PNG 再重新导入即可，原素材始终保留。
+
+### 当前尚未预留、需要时再加的能力
+
+- 生图 API 客户端 / 自动任务队列（当前只预留文件协议，不绑定具体模型或厂商）。
+- 武器 / 被动技能的独立技能图标（升级面板目前用汉字单字纹章 + 配色，不依赖图片）。
+- Boss 独立立绘、对话头像、多套 Boss 帧集（目前三场 Boss 共用 `characters/boss`，仅缩放不同；若要做三套外观，需要在 `BOSS_SCHEDULE` 中新增 `kind` 并扩展 `Enemy.setup` 的读取）。
+- 音频资源尚未接入（`assets/audio/music`、`assets/audio/sfx` 为空）。
+
+---
+
+## 5. 现有美术生产链
+
+| 文件 | 作用 |
+| :--- | :--- |
+| `tools/art/generate_specs.py` | 生成 `agent-sprite-forge` 的像素规格 JSON：主角、山匪、刺客、武僧、Boss、弹道、拾取物、地面 / 摆件等 |
+| `tools/art/specs/*.json` | 上述规格，可作为重绘或换皮时的像素结构参考 |
+| `tools/art/generate_backdrop.py` | 生成主菜单 / 开场的像素夜月竹林背景与图标（当前已随仓库提供成品） |
+| `tools/art/generate_vfx.py` | 生成 `vfx/glow.png`、`shadow.png`、`boss_telegraph.png` |
+| `tools/art/verify_art.py` | 校验 `ai_generated/` 覆盖图是否与当前帧规格匹配（不依赖 Godot） |
+| `assets/art/**` | 已导入的游戏素材（PNG + Godot `.import`） |
+| `assets/art/ai_generated/README.md` | 覆盖目录的快速提示 |
+
+字体（`assets/fonts/`）：`Fusion Pixel 10px`（正文）、`ZCOOL XiaoWei`（标题 / 按钮）、`Ma Shan Zheng`（书法主标题），均附有 OFL 许可证文本。

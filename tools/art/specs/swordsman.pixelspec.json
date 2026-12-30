@@ -1,0 +1,399 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "swordsman",
+ "canvas": [
+  32,
+  32
+ ],
+ "anchor_px": [
+  16,
+  31
+ ],
+ "palette": {
+  "k": "#090d17",
+  "n": "#141f31",
+  "N": "#263b55",
+  "B": "#496883",
+  "w": "#e9e3cf",
+  "W": "#fff8e6",
+  "s": "#9eabb5",
+  "g": "#3b927a",
+  "G": "#84d9ad",
+  "j": "#1c514c",
+  "r": "#b2303c",
+  "R": "#e15843",
+  "d": "#681d2d",
+  "v": "#3d1220",
+  "a": "#2c5f48",
+  "A": "#5c9a62",
+  "q": "#a5d37d",
+  "y": "#d7a14f",
+  "Y": "#f6d68a",
+  "o": "#8f5e37",
+  "l": "#4b3028",
+  "L": "#7d543b",
+  "h": "#171217",
+  "p": "#e2af89",
+  "P": "#b67a62",
+  "e": "#c7b9a0",
+  "E": "#8e8883"
+ },
+ "outline": {
+  "mode": "solid",
+  "color": "k"
+ },
+ "layers": [
+  {
+   "name": "cape",
+   "z": 0,
+   "origin": [
+    2,
+    13
+   ],
+   "rows": [
+    "......NNNNNN..",
+    "....nNNNNNNNB.",
+    "...nNNNNNNNNB.",
+    "..nNNNNNNNNN..",
+    "..nNNNNNNNN...",
+    ".nNNNNNNNB....",
+    ".nNNNNNNN.....",
+    "nNNNNNNNN.....",
+    "nNNNNNNNn.....",
+    "nNNNNNNn......",
+    "nRRRRRdd......",
+    ".RRRddd.......",
+    "..ddd........."
+   ]
+  },
+  {
+   "name": "ribbon",
+   "z": 1,
+   "origin": [
+    3,
+    8
+   ],
+   "rows": [
+    "r....",
+    "Rr...",
+    ".rR..",
+    ".Rr..",
+    "..r.."
+   ]
+  },
+  {
+   "name": "leg_l",
+   "z": 2,
+   "origin": [
+    11,
+    20
+   ],
+   "rows": [
+    ".nNNn",
+    ".nNNn",
+    ".nNNn",
+    ".nNNn",
+    ".wsw.",
+    ".wsw.",
+    ".klk.",
+    ".klk.",
+    ".kkk.",
+    ".kkk."
+   ]
+  },
+  {
+   "name": "leg_r",
+   "z": 3,
+   "origin": [
+    17,
+    20
+   ],
+   "rows": [
+    ".nNNn",
+    ".nNNn",
+    ".nNNn",
+    ".nNNn",
+    ".wsw.",
+    ".wsw.",
+    ".klk.",
+    ".klk.",
+    ".kkk.",
+    ".kkk."
+   ]
+  },
+  {
+   "name": "torso",
+   "z": 4,
+   "origin": [
+    8,
+    12
+   ],
+   "rows": [
+    "....nNwwNn......",
+    "...nNNWwwNNn....",
+    "...nNNnwwnNNn...",
+    "..nNNNnwwnNNNn..",
+    "..nNNNNnnNNNNn..",
+    "..nNNNNNrNNNNn..",
+    "..nNNNNrRrNNNn..",
+    "..nNNNNrdrNNNn..",
+    "..nNNNNn.nnNNn..",
+    "..nNNNn...nNNn..",
+    "..nNNn.....nNn..",
+    "..nNn.......nn.."
+   ]
+  },
+  {
+   "name": "head",
+   "z": 5,
+   "origin": [
+    7,
+    2
+   ],
+   "rows": [
+    "........Yy........",
+    ".......YYyy.......",
+    "......YYYyyy......",
+    ".....YYYyyyyyy....",
+    "....YYYyyyyyoo....",
+    "...YYYyyyyyyooo...",
+    "..YYYyyyyyyooooo..",
+    "YyyyYYYYYYYYyyyyoo",
+    ".yoooooooooooood..",
+    ".....nhkkkkhn.....",
+    "......hpPPPh......"
+   ]
+  },
+  {
+   "name": "sword",
+   "z": 6,
+   "origin": [
+    21,
+    14
+   ],
+   "rows": [
+    ".dR........",
+    ".dR........",
+    ".yYy.......",
+    "..wW.......",
+    "...wW......",
+    "...wW......",
+    "....wW.....",
+    "....wW.....",
+    ".....wW....",
+    ".....Ww....",
+    "......Ww...",
+    "......Ww...",
+    ".......Ww..",
+    ".......Ww..",
+    "........W.."
+   ]
+  }
+ ],
+ "frames": [
+  {
+   "name": "idle_0"
+  },
+  {
+   "name": "idle_1",
+   "layers": {
+    "head": {
+     "dy": 1
+    },
+    "torso": {
+     "dy": 1
+    },
+    "cape": {
+     "rows": [
+      ".....NNNNNN...",
+      "...nNNNNNNNNB.",
+      "..nNNNNNNNNNB.",
+      ".nNNNNNNNNNN..",
+      ".nNNNNNNNNN...",
+      "nNNNNNNNNB....",
+      "nNNNNNNNN.....",
+      "nNNNNNNNn.....",
+      ".nNNNNNNn.....",
+      ".nNNNNNNn.....",
+      ".nRRRRRdd.....",
+      "..RRRddd......",
+      "...ddd........"
+     ]
+    },
+    "sword": {
+     "dy": 1
+    },
+    "ribbon": {}
+   }
+  },
+  {
+   "name": "walk_0",
+   "layers": {
+    "leg_l": {
+     "dx": -1,
+     "dy": -1
+    },
+    "leg_r": {
+     "dx": 1,
+     "dy": 1
+    },
+    "head": {},
+    "torso": {},
+    "cape": {
+     "rows": [
+      ".....NNNNNN...",
+      "...nNNNNNNNNB.",
+      "..nNNNNNNNNNB.",
+      ".nNNNNNNNNNN..",
+      ".nNNNNNNNNN...",
+      "nNNNNNNNNB....",
+      "nNNNNNNNN.....",
+      "nNNNNNNNn.....",
+      ".nNNNNNNn.....",
+      ".nNNNNNNn.....",
+      ".nRRRRRdd.....",
+      "..RRRddd......",
+      "...ddd........"
+     ],
+     "dx": 1
+    },
+    "sword": {},
+    "ribbon": {
+     "dx": 1
+    }
+   }
+  },
+  {
+   "name": "walk_1",
+   "layers": {
+    "leg_l": {},
+    "leg_r": {
+     "dy": -2
+    },
+    "head": {
+     "dy": -1
+    },
+    "torso": {
+     "dy": -1
+    },
+    "cape": {
+     "rows": [
+      "......NNNNNN..",
+      "....nNNNNNNNB.",
+      "...nNNNNNNNNB.",
+      "..nNNNNNNNNN..",
+      "..nNNNNNNNN...",
+      ".nNNNNNNNB....",
+      ".nNNNNNNN.....",
+      "nNNNNNNNN.....",
+      "nNNNNNNNn.....",
+      "nNNNNNNn......",
+      "nRRRRRdd......",
+      ".RRRddd.......",
+      "..ddd........."
+     ]
+    },
+    "sword": {
+     "dy": -1
+    },
+    "ribbon": {}
+   }
+  },
+  {
+   "name": "walk_2",
+   "layers": {
+    "leg_l": {
+     "dx": 1,
+     "dy": 1
+    },
+    "leg_r": {
+     "dx": -1,
+     "dy": -1
+    },
+    "head": {},
+    "torso": {},
+    "cape": {
+     "rows": [
+      ".....NNNNNN...",
+      "...nNNNNNNNNB.",
+      "..nNNNNNNNNNB.",
+      ".nNNNNNNNNNN..",
+      ".nNNNNNNNNN...",
+      "nNNNNNNNNB....",
+      "nNNNNNNNN.....",
+      "nNNNNNNNn.....",
+      ".nNNNNNNn.....",
+      ".nNNNNNNn.....",
+      ".nRRRRRdd.....",
+      "..RRRddd......",
+      "...ddd........"
+     ],
+     "dx": -1
+    },
+    "sword": {},
+    "ribbon": {
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "walk_3",
+   "layers": {
+    "leg_l": {
+     "dy": -2
+    },
+    "leg_r": {},
+    "head": {
+     "dy": -1
+    },
+    "torso": {
+     "dy": -1
+    },
+    "cape": {
+     "rows": [
+      "......NNNNNN..",
+      "....nNNNNNNNB.",
+      "...nNNNNNNNNB.",
+      "..nNNNNNNNNN..",
+      "..nNNNNNNNN...",
+      ".nNNNNNNNB....",
+      ".nNNNNNNN.....",
+      "nNNNNNNNN.....",
+      "nNNNNNNNn.....",
+      "nNNNNNNn......",
+      "nRRRRRdd......",
+      ".RRRddd.......",
+      "..ddd........."
+     ]
+    },
+    "sword": {
+     "dy": -1
+    },
+    "ribbon": {}
+   }
+  }
+ ],
+ "clips": {
+  "idle": {
+   "frames": [
+    "idle_0",
+    "idle_1"
+   ],
+   "duration_ms": [
+    520,
+    680
+   ],
+   "loop": true
+  },
+  "walk": {
+   "frames": [
+    "walk_0",
+    "walk_1",
+    "walk_2",
+    "walk_3"
+   ],
+   "duration_ms": 110,
+   "loop": true
+  }
+ }
+}

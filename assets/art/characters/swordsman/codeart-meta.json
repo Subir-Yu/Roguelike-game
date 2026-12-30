@@ -1,0 +1,353 @@
+{
+  "schema": "codeart2d.codeart_meta.v1",
+  "art_source": "code",
+  "placeholder": false,
+  "disclosure": "code-drawn, no image model",
+  "generator": "render_pixelspec.py",
+  "spec_sha256": "d9ed51c9b9c77df349cb7cfeedf878aef347f07ffc122f539f6eb8ed6ba1c6b0",
+  "renderer": {
+    "name": "codeart_core.render_pixelspec",
+    "version": "1.1"
+  },
+  "palette": {
+    "colors": {
+      "k": "#090d17",
+      "n": "#141f31",
+      "N": "#263b55",
+      "B": "#496883",
+      "w": "#e9e3cf",
+      "W": "#fff8e6",
+      "s": "#9eabb5",
+      "g": "#3b927a",
+      "G": "#84d9ad",
+      "j": "#1c514c",
+      "r": "#b2303c",
+      "R": "#e15843",
+      "d": "#681d2d",
+      "v": "#3d1220",
+      "a": "#2c5f48",
+      "A": "#5c9a62",
+      "q": "#a5d37d",
+      "y": "#d7a14f",
+      "Y": "#f6d68a",
+      "o": "#8f5e37",
+      "l": "#4b3028",
+      "L": "#7d543b",
+      "h": "#171217",
+      "p": "#e2af89",
+      "P": "#b67a62",
+      "e": "#c7b9a0",
+      "E": "#8e8883"
+    },
+    "variants": {}
+  },
+  "outputs": [
+    {
+      "path": "base/frames/idle_0.png",
+      "sha256": "b612e4b89299ba619cfbbd71abe439f1efe23e2f5262966e47386d8e5246a507",
+      "bytes": 720
+    },
+    {
+      "path": "base/frames/idle_1.png",
+      "sha256": "668bf966031e55a270665e2145b221b3e4a5d7dc0bd9f6e9da6132a8f22892fe",
+      "bytes": 754
+    },
+    {
+      "path": "base/frames/walk_0.png",
+      "sha256": "6b6261bfc647d22f67c6fe2b7bf74474fea886c3a5a207ee28a6cf5abfad976d",
+      "bytes": 761
+    },
+    {
+      "path": "base/frames/walk_1.png",
+      "sha256": "f314120398ca641b6ed3a46118e04ef9c326b05984952d77fe75957c9c83f70e",
+      "bytes": 759
+    },
+    {
+      "path": "base/frames/walk_2.png",
+      "sha256": "3997ee0e7f2c685dbc2ea93191f94e14c7bf0da674d35b8105ba4705b6da7a23",
+      "bytes": 755
+    },
+    {
+      "path": "base/frames/walk_3.png",
+      "sha256": "55e2264fe49078c4909b7c6a38a7ffbb1ce8f08d056bd7546519304684c8a768",
+      "bytes": 771
+    },
+    {
+      "path": "preview-x6.png",
+      "sha256": "25ef76428d2644a0e4a5016347794fe2e83abeb73eb19c67f4a79c333d1e5dbd",
+      "bytes": 3312
+    }
+  ],
+  "qa": {
+    "status": "warn",
+    "method": "render_pixelspec.py: every published frame PNG is read back and measured with codeart_core.qa_pixels against the resolved palette of its variant (alpha census, exact palette lookup and, with an outline, 4-neighbour outline gaps and L-corners); each check is the worst frame against its gate in codeart_core.QA_PIXEL_GATES",
+    "notProven": [
+      "Readability, silhouette and appeal at game scale; check them on a review sheet (pixel_qa.py --review).",
+      "Motion, timing and spacing between frames; numbers do not judge animation quality.",
+      "That the art matches the brief and the intent of the spec."
+    ],
+    "checks": [
+      {
+        "id": "partial_alpha",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "off_palette",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "outline_gaps",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "l_corners",
+        "status": "pass",
+        "value": 3,
+        "threshold": 10
+      },
+      {
+        "id": "half_cycle_duplicates",
+        "status": "warn",
+        "value": 0.9569,
+        "threshold": 0.95,
+        "detail": {
+          "clips": [
+            {
+              "clip": "walk",
+              "frames": 4,
+              "pairs": [
+                [
+                  0,
+                  2,
+                  0.8014
+                ],
+                [
+                  1,
+                  3,
+                  0.9569
+                ]
+              ]
+            }
+          ],
+          "variant": "base"
+        },
+        "failing": [
+          "walk 1/3 (IoU 0.96)"
+        ],
+        "note": "half-cycle frames share a silhouette, so the stride rests on leg colours alone: give the near and far legs a clear value contrast, keep the arms or forelegs visible, look at the review sheet, and pass --allow-duplicate-half-cycle only once it reads"
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../../../../../Users/yuxin/Desktop/projects/Roguelike-game/tools/art/specs/swordsman.pixelspec.json",
+        "sha256": "d9ed51c9b9c77df349cb7cfeedf878aef347f07ffc122f539f6eb8ed6ba1c6b0",
+        "bytes": 6017
+      }
+    ],
+    "outputs": [
+      {
+        "path": "base/frames/idle_0.png",
+        "sha256": "b612e4b89299ba619cfbbd71abe439f1efe23e2f5262966e47386d8e5246a507",
+        "bytes": 720
+      },
+      {
+        "path": "base/frames/idle_1.png",
+        "sha256": "668bf966031e55a270665e2145b221b3e4a5d7dc0bd9f6e9da6132a8f22892fe",
+        "bytes": 754
+      },
+      {
+        "path": "base/frames/walk_0.png",
+        "sha256": "6b6261bfc647d22f67c6fe2b7bf74474fea886c3a5a207ee28a6cf5abfad976d",
+        "bytes": 761
+      },
+      {
+        "path": "base/frames/walk_1.png",
+        "sha256": "f314120398ca641b6ed3a46118e04ef9c326b05984952d77fe75957c9c83f70e",
+        "bytes": 759
+      },
+      {
+        "path": "base/frames/walk_2.png",
+        "sha256": "3997ee0e7f2c685dbc2ea93191f94e14c7bf0da674d35b8105ba4705b6da7a23",
+        "bytes": 755
+      },
+      {
+        "path": "base/frames/walk_3.png",
+        "sha256": "55e2264fe49078c4909b7c6a38a7ffbb1ce8f08d056bd7546519304684c8a768",
+        "bytes": 771
+      }
+    ],
+    "tool": {
+      "name": "render_pixelspec.py",
+      "version": "1.2.1"
+    },
+    "frames": [
+      {
+        "file": "base/frames/idle_0.png",
+        "variant": "base",
+        "frame": "idle_0",
+        "visible": 523,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 16,
+        "orphans": 50,
+        "l_corners": 3,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          1,
+          31,
+          31
+        ]
+      },
+      {
+        "file": "base/frames/idle_1.png",
+        "variant": "base",
+        "frame": "idle_1",
+        "visible": 512,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 16,
+        "orphans": 54,
+        "l_corners": 2,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          2,
+          31,
+          31
+        ]
+      },
+      {
+        "file": "base/frames/walk_0.png",
+        "variant": "base",
+        "frame": "walk_0",
+        "visible": 507,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 16,
+        "orphans": 55,
+        "l_corners": 3,
+        "outline_gaps": 0,
+        "bbox": [
+          2,
+          1,
+          31,
+          32
+        ]
+      },
+      {
+        "file": "base/frames/walk_1.png",
+        "variant": "base",
+        "frame": "walk_1",
+        "visible": 523,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 16,
+        "orphans": 53,
+        "l_corners": 3,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          0,
+          31,
+          31
+        ]
+      },
+      {
+        "file": "base/frames/walk_2.png",
+        "variant": "base",
+        "frame": "walk_2",
+        "visible": 536,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 16,
+        "orphans": 56,
+        "l_corners": 3,
+        "outline_gaps": 0,
+        "bbox": [
+          0,
+          1,
+          31,
+          32
+        ]
+      },
+      {
+        "file": "base/frames/walk_3.png",
+        "variant": "base",
+        "frame": "walk_3",
+        "visible": 522,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 16,
+        "orphans": 55,
+        "l_corners": 3,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          0,
+          31,
+          31
+        ]
+      }
+    ]
+  },
+  "pixelspec": {
+    "name": "swordsman",
+    "schema": "codeart2d.pixelspec.v1",
+    "canvas": [
+      32,
+      32
+    ],
+    "anchor_px": [
+      16,
+      31
+    ],
+    "outline": "solid",
+    "variants": {
+      "base": "base"
+    },
+    "frames": [
+      {
+        "index": 0,
+        "name": "idle_0",
+        "file": "frames/idle_0.png"
+      },
+      {
+        "index": 1,
+        "name": "idle_1",
+        "file": "frames/idle_1.png"
+      },
+      {
+        "index": 2,
+        "name": "walk_0",
+        "file": "frames/walk_0.png"
+      },
+      {
+        "index": 3,
+        "name": "walk_1",
+        "file": "frames/walk_1.png"
+      },
+      {
+        "index": 4,
+        "name": "walk_2",
+        "file": "frames/walk_2.png"
+      },
+      {
+        "index": 5,
+        "name": "walk_3",
+        "file": "frames/walk_3.png"
+      }
+    ],
+    "preview": {
+      "file": "preview-x6.png",
+      "scale": 6,
+      "layout": "rows are variants, columns are distinct frames"
+    }
+  }
+}

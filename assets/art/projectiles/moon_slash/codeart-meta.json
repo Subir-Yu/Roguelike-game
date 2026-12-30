@@ -1,0 +1,15 @@
+{
+  "schema": "codeart2d.codeart_meta.v1",
+  "art_source": "code",
+  "placeholder": false,
+  "disclosure": "code-drawn VFX + palette remap of agent-sprite-forge crescent",
+  "generator": "tools/art/generate_vfx.py",
+  "palette_remap": {
+    "#b2303c": "#6fb6d9",
+    "#e15843": "#eefaff",
+    "#681d2d": "#2f6590",
+    "#3d1220": "#132b48",
+    "#f6d68a": "#fff3c4",
+    "#d7a14f": "#b7dff2"
+  }
+}

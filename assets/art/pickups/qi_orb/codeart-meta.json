@@ -1,0 +1,423 @@
+{
+  "schema": "codeart2d.codeart_meta.v1",
+  "art_source": "code",
+  "placeholder": false,
+  "disclosure": "code-drawn, no image model",
+  "generator": "render_pixelspec.py",
+  "spec_sha256": "2448256769be48cc8a6fd6128052241e500c1c510bb10980ff887a828a0ae7a4",
+  "renderer": {
+    "name": "codeart_core.render_pixelspec",
+    "version": "1.1"
+  },
+  "palette": {
+    "colors": {
+      "k": "#090d17",
+      "n": "#141f31",
+      "N": "#263b55",
+      "B": "#496883",
+      "w": "#e9e3cf",
+      "W": "#fff8e6",
+      "s": "#9eabb5",
+      "g": "#3b927a",
+      "G": "#84d9ad",
+      "j": "#1c514c",
+      "r": "#b2303c",
+      "R": "#e15843",
+      "d": "#681d2d",
+      "v": "#3d1220",
+      "a": "#2c5f48",
+      "A": "#5c9a62",
+      "q": "#a5d37d",
+      "y": "#d7a14f",
+      "Y": "#f6d68a",
+      "o": "#8f5e37",
+      "l": "#4b3028",
+      "L": "#7d543b",
+      "h": "#171217",
+      "p": "#e2af89",
+      "P": "#b67a62",
+      "e": "#c7b9a0",
+      "E": "#8e8883",
+      "z": "#13252a",
+      "Z": "#1b3235",
+      "t": "#27443f",
+      "u": "#3a5a4d",
+      "m": "#0c181e",
+      "c": "#2a7fb8",
+      "C": "#56b8e6",
+      "x": "#bfeaff"
+    },
+    "variants": {
+      "heal": {
+        "c": "#2e8b74",
+        "C": "#69d6a8",
+        "N": "#1c514c",
+        "x": "#d6ffdf",
+        "W": "#f4fff0"
+      },
+      "steel": {
+        "c": "#4b6482",
+        "C": "#9bb8cf",
+        "N": "#263b55",
+        "x": "#f0f6ff",
+        "W": "#ffffff"
+      },
+      "heaven": {
+        "c": "#b17a2a",
+        "C": "#e9b24b",
+        "N": "#6b4420",
+        "x": "#fff1a8",
+        "W": "#fffbe0"
+      }
+    }
+  },
+  "outputs": [
+    {
+      "path": "heal/frames/orb_0.png",
+      "sha256": "5fc2cb483ea7b1346a35c1ba5606d3262f5905fc7754b7a9653e0560fd357c0a",
+      "bytes": 234
+    },
+    {
+      "path": "heal/frames/orb_1.png",
+      "sha256": "579bbc4a59fb8fb8f777a6825ab1e8fa36a97e9ad5e0d70a8cf48615e3ddf71d",
+      "bytes": 236
+    },
+    {
+      "path": "heal/frames/orb_2.png",
+      "sha256": "d30e8763e7a75b282178394f58c10b65224078c728cf2e5f6ec8f569c8a889b2",
+      "bytes": 238
+    },
+    {
+      "path": "steel/frames/orb_0.png",
+      "sha256": "a9e64fbb1443b6db00ddb534e94be769c87cac7f01f904d950660d134628f8ff",
+      "bytes": 234
+    },
+    {
+      "path": "steel/frames/orb_1.png",
+      "sha256": "2f63dc4f820d116d8f01a9d51698f5c44566ea12a6a2f9dd4309089e4fa00d8e",
+      "bytes": 229
+    },
+    {
+      "path": "steel/frames/orb_2.png",
+      "sha256": "79deaad296cff36ddae128262a7d1ccb743a1eb449e21764d88f30573c8a3e5c",
+      "bytes": 238
+    },
+    {
+      "path": "heaven/frames/orb_0.png",
+      "sha256": "651b7c72145c667a60a81700739369b33796563c53ea8a9880f3e38585a9b070",
+      "bytes": 235
+    },
+    {
+      "path": "heaven/frames/orb_1.png",
+      "sha256": "f4217123c4042162670de1555f5ddd02ac32bad05d32b94ba0652e3f06ed7e18",
+      "bytes": 224
+    },
+    {
+      "path": "heaven/frames/orb_2.png",
+      "sha256": "2bcf1cbbf8971a1787243a85c97d4b9b8cefbe3794bd7fa0e72944184a56be33",
+      "bytes": 233
+    },
+    {
+      "path": "preview-x6.png",
+      "sha256": "bd1978259b6a413bb4cd4828cd2c7198c52827c5e951609f20264e7e5e1398e8",
+      "bytes": 1510
+    }
+  ],
+  "qa": {
+    "status": "pass",
+    "method": "render_pixelspec.py: every published frame PNG is read back and measured with codeart_core.qa_pixels against the resolved palette of its variant (alpha census, exact palette lookup and, with an outline, 4-neighbour outline gaps and L-corners); each check is the worst frame against its gate in codeart_core.QA_PIXEL_GATES",
+    "notProven": [
+      "Readability, silhouette and appeal at game scale; check them on a review sheet (pixel_qa.py --review).",
+      "Motion, timing and spacing between frames; numbers do not judge animation quality.",
+      "That the art matches the brief and the intent of the spec."
+    ],
+    "checks": [
+      {
+        "id": "partial_alpha",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "off_palette",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "outline_gaps",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "l_corners",
+        "status": "pass",
+        "value": 0,
+        "threshold": 10
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../../../../../Users/yuxin/Desktop/projects/Roguelike-game/tools/art/specs/qi_orb.pixelspec.json",
+        "sha256": "2448256769be48cc8a6fd6128052241e500c1c510bb10980ff887a828a0ae7a4",
+        "bytes": 2424
+      }
+    ],
+    "outputs": [
+      {
+        "path": "heal/frames/orb_0.png",
+        "sha256": "5fc2cb483ea7b1346a35c1ba5606d3262f5905fc7754b7a9653e0560fd357c0a",
+        "bytes": 234
+      },
+      {
+        "path": "heal/frames/orb_1.png",
+        "sha256": "579bbc4a59fb8fb8f777a6825ab1e8fa36a97e9ad5e0d70a8cf48615e3ddf71d",
+        "bytes": 236
+      },
+      {
+        "path": "heal/frames/orb_2.png",
+        "sha256": "d30e8763e7a75b282178394f58c10b65224078c728cf2e5f6ec8f569c8a889b2",
+        "bytes": 238
+      },
+      {
+        "path": "steel/frames/orb_0.png",
+        "sha256": "a9e64fbb1443b6db00ddb534e94be769c87cac7f01f904d950660d134628f8ff",
+        "bytes": 234
+      },
+      {
+        "path": "steel/frames/orb_1.png",
+        "sha256": "2f63dc4f820d116d8f01a9d51698f5c44566ea12a6a2f9dd4309089e4fa00d8e",
+        "bytes": 229
+      },
+      {
+        "path": "steel/frames/orb_2.png",
+        "sha256": "79deaad296cff36ddae128262a7d1ccb743a1eb449e21764d88f30573c8a3e5c",
+        "bytes": 238
+      },
+      {
+        "path": "heaven/frames/orb_0.png",
+        "sha256": "651b7c72145c667a60a81700739369b33796563c53ea8a9880f3e38585a9b070",
+        "bytes": 235
+      },
+      {
+        "path": "heaven/frames/orb_1.png",
+        "sha256": "f4217123c4042162670de1555f5ddd02ac32bad05d32b94ba0652e3f06ed7e18",
+        "bytes": 224
+      },
+      {
+        "path": "heaven/frames/orb_2.png",
+        "sha256": "2bcf1cbbf8971a1787243a85c97d4b9b8cefbe3794bd7fa0e72944184a56be33",
+        "bytes": 233
+      }
+    ],
+    "tool": {
+      "name": "render_pixelspec.py",
+      "version": "1.2.1"
+    },
+    "frames": [
+      {
+        "file": "heal/frames/orb_0.png",
+        "variant": "heal",
+        "frame": "orb_0",
+        "visible": 73,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 12,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          1,
+          12,
+          12
+        ]
+      },
+      {
+        "file": "heal/frames/orb_1.png",
+        "variant": "heal",
+        "frame": "orb_1",
+        "visible": 73,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 14,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          1,
+          12,
+          12
+        ]
+      },
+      {
+        "file": "heal/frames/orb_2.png",
+        "variant": "heal",
+        "frame": "orb_2",
+        "visible": 73,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 14,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          1,
+          12,
+          12
+        ]
+      },
+      {
+        "file": "steel/frames/orb_0.png",
+        "variant": "steel",
+        "frame": "orb_0",
+        "visible": 73,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 12,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          1,
+          12,
+          12
+        ]
+      },
+      {
+        "file": "steel/frames/orb_1.png",
+        "variant": "steel",
+        "frame": "orb_1",
+        "visible": 73,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 14,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          1,
+          12,
+          12
+        ]
+      },
+      {
+        "file": "steel/frames/orb_2.png",
+        "variant": "steel",
+        "frame": "orb_2",
+        "visible": 73,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 14,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          1,
+          12,
+          12
+        ]
+      },
+      {
+        "file": "heaven/frames/orb_0.png",
+        "variant": "heaven",
+        "frame": "orb_0",
+        "visible": 73,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 12,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          1,
+          12,
+          12
+        ]
+      },
+      {
+        "file": "heaven/frames/orb_1.png",
+        "variant": "heaven",
+        "frame": "orb_1",
+        "visible": 73,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 14,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          1,
+          12,
+          12
+        ]
+      },
+      {
+        "file": "heaven/frames/orb_2.png",
+        "variant": "heaven",
+        "frame": "orb_2",
+        "visible": 73,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 14,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          1,
+          1,
+          12,
+          12
+        ]
+      }
+    ]
+  },
+  "pixelspec": {
+    "name": "qi_orb",
+    "schema": "codeart2d.pixelspec.v1",
+    "canvas": [
+      12,
+      12
+    ],
+    "anchor_px": [
+      6,
+      6
+    ],
+    "outline": "solid",
+    "variants": {
+      "heal": "heal",
+      "steel": "steel",
+      "heaven": "heaven"
+    },
+    "frames": [
+      {
+        "index": 0,
+        "name": "orb_0",
+        "file": "frames/orb_0.png"
+      },
+      {
+        "index": 1,
+        "name": "orb_1",
+        "file": "frames/orb_1.png"
+      },
+      {
+        "index": 2,
+        "name": "orb_2",
+        "file": "frames/orb_2.png"
+      }
+    ],
+    "preview": {
+      "file": "preview-x6.png",
+      "scale": 6,
+      "layout": "rows are variants, columns are distinct frames"
+    }
+  }
+}

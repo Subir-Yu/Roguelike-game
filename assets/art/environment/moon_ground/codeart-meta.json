@@ -1,0 +1,229 @@
+{
+  "schema": "codeart2d.codeart_meta.v1",
+  "art_source": "code",
+  "placeholder": false,
+  "disclosure": "code-drawn, no image model",
+  "generator": "render_pixelspec.py",
+  "spec_sha256": "340f2ca952cd2c168b38cf038fd1c3859d965b209cdb605b0e8082570405e8ae",
+  "renderer": {
+    "name": "codeart_core.render_pixelspec",
+    "version": "1.1"
+  },
+  "palette": {
+    "colors": {
+      "k": "#090d17",
+      "n": "#141f31",
+      "N": "#263b55",
+      "B": "#496883",
+      "w": "#e9e3cf",
+      "W": "#fff8e6",
+      "s": "#9eabb5",
+      "g": "#3b927a",
+      "G": "#84d9ad",
+      "j": "#1c514c",
+      "r": "#b2303c",
+      "R": "#e15843",
+      "d": "#681d2d",
+      "v": "#3d1220",
+      "a": "#2c5f48",
+      "A": "#5c9a62",
+      "q": "#a5d37d",
+      "y": "#d7a14f",
+      "Y": "#f6d68a",
+      "o": "#8f5e37",
+      "l": "#4b3028",
+      "L": "#7d543b",
+      "h": "#171217",
+      "p": "#e2af89",
+      "P": "#b67a62",
+      "e": "#c7b9a0",
+      "E": "#8e8883",
+      "z": "#13252a",
+      "Z": "#1b3235",
+      "t": "#27443f",
+      "u": "#3a5a4d",
+      "m": "#0c181e"
+    },
+    "variants": {}
+  },
+  "outputs": [
+    {
+      "path": "base/frames/tile_0.png",
+      "sha256": "68177b3729f6ed5b895a3f5eee0e09d4fe0e31fab33228a0cfb8446242316738",
+      "bytes": 1068
+    },
+    {
+      "path": "base/frames/tile_1.png",
+      "sha256": "6fe476d7606822f517e4529be2a28ef0ae35c2a674b65c34d82625edd16ba47a",
+      "bytes": 1099
+    },
+    {
+      "path": "base/frames/tile_2.png",
+      "sha256": "b99ea90e33efa1885b9bfbcd3b516db523178e71433ca01ee6e223de979cf6db",
+      "bytes": 1103
+    },
+    {
+      "path": "preview-x6.png",
+      "sha256": "716c618ff938f0f64e1f77e61cf620e5774d3cf805183fde7f82b4fa5964b70c",
+      "bytes": 4968
+    }
+  ],
+  "qa": {
+    "status": "pass",
+    "method": "render_pixelspec.py: every published frame PNG is read back and measured with codeart_core.qa_pixels against the resolved palette of its variant (alpha census, exact palette lookup and, with an outline, 4-neighbour outline gaps and L-corners); each check is the worst frame against its gate in codeart_core.QA_PIXEL_GATES",
+    "notProven": [
+      "Readability, silhouette and appeal at game scale; check them on a review sheet (pixel_qa.py --review).",
+      "Motion, timing and spacing between frames; numbers do not judge animation quality.",
+      "That the art matches the brief and the intent of the spec.",
+      "Outline continuity and L-corners: the spec has no outline, so they were not measured."
+    ],
+    "checks": [
+      {
+        "id": "partial_alpha",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "off_palette",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "outline_gaps",
+        "status": "skipped",
+        "value": null,
+        "threshold": 0
+      },
+      {
+        "id": "l_corners",
+        "status": "skipped",
+        "value": null,
+        "threshold": 10
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../../../../../Users/yuxin/Desktop/projects/Roguelike-game/tools/art/specs/moon_ground.pixelspec.json",
+        "sha256": "340f2ca952cd2c168b38cf038fd1c3859d965b209cdb605b0e8082570405e8ae",
+        "bytes": 15335
+      }
+    ],
+    "outputs": [
+      {
+        "path": "base/frames/tile_0.png",
+        "sha256": "68177b3729f6ed5b895a3f5eee0e09d4fe0e31fab33228a0cfb8446242316738",
+        "bytes": 1068
+      },
+      {
+        "path": "base/frames/tile_1.png",
+        "sha256": "6fe476d7606822f517e4529be2a28ef0ae35c2a674b65c34d82625edd16ba47a",
+        "bytes": 1099
+      },
+      {
+        "path": "base/frames/tile_2.png",
+        "sha256": "b99ea90e33efa1885b9bfbcd3b516db523178e71433ca01ee6e223de979cf6db",
+        "bytes": 1103
+      }
+    ],
+    "tool": {
+      "name": "render_pixelspec.py",
+      "version": "1.2.1"
+    },
+    "frames": [
+      {
+        "file": "base/frames/tile_0.png",
+        "variant": "base",
+        "frame": "tile_0",
+        "visible": 4096,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 5,
+        "orphans": 129,
+        "l_corners": null,
+        "outline_gaps": null,
+        "bbox": [
+          0,
+          0,
+          64,
+          64
+        ]
+      },
+      {
+        "file": "base/frames/tile_1.png",
+        "variant": "base",
+        "frame": "tile_1",
+        "visible": 4096,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 5,
+        "orphans": 134,
+        "l_corners": null,
+        "outline_gaps": null,
+        "bbox": [
+          0,
+          0,
+          64,
+          64
+        ]
+      },
+      {
+        "file": "base/frames/tile_2.png",
+        "variant": "base",
+        "frame": "tile_2",
+        "visible": 4096,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 6,
+        "orphans": 133,
+        "l_corners": null,
+        "outline_gaps": null,
+        "bbox": [
+          0,
+          0,
+          64,
+          64
+        ]
+      }
+    ]
+  },
+  "pixelspec": {
+    "name": "moon_ground",
+    "schema": "codeart2d.pixelspec.v1",
+    "canvas": [
+      64,
+      64
+    ],
+    "anchor_px": [
+      32,
+      32
+    ],
+    "outline": "none",
+    "variants": {
+      "base": "base"
+    },
+    "frames": [
+      {
+        "index": 0,
+        "name": "tile_0",
+        "file": "frames/tile_0.png"
+      },
+      {
+        "index": 1,
+        "name": "tile_1",
+        "file": "frames/tile_1.png"
+      },
+      {
+        "index": 2,
+        "name": "tile_2",
+        "file": "frames/tile_2.png"
+      }
+    ],
+    "preview": {
+      "file": "preview-x6.png",
+      "scale": 6,
+      "layout": "rows are variants, columns are distinct frames"
+    }
+  }
+}

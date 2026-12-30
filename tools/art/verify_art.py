@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Validate AI-generated art overrides in assets/art/ai_generated/.
+
+Checks file names, frame dimensions, RGBA mode and transparency against the
+current code-generated fallback art. Never modifies any file.
+
+Usage:
+    python tools/art/verify_art.py
+Exit code is 0 when every override is valid (or none exist), 1 otherwise.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+ART = ROOT / "assets" / "art"
+OVERRIDES = ART / "ai_generated"
+
+
+def resolve_fallback(key: Path) -> Path | None:
+    """Map an ai_generated relative key (without suffix) to its base image."""
+    parts = key.parts
+    if len(parts) == 2 and parts[0] == "vfx":
+        return ART / "vfx" / key.name if (ART / "vfx" / key.name).exists() else None
+    if parts == ("ui", "menu_backdrop"):
+        return ART / "ui" / "menu_backdrop@4x.png"
+    if len(parts) == 3 and parts[0] == "characters":
+        return ART / "characters" / parts[1] / "frames" / f"{parts[2]}.png"
+    if len(parts) == 3 and parts[0] == "environment":
+        return ART / "environment" / parts[1] / "frames" / f"{parts[2]}.png"
+    if len(parts) == 3 and parts[0] == "projectiles":
+        return ART / "projectiles" / parts[1] / "frames" / f"{parts[2]}.png"
+    if len(parts) == 3 and parts[:2] == ("pickups", "gourd"):
+        return ART / "pickups" / "gourd" / "frames" / f"{parts[2]}.png"
+    if len(parts) == 4 and parts[:2] == ("pickups", "qi_orb"):
+        return ART / "pickups" / "qi_orb" / parts[2] / f"{parts[3]}.png"
+    return None
+
+
+def validate(path: Path) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    notes: list[str] = []
+    rel = path.relative_to(OVERRIDES)
+    key = rel.with_suffix("")
+    fallback = resolve_fallback(key)
+    if fallback is None or not fallback.exists():
+        return [f"未知的覆盖键，未在 ArtRegistry 契约中定义：{rel.as_posix()}"], notes
+
+    try:
+        with Image.open(path) as im:
+            im.load()
+            if im.format != "PNG":
+                errors.append(f"{rel}: 必须是 PNG（当前 {im.format}）")
+            ref = Image.open(fallback).size
+            if key.parts == ("ui", "menu_backdrop"):
+                w, h = im.size
+                if w < 1280 or h < 720 or abs(w / h - 16 / 9) > 0.015:
+                    errors.append(f"{rel}: 菜单背景建议 16:9 且不小于 1280x720（当前 {w}x{h}）")
+                else:
+                    notes.append(f"{rel}: {w}x{h}（16:9）")
+            else:
+                if im.size != ref:
+                    errors.append(f"{rel}: 尺寸应为 {ref[0]}x{ref[1]}，当前 {im.size[0]}x{im.size[1]}")
+                if im.mode != "RGBA":
+                    errors.append(f"{rel}: 必须是 RGBA 透明 PNG（当前 {im.mode}）")
+                elif im.getchannel("A").getextrema()[0] > 0:
+                    errors.append(f"{rel}: 没有任何透明像素，疑似把背景 / 棋盘格一起导出了")
+                elif key.parts[:2] not in {("vfx", "glow")} and not _touches_edge(im):
+                    notes.append(f"{rel}: 提示 — 前景离画布边缘至少 1px；请确认不是被裁切")
+    except Exception as exc:  # noqa: BLE001 - report any decode failure to the artist
+        errors.append(f"{rel}: 无法读取 PNG（{exc}）")
+    return errors, notes
+
+
+def _touches_edge(im: Image.Image) -> bool:
+    width, height = im.size
+    alpha = im.getchannel("A")
+    opaque = lambda x, y: alpha.getpixel((x, y)) > 0
+    return (
+        any(opaque(x, 0) for x in range(width))
+        or any(opaque(x, height - 1) for x in range(width))
+        or any(opaque(0, y) for y in range(height))
+        or any(opaque(width - 1, y) for y in range(height))
+    )
+
+
+def main() -> int:
+    if not OVERRIDES.exists():
+        print(f"尚未创建覆盖目录：{OVERRIDES}")
+        return 0
+    files = sorted(p for p in OVERRIDES.rglob("*") if p.is_file() and p.suffix.lower() != ".md")
+    if not files:
+        print("ai_generated/ 下还没有覆盖图，游戏会继续使用全部原素材。")
+        return 0
+    errors: list[str] = []
+    notes: list[str] = []
+    for path in files:
+        e, n = validate(path)
+        errors.extend(e)
+        notes.extend(n)
+    print(f"检查了 {len(files)} 个覆盖文件。")
+    for note in notes:
+        print("  ·", note)
+    for err in errors:
+        print("  ✗", err)
+    if errors:
+        print(f"发现 {len(errors)} 个问题；修复后重新运行本脚本。")
+        return 1
+    print("全部通过。记得执行 `godot --headless --path . --import` 再进游戏查看。")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

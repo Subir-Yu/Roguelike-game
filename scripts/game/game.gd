@@ -1,0 +1,1369 @@
+extends Node2D
+## 《孤刃长夜》 run controller: spawning, combat callbacks, HUD and overlays.
+## Everything visual is assembled in code so the game scene stays tiny.
+
+enum State { RUNNING, LEVEL_UP, PAUSED, RESULT }
+
+const VIEW_W := 1280.0
+const VIEW_H := 720.0
+const MAX_ENEMIES := 130
+const BOSS_HUD_OFFSET := 330.0
+
+const TITLE_FONT = preload("res://assets/fonts/MaShanZheng-Regular.ttf")
+const BODY_FONT = preload("res://assets/fonts/ZCOOLXiaoWei-Regular.ttf")
+const PIXEL_FONT = preload("res://assets/fonts/fusion-pixel-10px-zh_hans.ttf")
+
+const C_GOLD := Color("#e8b866")
+const C_PAPER := Color("#ece5d4")
+const C_MUTED := Color("#a7b4ba")
+const C_CRIMSON := Color("#e06a5a")
+const C_JADE := Color("#7fd0c8")
+const C_INK := Color("#0b1420")
+
+# ------------------------------------------------------------------ state
+var state: int = State.RUNNING
+var player: Player = null
+var elapsed: float = 0.0
+var kills: int = 0
+var boss_index: int = 0
+var final_boss_dead: bool = false
+var enemies: Array = []
+var projectiles: Array = []
+var pickups: Array = []
+var pools: Array = []
+var rng := RandomNumberGenerator.new()
+
+var _boss: Enemy = null
+var _spawn_accum: float = 0.0
+var _queued_level_ups: int = 0
+var _result_victory: bool = false
+
+var _ground: ArenaGround
+var _entity_root: Node2D
+var _pickup_root: Node2D
+var _pool_root: Node2D
+var _fx_root: Node2D
+
+# feedback
+var _shake: float = 0.0
+var _hit_flash: float = 0.0
+var _pool_text_cd: float = 0.0
+var _toast_timer: float = 0.0
+var _toast_duration: float = 1.0
+
+# UI nodes
+var _ui_root: Control
+var _hud: Control
+var _vignette_mat: ShaderMaterial
+var _hp_bar: ProgressBar
+var _hp_value_label: Label
+var _xp_bar: ProgressBar
+var _level_label: Label
+var _kills_label: Label
+var _loadout_panel: PanelContainer
+var _weapon_row: HBoxContainer
+var _passive_row: HBoxContainer
+var _time_prefix: Label
+var _time_value: Label
+var _timer_bar: ProgressBar
+var _phase_label: Label
+var _boss_box: VBoxContainer
+var _boss_name_label: Label
+var _boss_bar: ProgressBar
+var _toast_label: Label
+var _hp_color_state: int = -1
+var _last_time_text: String = ""
+var _last_level_text: String = ""
+var _last_kills_text: String = ""
+var _last_phase_text: String = ""
+
+var _levelup_overlay: Control
+var _levelup_options_box: VBoxContainer
+var _levelup_footer_label: Label
+var _active_choices: Array = []
+var _active_cards: Array = []
+
+var _pause_overlay: Control
+var _pause_stats_label: Label
+var _pause_resume_button: Button
+
+var _result_overlay: Control
+var _result_title: Label
+var _result_subtitle: Label
+var _result_time_value: Label
+var _result_kills_value: Label
+var _result_level_value: Label
+var _result_embers_value: Label
+var _result_best_label: Label
+var _result_primary_button: Button
+
+
+# ============================================================== lifecycle
+func _ready() -> void:
+	# QA 可通过环境变量 MINGYUE_SEED 固定随机种子，以复现整局模拟；
+	# 正常运行不设置该变量时始终使用随机种子。
+	var forced_seed := OS.get_environment("MINGYUE_SEED")
+	if forced_seed.is_empty():
+		rng.randomize()
+	else:
+		rng.seed = hash(forced_seed)
+	_build_world()
+	_build_ui()
+	_refresh_loadout()
+	_refresh_hud()
+	state = State.RUNNING
+	_show_toast("夜路已启 · 活下去，直到天明", 3.2)
+
+
+func _build_world() -> void:
+	_ground = ArenaGround.new()
+	add_child(_ground)
+	_ground.setup(self)
+
+	_pool_root = Node2D.new()
+	_pool_root.name = "Pools"
+	_pool_root.z_index = -20
+	add_child(_pool_root)
+
+	_pickup_root = Node2D.new()
+	_pickup_root.name = "Pickups"
+	_pickup_root.z_index = -5
+	add_child(_pickup_root)
+
+	_entity_root = Node2D.new()
+	_entity_root.name = "Entities"
+	add_child(_entity_root)
+
+	_fx_root = Node2D.new()
+	_fx_root.name = "Fx"
+	add_child(_fx_root)
+
+	player = Player.new()
+	player.name = "Player"
+	add_child(player)
+	player.setup(self)
+	player.global_position = Vector2.ZERO
+	player.leveled_up.connect(_on_player_leveled_up)
+	player.stats_changed.connect(_on_player_stats_changed)
+
+
+# ================================================================= main loop
+func _process(delta: float) -> void:
+	_update_vignette(delta)
+	if state != State.RUNNING or player == null or not player.alive:
+		return
+	elapsed += delta
+	_spawn_accum += delta
+	_pool_text_cd = maxf(0.0, _pool_text_cd - delta)
+	_shake = maxf(0.0, _shake - delta)
+
+	if player.camera != null:
+		if _shake > 0.0:
+			player.camera.offset = Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * (7.0 * _shake / 0.25)
+		else:
+			player.camera.offset = Vector2.ZERO
+
+	_update_spawning(delta)
+	_update_bosses()
+	_separate_enemies()
+	_prune_lists()
+	_update_toast(delta)
+	_refresh_hud()
+
+	if final_boss_dead and elapsed >= GameData.RUN_DURATION:
+		_finish_run(true)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if state == State.LEVEL_UP:
+			var idx: int = -1
+			match key:
+				KEY_1, KEY_KP_1:
+					idx = 0
+				KEY_2, KEY_KP_2:
+					idx = 1
+				KEY_3, KEY_KP_3:
+					idx = 2
+			if idx >= 0 and idx < _active_choices.size():
+				_on_upgrade_chosen(_active_choices[idx])
+				get_viewport().set_input_as_handled()
+				return
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause_game"):
+		if state == State.RUNNING:
+			_pause_game()
+			get_viewport().set_input_as_handled()
+		elif state == State.PAUSED:
+			_resume_game()
+			get_viewport().set_input_as_handled()
+
+
+# ================================================================== spawning
+func _update_spawning(delta: float) -> void:
+	if enemies.size() >= MAX_ENEMIES:
+		_spawn_accum = minf(_spawn_accum, _spawn_interval())
+		return
+	var guard: int = 0
+	while _spawn_accum >= _spawn_interval() and guard < 4:
+		_spawn_accum -= _spawn_interval()
+		guard += 1
+		if enemies.size() >= MAX_ENEMIES:
+			_spawn_accum = 0.0
+			break
+		_spawn_wave()
+
+
+func _spawn_interval() -> float:
+	var t: float = clampf(elapsed / 300.0, 0.0, 1.0)
+	var base: float = lerpf(0.92, 0.44, t)
+	if _boss != null:
+		base *= 1.22
+	if final_boss_dead and elapsed >= GameData.RUN_DURATION:
+		base = 10.0
+	return base
+
+
+func _spawn_wave() -> void:
+	var group: int = 1
+	if elapsed > 35.0 and rng.randf() < clampf((elapsed - 35.0) / 210.0, 0.0, 0.45):
+		group += 1
+	if elapsed > 150.0 and rng.randf() < 0.22:
+		group += 1
+	for i in range(group):
+		if enemies.size() >= MAX_ENEMIES:
+			break
+		var ang: float = rng.randf_range(0.0, TAU)
+		var radius: float = rng.randf_range(405.0, 465.0)
+		var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * radius
+		_spawn_enemy(_pick_enemy_kind(), pos)
+
+
+func _pick_enemy_kind() -> String:
+	var t: float = clampf(elapsed / 320.0, 0.0, 1.0)
+	var w_bandit: float = lerpf(0.72, 0.42, t)
+	var w_assassin: float = clampf((elapsed - 28.0) / 260.0, 0.0, 1.0) * 0.30
+	var w_monk: float = clampf((elapsed - 68.0) / 260.0, 0.0, 1.0) * 0.28
+	var total: float = maxf(0.01, w_bandit + w_assassin + w_monk)
+	var roll: float = rng.randf() * total
+	if roll < w_bandit:
+		return "bandit"
+	if roll < w_bandit + w_assassin:
+		return "assassin"
+	return "monk"
+
+
+func _spawn_enemy(kind: String, pos: Vector2, hp_scale: float = 1.0) -> Enemy:
+	var hp_mult: float = (1.0 + elapsed / 95.0) * hp_scale
+	var dmg_mult: float = 1.0 + elapsed / 330.0
+	var e := Enemy.new()
+	e.setup(self, kind, hp_mult, dmg_mult)
+	e.position = pos
+	_entity_root.add_child(e)
+	enemies.append(e)
+	return e
+
+
+func _update_bosses() -> void:
+	if _boss != null and (not is_instance_valid(_boss) or not _boss.alive):
+		_boss = null
+	if _boss == null and boss_index < GameData.BOSS_SCHEDULE.size():
+		var conf: Dictionary = GameData.BOSS_SCHEDULE[boss_index]
+		if elapsed >= float(conf["time"]):
+			_spawn_boss(conf)
+			boss_index += 1
+
+
+func _spawn_boss(conf: Dictionary) -> void:
+	var ang: float = -PI / 2.0 + rng.randf_range(-0.35, 0.35)
+	var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * BOSS_HUD_OFFSET
+	var boss := Enemy.new()
+	boss.setup(self, "boss", 1.0, 1.0, conf)
+	boss.position = pos
+	_entity_root.add_child(boss)
+	enemies.append(boss)
+	_boss = boss
+	var ring_color := Color("#ffc06b") if boss.is_final_boss else Color("#ff7a66")
+	spawn_fx("ring", pos + Vector2(0, -16), {"color": ring_color, "radius": 88.0, "duration": 0.8})
+	_shake = maxf(_shake, 0.22)
+	_show_toast("%s 现身！" % boss.display_name, 2.8)
+
+
+func summon_boss_adds(pos: Vector2, is_final: bool) -> void:
+	if state != State.RUNNING:
+		return
+	var count: int = 5 if is_final else 4
+	spawn_fx("ring", pos + Vector2(0, -14), {"color": Color("#e06758"), "radius": 62.0, "duration": 0.6})
+	for i in range(count):
+		var kind: String = "monk" if (i == 0 or (is_final and i == count - 1)) else ("assassin" if i % 2 == 0 else "bandit")
+		var ang: float = TAU * float(i) / float(count) + rng.randf_range(-0.25, 0.25)
+		var spawn_pos: Vector2 = pos + Vector2.RIGHT.rotated(ang) * rng.randf_range(48.0, 78.0)
+		_spawn_enemy(kind, spawn_pos, 0.85)
+
+
+func announce_boss_enrage() -> void:
+	var boss_name: String = "血衣宗主"
+	if _boss != null and is_instance_valid(_boss):
+		boss_name = _boss.display_name
+		spawn_fx("ring", _boss.center(), {"color": Color("#ff5a4a"), "radius": 96.0, "duration": 0.8})
+	_show_toast("血月当空 · %s 狂暴！" % boss_name, 3.0)
+	_shake = maxf(_shake, 0.3)
+
+
+func play_cast_sfx() -> void:
+	# Placeholder hook: hook up a dash whoosh here when audio assets are added.
+	if _boss != null and is_instance_valid(_boss):
+		spawn_fx("dust", _boss.center(), {"color": Color("#ff7a66"), "radius": 22.0, "duration": 0.3})
+
+
+# ------------------------------------------------------------ enemy helpers
+func get_active_enemies() -> Array:
+	return enemies
+
+
+func find_nearest_enemy(origin: Vector2, max_range: float) -> Variant:
+	var best = null
+	var best_d2: float = max_range * max_range
+	for e in enemies:
+		if not is_instance_valid(e) or not e.alive:
+			continue
+		var d2: float = origin.distance_squared_to(e.center())
+		if d2 <= best_d2:
+			best_d2 = d2
+			best = e
+	return best
+
+
+func _separate_enemies() -> void:
+	var cell_size: float = 30.0
+	var grid: Dictionary = {}
+	for e in enemies:
+		if not is_instance_valid(e) or not e.alive or e.is_boss:
+			continue
+		var c := Vector2i(int(floor(e.global_position.x / cell_size)), int(floor(e.global_position.y / cell_size)))
+		if not grid.has(c):
+			grid[c] = []
+		grid[c].append(e)
+	for c in grid.keys():
+		var list: Array = grid[c]
+		for i in range(list.size()):
+			var a: Enemy = list[i]
+			for ox in range(-1, 2):
+				for oy in range(-1, 2):
+					var nc := Vector2i(c.x + ox, c.y + oy)
+					if not grid.has(nc):
+						continue
+					for b in grid[nc]:
+						if b == a or b.get_instance_id() < a.get_instance_id():
+							continue
+						var diff: Vector2 = a.global_position - b.global_position
+						var min_d: float = (a.radius + b.radius) * 0.82
+						var d2: float = diff.length_squared()
+						if d2 >= min_d * min_d:
+							continue
+						if d2 < 0.0001:
+							diff = Vector2.RIGHT.rotated(rng.randf_range(0.0, TAU))
+							d2 = 1.0
+						var d: float = sqrt(d2)
+						var normal: Vector2 = diff / d
+						var push: float = (min_d - d) * 0.32
+						a.global_position += normal * push
+						b.global_position -= normal * push
+
+
+func _prune_lists() -> void:
+	for i in range(enemies.size() - 1, -1, -1):
+		if not is_instance_valid(enemies[i]) or not enemies[i].alive:
+			enemies.remove_at(i)
+	for i in range(projectiles.size() - 1, -1, -1):
+		if not is_instance_valid(projectiles[i]) or not projectiles[i].alive:
+			projectiles.remove_at(i)
+	for i in range(pickups.size() - 1, -1, -1):
+		if not is_instance_valid(pickups[i]) or not pickups[i].alive:
+			pickups.remove_at(i)
+	for i in range(pools.size() - 1, -1, -1):
+		if not is_instance_valid(pools[i]):
+			pools.remove_at(i)
+	if _boss != null and (not is_instance_valid(_boss) or not _boss.alive):
+		_boss = null
+
+
+# --------------------------------------------------------------- combat callbacks
+func spawn_player_projectile(kind: String, pos: Vector2, dir: Vector2, params: Dictionary) -> void:
+	_add_projectile(kind, "player", pos, dir, params)
+
+
+func spawn_enemy_projectile(pos: Vector2, dir: Vector2, params: Dictionary) -> void:
+	if state != State.RUNNING:
+		return
+	_add_projectile("enemy_slash", "enemy", pos, dir, {
+		"damage": float(params.get("damage", 10.0)),
+		"speed": float(params.get("speed", 168.0)),
+		"pierce": 0,
+		"life": 3.2,
+		"hit_radius": 10.0,
+	})
+
+
+func _add_projectile(kind: String, team: String, pos: Vector2, dir: Vector2, params: Dictionary) -> void:
+	var p := Projectile.new()
+	p.setup(self, kind, team, pos, dir, params)
+	p.z_index = 6
+	_entity_root.add_child(p)
+	projectiles.append(p)
+
+
+func spawn_poison_pool(pos: Vector2, radius: float, duration: float, tick_interval: float, tick_damage: float) -> void:
+	var pool := PoisonPool.new()
+	pool.setup(self, radius, duration, tick_interval, tick_damage)
+	pool.position = pos
+	_pool_root.add_child(pool)
+	pools.append(pool)
+
+
+func _spawn_pickup(type_id: String, pos: Vector2, params: Dictionary = {}) -> void:
+	var p := Pickup.new()
+	p.setup(self, type_id, pos, params)
+	_pickup_root.add_child(p)
+	pickups.append(p)
+
+
+func collect_pickup(p: Pickup) -> void:
+	if player == null or not player.alive:
+		return
+	if p.pickup_type == "heal":
+		player.heal(p.value)
+		spawn_fx("sparkle", p.global_position, {"color": Color("#93e493"), "radius": 20.0, "duration": 0.32})
+		spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color("#8fe08a"), "radius": 24.0, "duration": 0.32})
+		spawn_damage_number(player.global_position + Vector2(0, -42), "+%d" % int(round(p.value)), Color("#95e594"), false, 0.8)
+	else:
+		player.add_xp(p.value)
+		var col := Color("#ffe08a") if p.rarity == "heaven" else Color("#9fd7ff")
+		spawn_fx("sparkle", p.global_position, {"color": col, "radius": 13.0, "duration": 0.25})
+
+
+func on_enemy_damaged(enemy: Enemy, amount: float, is_crit: bool) -> void:
+	if not is_instance_valid(enemy):
+		return
+	var color := Color("#ffd36b") if is_crit else Color("#f6f0e2")
+	if is_crit:
+		spawn_damage_number(enemy.center() + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-22.0, -12.0)) + Vector2(0, -10), str(int(round(amount))), color, true, 0.7)
+	else:
+		spawn_damage_number(enemy.center() + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-18.0, -8.0)), str(int(round(amount))), color, false, 0.55)
+
+
+func on_pool_damage(enemy: Enemy, amount: float) -> void:
+	if _pool_text_cd > 0.0 or not is_instance_valid(enemy):
+		return
+	_pool_text_cd = 0.085
+	spawn_damage_number(enemy.center() + Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-14.0, -4.0)), str(int(round(amount))), Color("#b8e36a"), false, 0.45)
+
+
+func on_enemy_killed(enemy: Enemy) -> void:
+	if not is_instance_valid(enemy):
+		return
+	kills += 1
+	spawn_fx("burst", enemy.center(), {"color": Color("#ff9a80"), "radius": 18.0, "count": 6, "duration": 0.3})
+	if enemy.is_boss:
+		_on_boss_killed(enemy)
+	else:
+		var xp_mult: int = 1 + int(elapsed / 150.0)
+		var value: float = float(enemy.xp_value) * float(xp_mult)
+		var rarity: String = "steel"
+		if rng.randf() < 0.09:
+			rarity = "heaven"
+			value *= 2.0
+		_spawn_pickup("xp", enemy.global_position + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-6.0, 6.0)), {
+			"value": value, "rarity": rarity, "pop": 48.0,
+		})
+		if rng.randf() < 0.04:
+			_spawn_pickup("heal", enemy.global_position + Vector2(rng.randf_range(-14.0, 14.0), rng.randf_range(-8.0, 8.0)), {"value": 28.0, "pop": 44.0})
+	enemy.queue_free()
+
+
+func _on_boss_killed(boss: Enemy) -> void:
+	if boss == _boss:
+		_boss = null
+	if boss.is_final_boss:
+		final_boss_dead = true
+	var center: Vector2 = boss.center()
+	spawn_fx("ring", center, {"color": Color("#ffcf7a"), "radius": 120.0, "duration": 0.9})
+	spawn_fx("ring", center, {"color": Color("#ff7a66"), "radius": 76.0, "duration": 0.65})
+	spawn_fx("burst", center, {"color": Color("#ffe2a0"), "radius": 30.0, "count": 12, "duration": 0.5})
+	_shake = maxf(_shake, 0.38)
+	_spawn_pickup("heal", boss.global_position + Vector2(-26.0, 8.0), {"value": 30.0, "pop": 60.0})
+	_spawn_pickup("heal", boss.global_position + Vector2(26.0, 4.0), {"value": 30.0, "pop": 60.0})
+	var xp_mult: int = 1 + int(elapsed / 150.0)
+	var total: float = float(boss.xp_value) * float(xp_mult) * 1.6
+	for i in range(5):
+		var ang: float = TAU * float(i) / 5.0 + 0.4
+		_spawn_pickup("xp", boss.global_position + Vector2.RIGHT.rotated(ang) * rng.randf_range(18.0, 42.0), {
+			"value": total / 5.0, "rarity": "heaven", "pop": 86.0,
+		})
+	if boss.is_final_boss:
+		if elapsed >= GameData.RUN_DURATION:
+			_show_toast("血衣宗主已伏诛！", 2.8)
+		else:
+			_show_toast("血衣宗主已伏诛！撑到天明即可脱身。", 3.2)
+	else:
+		_show_toast("%s 已伏诛！" % boss.display_name, 2.4)
+
+
+func spawn_hit_fx(pos: Vector2, crit: bool, kind: String) -> void:
+	var col := Color("#c6ebff")
+	var radius: float = 15.0
+	var duration: float = 0.25
+	match kind:
+		"needle":
+			col = Color("#d9efc4")
+		"orb":
+			col = Color("#8fe3dc")
+		"venom":
+			col = Color("#b8e36a")
+		"enemy_slash":
+			col = Color("#ff8a70")
+		"venom_pop":
+			col = Color("#b8e36a")
+			radius = 30.0
+			duration = 0.42
+	if crit:
+		col = Color("#ffe08a")
+	spawn_fx("burst", pos, {"color": col, "radius": radius, "count": 9 if crit else 6, "duration": duration, "crit": crit})
+
+
+func spawn_dash_dust(pos: Vector2) -> void:
+	spawn_fx("dust", pos + Vector2(rng.randf_range(-7.0, 7.0), rng.randf_range(-5.0, 5.0)), {"color": Color("#f07363"), "radius": 17.0, "duration": 0.34})
+
+
+func spawn_fx(mode: String, pos: Vector2, opts: Dictionary = {}) -> void:
+	if _fx_root == null:
+		return
+	var fx := Fx.new()
+	_fx_root.add_child(fx)
+	fx.position = pos
+	fx.setup(mode, opts)
+
+
+func spawn_damage_number(pos: Vector2, text: String, color: Color = Color.WHITE, crit: bool = false, lifetime: float = 0.65) -> void:
+	if _fx_root == null:
+		return
+	var dn := DamageNumber.new()
+	_fx_root.add_child(dn)
+	dn.position = pos
+	dn.setup(text, color, crit, 20, lifetime)
+
+
+func on_player_hurt(amount: float) -> void:
+	_hit_flash = 1.0
+	_shake = maxf(_shake, 0.2)
+	spawn_damage_number(player.global_position + Vector2(rng.randf_range(-8.0, 8.0), -40.0), "-%d" % int(round(amount)), Color("#ff7d70"), false, 0.75)
+
+
+func on_player_died() -> void:
+	spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color("#ff7a66"), "radius": 54.0, "duration": 0.65})
+	_finish_run(false)
+
+
+# ---------------------------------------------------------------- upgrades
+func _on_player_stats_changed() -> void:
+	_refresh_loadout()
+	_refresh_hud()
+
+
+func _on_player_leveled_up(count: int) -> void:
+	_queued_level_ups += count
+	spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color("#ffe0a0"), "radius": 36.0, "duration": 0.45})
+	_queued_level_ups = maxi(0, _queued_level_ups)
+	_try_open_level_up()
+
+
+func _try_open_level_up() -> void:
+	if state != State.RUNNING or player == null or not player.alive:
+		return
+	if _queued_level_ups <= 0:
+		return
+	_queued_level_ups -= 1
+	state = State.LEVEL_UP
+	_populate_level_up()
+
+
+func _populate_level_up() -> void:
+	_active_choices = GameData.level_up_choices(player.weapons, player.passives, rng)
+	_active_cards.clear()
+	for c in _levelup_options_box.get_children():
+		_levelup_options_box.remove_child(c)
+		c.queue_free()
+	for i in range(_active_choices.size()):
+		var card := _make_upgrade_card(_active_choices[i], i)
+		_levelup_options_box.add_child(card)
+		_active_cards.append(card)
+	_levelup_footer_label.text = "境界 第 %d 重    ·    ↑↓ 选择   Enter 确认   1 / 2 / 3 快捷择取" % player.level
+	_levelup_overlay.visible = true
+	if _active_cards.size() > 0:
+		_active_cards[0].call_deferred("grab_focus")
+
+
+func _on_upgrade_chosen(choice: Dictionary) -> void:
+	if state != State.LEVEL_UP:
+		return
+	_levelup_overlay.visible = false
+	for c in _active_cards:
+		if is_instance_valid(c):
+			c.release_focus()
+	player.apply_upgrade(choice)
+	state = State.RUNNING
+	spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color(choice.get("color", C_GOLD)), "radius": 30.0, "duration": 0.36})
+	_refresh_loadout()
+	_refresh_hud()
+	_try_open_level_up()
+
+
+func _on_card_hover(card: Button) -> void:
+	if state == State.LEVEL_UP and is_instance_valid(card):
+		card.grab_focus()
+
+
+# ---------------------------------------------------------------- pause & results
+func _pause_game() -> void:
+	if state != State.RUNNING:
+		return
+	state = State.PAUSED
+	_pause_stats_label.text = "存活 %s    ·    斩敌 %d    ·    境界 第 %d 重" % [GameData.format_time(elapsed), kills, player.level]
+	_pause_overlay.visible = true
+	_pause_resume_button.call_deferred("grab_focus")
+
+
+func _resume_game() -> void:
+	if state != State.PAUSED:
+		return
+	_pause_overlay.visible = false
+	if _pause_resume_button != null:
+		_pause_resume_button.release_focus()
+	state = State.RUNNING
+
+
+func _restart_run() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _return_to_menu() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/menus/main_menu/main_menu.tscn")
+
+
+func _finish_run(victory: bool) -> void:
+	if state == State.RESULT:
+		return
+	state = State.RESULT
+	_result_victory = victory
+	_levelup_overlay.visible = false
+	_pause_overlay.visible = false
+	var result: Dictionary = MetaProgression.record_run({"time": elapsed, "kills": kills, "victory": victory})
+	_setup_result_ui(victory, result)
+	_result_overlay.visible = true
+	_refresh_hud()
+	if _result_primary_button != null:
+		_result_primary_button.call_deferred("grab_focus")
+
+
+func _setup_result_ui(victory: bool, result: Dictionary) -> void:
+	if victory:
+		_result_title.text = "天明 · 凯旋"
+		_result_title.add_theme_color_override("font_color", C_GOLD)
+		_result_subtitle.text = "晨光刺破血雾，孤刃终得归鞘。"
+	else:
+		_result_title.text = "魂归长夜"
+		_result_title.add_theme_color_override("font_color", Color("#e9a590"))
+		_result_subtitle.text = "夜还很长，山门前的灯却灭了。"
+	_result_time_value.text = GameData.format_time(elapsed)
+	_result_kills_value.text = str(kills)
+	_result_level_value.text = "第 %d 重" % player.level
+	_result_embers_value.text = "+%d" % int(result.get("embers_gained", 0))
+	var extra: String = "魂火总计 %d" % MetaProgression.embers
+	if bool(result.get("new_best_time", false)):
+		extra += "    ·    新纪录·最长存活"
+	_result_best_label.text = extra
+
+
+# ===================================================================== UI
+func _label(text: String, font_size: int, color: Color, font: Font = null, outline: int = 0) -> Label:
+	var l := Label.new()
+	l.text = text
+	if font != null:
+		l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	if outline > 0:
+		l.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.92))
+		l.add_theme_constant_override("outline_size", outline)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _style(bg: Color, border: Color, radius: int = 8, pad_h: int = 16, pad_v: int = 10, border_w: int = 1) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(border_w)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = pad_h
+	s.content_margin_right = pad_h
+	s.content_margin_top = pad_v
+	s.content_margin_bottom = pad_v
+	return s
+
+
+func _panel(style: StyleBoxFlat) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", style)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+func _make_bar(fill_color: Color, bg_color: Color, bar_size: Vector2, radius: int = 4) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = bar_size
+	bar.size = bar_size
+	bar.max_value = 100.0
+	bar.value = 100.0
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := _style(bg_color, Color(0.25, 0.33, 0.4, 0.45), radius, 0, 0, 1)
+	bg.shadow_color = Color(0, 0, 0, 0.35)
+	bg.shadow_size = 3
+	bg.shadow_offset = Vector2(0, 1)
+	var fill := _style(fill_color, Color(1, 1, 1, 0.16), radius, 0, 0, 0)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.set_meta("fill_style", fill)
+	return bar
+
+
+func _dim(alpha: float) -> ColorRect:
+	var c := ColorRect.new()
+	c.color = Color(0.012, 0.024, 0.045, alpha)
+	c.position = Vector2.ZERO
+	c.size = Vector2(VIEW_W, VIEW_H)
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	return c
+
+
+func _make_menu_button(text: String, primary: bool = false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(360, 52)
+	b.focus_mode = Control.FOCUS_ALL
+	if primary:
+		var n := _style(Color(0.23, 0.16, 0.08, 0.96), C_GOLD, 6, 20, 10, 2)
+		var h := _style(Color(0.34, 0.235, 0.11, 0.98), Color("#ffe0a0"), 6, 20, 10, 2)
+		h.expand_margin_left = 2
+		h.expand_margin_right = 2
+		h.expand_margin_top = 2
+		h.expand_margin_bottom = 2
+		var p := _style(Color(0.40, 0.15, 0.12, 0.98), C_GOLD, 6, 20, 10, 2)
+		b.add_theme_stylebox_override("normal", n)
+		b.add_theme_stylebox_override("hover", h)
+		b.add_theme_stylebox_override("pressed", p)
+		b.add_theme_stylebox_override("focus", h)
+		b.add_theme_color_override("font_color", Color("#ffe9b8"))
+		b.add_theme_color_override("font_hover_color", Color("#fff6df"))
+		b.add_theme_color_override("font_focus_color", Color("#fff6df"))
+	return b
+
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	_ui_root = Control.new()
+	_ui_root.size = Vector2(VIEW_W, VIEW_H)
+	_ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_root.theme = load("res://resources/themes/moonlit_blade.tres")
+	layer.add_child(_ui_root)
+	_build_hud()
+	_build_levelup_overlay()
+	_build_pause_overlay()
+	_build_result_overlay()
+
+
+func _build_hud() -> void:
+	_hud = Control.new()
+	_hud.size = Vector2(VIEW_W, VIEW_H)
+	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_root.add_child(_hud)
+
+	# Red edge vignette for hits and low health.
+	var vignette := ColorRect.new()
+	vignette.color = Color.WHITE
+	vignette.position = Vector2.ZERO
+	vignette.size = Vector2(VIEW_W, VIEW_H)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader := Shader.new()
+	shader.code = "shader_type canvas_item;\nuniform vec4 tint : source_color = vec4(0.55, 0.04, 0.06, 1.0);\nuniform float strength = 0.0;\nvoid fragment() {\n\tvec2 p = (UV - vec2(0.5)) * vec2(1.0, 0.9);\n\tfloat d = length(p) * 1.7;\n\tfloat v = smoothstep(0.4, 0.98, d);\n\tCOLOR = vec4(tint.rgb, v * strength);\n}\n"
+	_vignette_mat = ShaderMaterial.new()
+	_vignette_mat.shader = shader
+	_vignette_mat.set_shader_parameter("strength", 0.0)
+	vignette.material = _vignette_mat
+	_hud.add_child(vignette)
+
+	# ---- top-left: swordsman status
+	var status := _panel(_style(Color(0.035, 0.062, 0.10, 0.88), Color(0.56, 0.42, 0.26, 0.9), 8, 14, 10, 1))
+	status.position = Vector2(22, 18)
+	status.size = Vector2(372, 104)
+	_hud.add_child(status)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 6)
+	sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.add_child(sv)
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 8)
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sv.add_child(top_row)
+	top_row.add_child(_label("孤刃客", 27, C_GOLD, TITLE_FONT, 3))
+	var top_spacer := Control.new()
+	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_child(top_spacer)
+	_level_label = _label("境界 · 第 1 重", 19, C_PAPER)
+	top_row.add_child(_level_label)
+	_hp_bar = _make_bar(Color("#73bf80"), Color("#1b1318"), Vector2(344, 24), 4)
+	sv.add_child(_hp_bar)
+	_hp_value_label = _label("气血 100 / 100", 16, Color("#f5f0e6"), null, 3)
+	_hp_value_label.position = Vector2(0, 0)
+	_hp_value_label.size = Vector2(344, 24)
+	_hp_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hp_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hp_bar.add_child(_hp_value_label)
+	_xp_bar = _make_bar(Color("#4fa9b6"), Color("#0c1a25"), Vector2(344, 10), 3)
+	sv.add_child(_xp_bar)
+
+	# ---- top-centre: timer, phase and boss bar
+	var timer_box := VBoxContainer.new()
+	timer_box.position = Vector2(390, 14)
+	timer_box.size = Vector2(500, 130)
+	timer_box.add_theme_constant_override("separation", 4)
+	timer_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(timer_box)
+	var time_row := HBoxContainer.new()
+	time_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	time_row.add_theme_constant_override("separation", 10)
+	time_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	timer_box.add_child(time_row)
+	_time_prefix = _label("距黎明", 19, Color("#e5dcc8"), null, 3)
+	time_row.add_child(_time_prefix)
+	_time_value = _label("06:00", 30, Color("#fff0cb"), PIXEL_FONT, 4)
+	time_row.add_child(_time_value)
+	_timer_bar = _make_bar(Color("#d8a95c"), Color("#0a1520"), Vector2(460, 7), 3)
+	_timer_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	timer_box.add_child(_timer_bar)
+	_phase_label = _label("", 17, C_MUTED, null, 2)
+	_phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	timer_box.add_child(_phase_label)
+	_boss_box = VBoxContainer.new()
+	_boss_box.add_theme_constant_override("separation", 2)
+	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_box.visible = false
+	timer_box.add_child(_boss_box)
+	_boss_name_label = _label("", 21, Color("#f1c0ac"), TITLE_FONT, 3)
+	_boss_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_box.add_child(_boss_name_label)
+	_boss_bar = _make_bar(Color("#c9483e"), Color("#1c0c10"), Vector2(390, 14), 4)
+	_boss_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_boss_box.add_child(_boss_bar)
+
+	_toast_label = _label("", 28, Color("#ffe3a8"), TITLE_FONT, 5)
+	_toast_label.position = Vector2(240, 164)
+	_toast_label.size = Vector2(800, 40)
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.visible = false
+	_hud.add_child(_toast_label)
+
+	# ---- top-right: kill count
+	var kill_panel := _panel(_style(Color(0.035, 0.062, 0.10, 0.86), Color(0.45, 0.35, 0.24, 0.85), 8, 12, 8, 1))
+	kill_panel.position = Vector2(1086, 18)
+	kill_panel.size = Vector2(172, 74)
+	_hud.add_child(kill_panel)
+	var kv := VBoxContainer.new()
+	kv.add_theme_constant_override("separation", 0)
+	kv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kill_panel.add_child(kv)
+	var kl := _label("斩 敌", 17, C_MUTED, null, 2)
+	kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kv.add_child(kl)
+	_kills_label = _label("0", 30, C_GOLD, PIXEL_FONT, 4)
+	_kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kv.add_child(_kills_label)
+
+	# ---- bottom-left: weapons & passives
+	_loadout_panel = _panel(_style(Color(0.035, 0.062, 0.10, 0.86), Color(0.45, 0.35, 0.24, 0.85), 8, 12, 8, 1))
+	_loadout_panel.size = Vector2(448, 94)
+	_hud.add_child(_loadout_panel)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 6)
+	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loadout_panel.add_child(lv)
+	_weapon_row = HBoxContainer.new()
+	_weapon_row.add_theme_constant_override("separation", 6)
+	_weapon_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lv.add_child(_weapon_row)
+	_passive_row = HBoxContainer.new()
+	_passive_row.add_theme_constant_override("separation", 4)
+	_passive_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lv.add_child(_passive_row)
+
+	# ---- bottom hint
+	var hint := _label("WASD / 方向键  移动    ·    ESC / P  暂停", 16, Color(0.78, 0.83, 0.85, 0.78), null, 2)
+	hint.position = Vector2(480, 686)
+	hint.size = Vector2(420, 24)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud.add_child(hint)
+
+
+func _make_slot(glyph: String, color: Color, level: int, px: int, glyph_size: int, show_level: bool, tooltip: String) -> PanelContainer:
+	var slot := PanelContainer.new()
+	slot.custom_minimum_size = Vector2(px, px)
+	slot.size = Vector2(px, px)
+	slot.mouse_filter = Control.MOUSE_FILTER_PASS
+	slot.tooltip_text = tooltip
+	var sb := _style(Color(color.r * 0.16, color.g * 0.16, color.b * 0.16, 0.94), color.darkened(0.08), 6, 0, 0, 1)
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 3
+	sb.shadow_offset = Vector2(0, 2)
+	slot.add_theme_stylebox_override("panel", sb)
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(px, px)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(root)
+	var gl := _label(glyph, glyph_size, color.lightened(0.18), TITLE_FONT, 2)
+	gl.position = Vector2(0, -1)
+	gl.size = Vector2(px, px - 2)
+	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	root.add_child(gl)
+	if show_level:
+		var ll := _label(str(level), 13, Color("#fff0cb"), null, 3)
+		ll.position = Vector2(px - 18, px - 19)
+		ll.size = Vector2(16, 16)
+		ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		root.add_child(ll)
+	return slot
+
+
+func _refresh_loadout() -> void:
+	if _weapon_row == null or player == null:
+		return
+	for row in [_weapon_row, _passive_row]:
+		for c in row.get_children():
+			row.remove_child(c)
+			c.queue_free()
+	var wcap := _label("兵器", 15, C_MUTED)
+	wcap.custom_minimum_size = Vector2(32, 40)
+	wcap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_weapon_row.add_child(wcap)
+	for id in GameData.WEAPON_ORDER:
+		if not player.weapons.has(id):
+			continue
+		var w: Dictionary = GameData.WEAPONS[id]
+		var lvl: int = int(player.weapons[id])
+		_weapon_row.add_child(_make_slot(str(w["glyph"]), w["color"], lvl, 40, 24, true, "%s · 第 %d 重\n%s" % [w["name"], lvl, GameData.weapon_stats_text(id, lvl)]))
+	var pcap := _label("心法", 15, C_MUTED)
+	pcap.custom_minimum_size = Vector2(32, 28)
+	pcap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_passive_row.add_child(pcap)
+	var has_passive := false
+	for id in GameData.PASSIVE_ORDER:
+		if not player.passives.has(id):
+			continue
+		has_passive = true
+		var p: Dictionary = GameData.PASSIVES[id]
+		var lvl: int = int(player.passives[id])
+		_passive_row.add_child(_make_slot(str(p["glyph"]), p["color"], lvl, 28, 17, false, "%s · 第 %d 重\n%s" % [p["name"], lvl, p["desc"]]))
+	if not has_passive:
+		var empty_label := _label("尚未习得", 15, Color(0.62, 0.68, 0.72, 0.75))
+		empty_label.custom_minimum_size = Vector2(0, 28)
+		empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_passive_row.add_child(empty_label)
+	# keep the panel hugging its rows so passives appearing later expands it
+	_loadout_panel.size = Vector2(448, 94)
+	_loadout_panel.position = Vector2(22, 704 - 94)
+
+
+func _refresh_hud() -> void:
+	if player == null or _hp_bar == null:
+		return
+	# HP
+	var max_hp: float = maxf(1.0, player.max_hp())
+	var hp_ratio: float = clampf(player.hp / max_hp, 0.0, 1.0)
+	_hp_bar.max_value = max_hp
+	_hp_bar.value = player.hp
+	var color_state: int = 0 if hp_ratio > 0.5 else (1 if hp_ratio > 0.28 else 2)
+	if color_state != _hp_color_state:
+		_hp_color_state = color_state
+		var fill: StyleBoxFlat = _hp_bar.get_meta("fill_style")
+		if color_state == 0:
+			fill.bg_color = Color("#73bf80")
+		elif color_state == 1:
+			fill.bg_color = Color("#d7a84a")
+		else:
+			fill.bg_color = Color("#cf4d44")
+	_hp_value_label.text = "气血 %d / %d" % [int(ceil(maxf(0.0, player.hp))), int(round(max_hp))]
+
+	# XP & level
+	_xp_bar.max_value = maxf(1.0, player.xp_to_next)
+	_xp_bar.value = player.xp
+	var lvl_text: String = "境界 · 第 %d 重" % player.level
+	if lvl_text != _last_level_text:
+		_last_level_text = lvl_text
+		_level_label.text = lvl_text
+
+	# kills
+	var k_text: String = str(kills)
+	if k_text != _last_kills_text:
+		_last_kills_text = k_text
+		_kills_label.text = k_text
+
+	# timer
+	var remaining: float = maxf(0.0, GameData.RUN_DURATION - elapsed)
+	var time_text: String = GameData.format_time(remaining)
+	if time_text != _last_time_text:
+		_last_time_text = time_text
+		_time_value.text = time_text
+	if remaining <= 0.0:
+		_time_value.add_theme_color_override("font_color", Color("#ff9d8c"))
+		_time_prefix.text = "血月当空"
+	else:
+		_time_value.add_theme_color_override("font_color", Color("#fff0cb"))
+		_time_prefix.text = "距黎明"
+	_timer_bar.max_value = GameData.RUN_DURATION
+	_timer_bar.value = clampf(elapsed, 0.0, GameData.RUN_DURATION)
+
+	# phase & boss
+	var phase_text: String = ""
+	if _boss != null and is_instance_valid(_boss) and _boss.alive:
+		phase_text = "迎战 · %s    血量 %d%%" % [_boss.display_name, int(round(_boss.health_ratio() * 100.0))]
+		_boss_box.visible = true
+		_boss_name_label.text = _boss.display_name
+		_boss_bar.max_value = _boss.max_hp
+		_boss_bar.value = _boss.hp
+	else:
+		_boss_box.visible = false
+		if boss_index < GameData.BOSS_SCHEDULE.size():
+			var next_conf: Dictionary = GameData.BOSS_SCHEDULE[boss_index]
+			var wait_text: String = GameData.format_time(maxf(0.0, float(next_conf["time"]) - elapsed))
+			phase_text = "距 %s 现身  %s" % [str(next_conf["name"]), wait_text]
+		elif final_boss_dead:
+			phase_text = "宗主已伏诛 · 静候天明"
+		else:
+			phase_text = "血月当空 · 斩尽来敌"
+	if phase_text != _last_phase_text:
+		_last_phase_text = phase_text
+		_phase_label.text = phase_text
+
+
+func _show_toast(text: String, duration: float = 2.4) -> void:
+	if _toast_label == null:
+		return
+	_toast_label.text = text
+	_toast_label.visible = true
+	_toast_label.modulate.a = 1.0
+	_toast_timer = duration
+	_toast_duration = duration
+
+
+func _update_toast(delta: float) -> void:
+	if _toast_label == null or not _toast_label.visible:
+		return
+	_toast_timer -= delta
+	if _toast_timer <= 0.0:
+		_toast_label.visible = false
+		_toast_timer = 0.0
+	else:
+		_toast_label.modulate.a = clampf(_toast_timer / 0.55, 0.0, 1.0)
+
+
+func _update_vignette(delta: float) -> void:
+	_hit_flash = maxf(0.0, _hit_flash - delta * 2.1)
+	var strength: float = _hit_flash * 0.62
+	if player != null and player.alive:
+		var ratio: float = player.hp / maxf(1.0, player.max_hp())
+		if ratio < 0.35:
+			var k: float = clampf((0.35 - ratio) / 0.35, 0.0, 1.0)
+			strength = maxf(strength, k * (0.22 + 0.09 * sin(elapsed * 5.5)))
+	if _vignette_mat != null:
+		_vignette_mat.set_shader_parameter("strength", strength)
+
+
+# ------------------------------------------------------------- upgrade overlay
+func _build_levelup_overlay() -> void:
+	_levelup_overlay = Control.new()
+	_levelup_overlay.size = Vector2(VIEW_W, VIEW_H)
+	_levelup_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_levelup_overlay.visible = false
+	_ui_root.add_child(_levelup_overlay)
+	_levelup_overlay.add_child(_dim(0.80))
+
+	var center := CenterContainer.new()
+	center.position = Vector2.ZERO
+	center.size = Vector2(VIEW_W, VIEW_H)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_levelup_overlay.add_child(center)
+	var panel := _panel(_style(Color(0.038, 0.065, 0.102, 0.975), Color("#a07c4c"), 12, 34, 24, 2))
+	var ps: StyleBoxFlat = panel.get_theme_stylebox("panel")
+	ps.shadow_color = Color(0, 0, 0, 0.5)
+	ps.shadow_size = 20
+	ps.shadow_offset = Vector2(0, 8)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(880, 0)
+	box.add_theme_constant_override("separation", 10)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(box)
+	var title := _label("破  境", 46, C_GOLD, TITLE_FONT, 4)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var subtitle := _label("灵台清明，择一机缘，继续前行。", 19, C_MUTED)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(subtitle)
+	var line := ColorRect.new()
+	line.color = Color(0.65, 0.5, 0.32, 0.45)
+	line.custom_minimum_size = Vector2(0, 1)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(line)
+	_levelup_options_box = VBoxContainer.new()
+	_levelup_options_box.add_theme_constant_override("separation", 10)
+	_levelup_options_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_levelup_options_box)
+	_levelup_footer_label = _label("", 16, C_MUTED)
+	_levelup_footer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_levelup_footer_label)
+
+
+func _make_upgrade_card(choice: Dictionary, index: int) -> Button:
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(880, 96)
+	card.focus_mode = Control.FOCUS_ALL
+	card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	var n := _style(Color(0.052, 0.088, 0.132, 0.96), Color(0.38, 0.30, 0.22, 0.95), 8, 0, 0, 1)
+	n.shadow_color = Color(0, 0, 0, 0.3)
+	n.shadow_size = 5
+	n.shadow_offset = Vector2(0, 3)
+	var h := _style(Color(0.085, 0.15, 0.21, 0.98), C_GOLD, 8, 0, 0, 1)
+	h.border_width_left = 4
+	h.expand_margin_left = 2
+	h.expand_margin_right = 2
+	h.expand_margin_top = 2
+	h.expand_margin_bottom = 2
+	h.shadow_color = Color(0.9, 0.65, 0.3, 0.22)
+	h.shadow_size = 9
+	var pr := _style(Color(0.20, 0.085, 0.095, 0.98), C_GOLD, 8, 0, 0, 1)
+	pr.border_width_left = 4
+	card.add_theme_stylebox_override("normal", n)
+	card.add_theme_stylebox_override("hover", h)
+	card.add_theme_stylebox_override("pressed", pr)
+	card.add_theme_stylebox_override("focus", h)
+	card.add_theme_stylebox_override("disabled", n)
+	card.pressed.connect(_on_upgrade_chosen.bind(choice))
+	card.mouse_entered.connect(_on_card_hover.bind(card))
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 20)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(margin)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+
+	var col: Color = choice.get("color", C_GOLD)
+	var seal := PanelContainer.new()
+	seal.custom_minimum_size = Vector2(58, 58)
+	seal.size = Vector2(58, 58)
+	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var seal_style := _style(Color(col.r * 0.16, col.g * 0.16, col.b * 0.16, 0.96), col.darkened(0.05), 8, 0, 0, 1)
+	seal_style.shadow_color = Color(0, 0, 0, 0.35)
+	seal_style.shadow_size = 4
+	seal_style.shadow_offset = Vector2(0, 2)
+	seal.add_theme_stylebox_override("panel", seal_style)
+	row.add_child(seal)
+	var seal_root := Control.new()
+	seal_root.custom_minimum_size = Vector2(58, 58)
+	seal_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	seal.add_child(seal_root)
+	var glyph := _label(str(choice.get("glyph", "?")), 34, col.lightened(0.22), TITLE_FONT, 3)
+	glyph.position = Vector2.ZERO
+	glyph.size = Vector2(58, 58)
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	seal_root.add_child(glyph)
+
+	var text_box := VBoxContainer.new()
+	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	text_box.add_theme_constant_override("separation", 4)
+	text_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(text_box)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 10)
+	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_box.add_child(title_row)
+	title_row.add_child(_label(str(choice.get("name", "")), 27, Color("#f4ecd9"), TITLE_FONT, 2))
+	var tag_panel := PanelContainer.new()
+	tag_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tag_panel.add_theme_stylebox_override("panel", _style(Color(col.r, col.g, col.b, 0.13), Color(col.r, col.g, col.b, 0.55), 4, 8, 2, 1))
+	var tag_label := _label(str(choice.get("tag", "")), 15, col.lightened(0.28))
+	tag_panel.add_child(tag_label)
+	title_row.add_child(tag_panel)
+	var title_spacer := Control.new()
+	title_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_row.add_child(title_spacer)
+	var lv_text: String = ""
+	if str(choice.get("kind", "")) == "rest":
+		lv_text = "休整"
+	elif bool(choice.get("is_new", false)):
+		lv_text = "新得 · 第 1 重"
+	else:
+		lv_text = "第 %d 重 → 第 %d 重" % [int(choice.get("current_level", 0)), int(choice.get("next_level", 1))]
+	var lv_label := _label(lv_text, 16, Color("#a9b6bc"))
+	lv_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title_row.add_child(lv_label)
+	var desc_label := _label(str(choice.get("desc", "")), 17, Color("#cfc7b5"))
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.custom_minimum_size = Vector2(620, 0)
+	desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_box.add_child(desc_label)
+	var hint := _label(str(index + 1), 20, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.88), PIXEL_FONT, 2)
+	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hint.custom_minimum_size = Vector2(22, 0)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(hint)
+	return card
+
+
+# ---------------------------------------------------------------- pause overlay
+func _build_pause_overlay() -> void:
+	_pause_overlay = Control.new()
+	_pause_overlay.size = Vector2(VIEW_W, VIEW_H)
+	_pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pause_overlay.visible = false
+	_ui_root.add_child(_pause_overlay)
+	_pause_overlay.add_child(_dim(0.72))
+	var center := CenterContainer.new()
+	center.position = Vector2.ZERO
+	center.size = Vector2(VIEW_W, VIEW_H)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_overlay.add_child(center)
+	var panel := _panel(_style(Color(0.04, 0.068, 0.105, 0.975), Color("#a07c4c"), 12, 36, 28, 2))
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(440, 0)
+	box.add_theme_constant_override("separation", 12)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(box)
+	var title := _label("暂  歇", 44, C_GOLD, TITLE_FONT, 4)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var subtitle := _label("夜色未央，杀机四伏。", 19, C_MUTED)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(subtitle)
+	_pause_stats_label = _label("", 18, C_PAPER)
+	_pause_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_pause_stats_label)
+	var line := ColorRect.new()
+	line.color = Color(0.65, 0.5, 0.32, 0.45)
+	line.custom_minimum_size = Vector2(0, 1)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(line)
+	_pause_resume_button = _make_menu_button("继续前行", true)
+	_pause_resume_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_pause_resume_button.pressed.connect(_resume_game)
+	box.add_child(_pause_resume_button)
+	var restart := _make_menu_button("重新开始")
+	restart.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	restart.pressed.connect(_restart_run)
+	box.add_child(restart)
+	var to_menu := _make_menu_button("返回山门")
+	to_menu.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	to_menu.pressed.connect(_return_to_menu)
+	box.add_child(to_menu)
+	var footer := _label("WASD / 方向键 移动   ·   ESC / P 继续", 16, C_MUTED)
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(footer)
+
+
+# --------------------------------------------------------------- result overlay
+func _build_result_overlay() -> void:
+	_result_overlay = Control.new()
+	_result_overlay.size = Vector2(VIEW_W, VIEW_H)
+	_result_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_result_overlay.visible = false
+	_ui_root.add_child(_result_overlay)
+	_result_overlay.add_child(_dim(0.82))
+	var center := CenterContainer.new()
+	center.position = Vector2.ZERO
+	center.size = Vector2(VIEW_W, VIEW_H)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_result_overlay.add_child(center)
+	var panel := _panel(_style(Color(0.04, 0.066, 0.10, 0.975), Color("#a07c4c"), 12, 38, 28, 2))
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(520, 0)
+	box.add_theme_constant_override("separation", 10)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(box)
+	_result_title = _label("魂归长夜", 50, C_GOLD, TITLE_FONT, 4)
+	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_result_title)
+	_result_subtitle = _label("", 19, C_MUTED)
+	_result_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_result_subtitle)
+	var line1 := ColorRect.new()
+	line1.color = Color(0.65, 0.5, 0.32, 0.45)
+	line1.custom_minimum_size = Vector2(0, 1)
+	line1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(line1)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(grid)
+	_result_time_value = _add_stat_row(grid, "存活时间")
+	_result_kills_value = _add_stat_row(grid, "斩 敌")
+	_result_level_value = _add_stat_row(grid, "境 界")
+	_result_embers_value = _add_stat_row(grid, "获得魂火", C_GOLD)
+	_result_best_label = _label("", 16, C_MUTED)
+	_result_best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_result_best_label)
+	var line2 := ColorRect.new()
+	line2.color = Color(0.65, 0.5, 0.32, 0.45)
+	line2.custom_minimum_size = Vector2(0, 1)
+	line2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(line2)
+	_result_primary_button = _make_menu_button("再战一场", true)
+	_result_primary_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_result_primary_button.pressed.connect(_restart_run)
+	box.add_child(_result_primary_button)
+	var to_menu := _make_menu_button("返回山门")
+	to_menu.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	to_menu.pressed.connect(_return_to_menu)
+	box.add_child(to_menu)
+
+
+func _add_stat_row(grid: GridContainer, caption: String, value_color: Color = C_PAPER) -> Label:
+	var cap := _label(caption, 19, C_MUTED)
+	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(cap)
+	var val := _label("—", 22, value_color, null, 2)
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	val.custom_minimum_size = Vector2(150, 0)
+	grid.add_child(val)
+	return val
