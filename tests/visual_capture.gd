@@ -40,6 +40,63 @@ func _run() -> void:
 	await create_timer(0.35).timeout
 	await _save("game_ult_ready")
 
+	# 成长三选一：布置成型中的流派，反复抽取直到出现“可合成”卡片，
+	# 以真实卡片渲染路径核对独立卡图 + 兵器图标 + 长文案排版。
+	game.player.weapons = {
+		"moon_slash": 5, "gourd_venom": 4, "thunder_seal": 3,
+		"peach_boomerang": 3, "bamboo_swords": 2,
+	}
+	game.player.passives = {
+		"keen_eye": 3, "breath": 3, "lucky_star": 5, "light_step": 2, "swift_blade": 2,
+	}
+	game.player.stats_changed.emit()
+	game.state = game.State.LEVEL_UP
+	for i in range(200):
+		game.rng.seed = 7000 + i
+		game._populate_level_up()
+		var has_evolution: bool = false
+		for c in game._active_choices:
+			if bool(c.get("is_evolution", false)):
+				has_evolution = true
+		if has_evolution:
+			break
+	await create_timer(0.35).timeout
+	await _save("game_levelup_art")
+	for c in game._active_choices:
+		if bool(c.get("is_evolution", false)):
+			game._on_upgrade_chosen(c)
+			break
+	if game.state == game.State.LEVEL_UP:
+		game._on_upgrade_chosen(game._active_choices[0])
+	await create_timer(0.2).timeout
+
+	# 三位 Boss 的独立立绘（暂停 AI，仅展示帧与血条名牌）。
+	for i in range(GameData.BOSS_SCHEDULE.size()):
+		game.state = game.State.RUNNING
+		for e in game.enemies.duplicate():
+			if is_instance_valid(e):
+				e.queue_free()
+		game.enemies.clear()
+		game._boss = null
+		for pr in game.projectiles.duplicate():
+			if is_instance_valid(pr):
+				pr.queue_free()
+		game.projectiles.clear()
+		game._spawn_accum = -600.0
+		game._spawn_boss(GameData.BOSS_SCHEDULE[i])
+		game._boss.position = game.player.global_position + Vector2(82, -20)
+		game.state = game.State.PAUSED
+		game._boss.sprite.play("cast")
+		game._boss.sprite.frame = 1
+		game._boss.sprite.stop()
+		game._refresh_hud()
+		await create_timer(0.3).timeout
+		await _save("game_boss_%d" % i)
+	game.state = game.State.RUNNING
+	if is_instance_valid(game._boss):
+		game._boss.queue_free()
+	game._boss = null
+
 	game._open_dialogue()
 	await create_timer(0.35).timeout
 	await _save("game_dialogue")

@@ -10,6 +10,7 @@ var game
 var frame := 0
 var rng := RandomNumberGenerator.new()
 var last_report := -999.0
+var _choosing: bool = false
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -30,27 +31,70 @@ func _choose() -> void:
 	var choices: Array = game._active_choices
 	if choices.is_empty():
 		return
-	# 简单但接近正常玩家的取舍：优先升满已有武器、尽早凑齐 4 把武器，再补被动；
-	# 池子快空时才会大量出现调息。
+	# 接近正常玩家的取舍：见“神兵合成”必拿；前期先集中培养 2 把主兵器，
+	# 血量与催化剂到位后再补新兵器，最后补心法。池子快空时才会出现调息。
 	var weapons_owned: int = game.player.weapons.size()
 	var pick: Dictionary = choices[0]
 	var best_score: int = -1
 	for c in choices:
 		var kind: String = str(c.get("kind", ""))
 		var is_new: bool = bool(c.get("is_new", false))
+		var cid: String = str(c.get("id", ""))
 		var score: int = 0
-		if kind == "rest":
-			score = 1
+		var hp_ratio: float = game.player.hp / maxf(1.0, game.player.max_hp())
+		if bool(c.get("is_evolution", false)):
+			score = 220
+		elif kind == "rest":
+			score = 150 if hp_ratio < 0.45 else 1
 		elif kind == "passive":
-			score = 60 if is_new else 56
+			score = 54
+			var cat_state: Dictionary = _catalyst_state(cid)
+			if bool(cat_state.get("owned", false)) and int(cat_state.get("have", 0)) < int(cat_state.get("need", 3)):
+				score = 164 if bool(cat_state.get("maxed", false)) else 112
+			if hp_ratio < 0.5 and cid in ["qi_blood", "breath", "iron_robe", "light_step"]:
+				score += 26
 		elif kind == "weapon":
-			score = (90 if weapons_owned < 4 else 40) if is_new else 100
+			if is_new:
+				score = 108 if weapons_owned < 2 else (74 if weapons_owned < 4 else (48 if weapons_owned < int(GameData.MAX_WEAPONS) else -1))
+			else:
+				score = 118
+				var pid: String = str(GameData.WEAPONS[cid].get("evolve_passive", ""))
+				if pid != "" and int(game.player.weapons.get(cid, 0)) >= 3 and int(game.player.passives.get(pid, 0)) < int(GameData.WEAPONS[cid].get("evolve_passive_level", 3)):
+					score = 92
+				if score < 0:
+					continue
 		if score > best_score:
 			best_score = score
 			pick = c
 	print("CHOOSE t=%.1f lvl=%d choice=%s/%s" % [game.elapsed, game.player.level, str(pick.get("kind", "")), str(pick.get("name", ""))])
 	game._on_upgrade_chosen(pick)
 	game._process(0.0)
+
+
+func _catalyst_state(pid: String) -> Dictionary:
+	var have: int = int(game.player.passives.get(pid, 0))
+	var any_owned: bool = false
+	var any_maxed: bool = false
+	var need: int = 3
+	for base_id in game.player.weapons.keys():
+		var w: Dictionary = GameData.WEAPONS.get(base_id, {})
+		var evo_id: String = str(w.get("evolves_to", ""))
+		if evo_id == "" or game.player.weapons.has(evo_id):
+			continue
+		if str(w.get("evolve_passive", "")) != pid:
+			continue
+		any_owned = true
+		need = int(w.get("evolve_passive_level", 3))
+		if int(game.player.weapons.get(base_id, 0)) >= int(w.get("max_level", 5)):
+			any_maxed = true
+	return {"owned": any_owned, "maxed": any_maxed, "have": have, "need": need}
+
+
+func _total_xp(level: int, remainder: float) -> float:
+	var total: float = remainder
+	for l in range(1, level):
+		total += 8.0 + 2.0 * float(l) + float(l * l) + 0.015 * pow(float(l), 3) + 0.008 * pow(float(l), 4)
+	return total
 
 func _run() -> void:
 	rng.seed = 20261230
@@ -77,13 +121,25 @@ func _run() -> void:
 			_choose()
 			continue
 		if game.state == game.State.RUNNING:
-			# 不停步地绕圈风筝，避免被怪群从外圈合围。
+			# 不停步地绕圈风筝，并被太近的怪推着走，模拟普通玩家边跑边回头清怪。
 			if frame % 55 == 0:
 				dir_idx = (dir_idx + 1) % dirs.size()
-				_set_move(dirs[dir_idx])
+			var move_dir: Vector2 = dirs[dir_idx]
+			var ppos: Vector2 = game.player.global_position
+			var danger: Vector2 = Vector2.ZERO
+			for e in game.enemies:
+				if not is_instance_valid(e) or not e.alive:
+					continue
+				var away: Vector2 = ppos - e.global_position
+				var d: float = away.length()
+				if d < 150.0 and d > 0.5:
+					danger += away / d * (1.0 - d / 150.0)
+			if danger.length() > 0.35:
+				move_dir = (move_dir * 0.55 + danger.normalized() * 1.6).normalized()
+			_set_move(move_dir)
 		if game.elapsed - last_report >= 10.0 or game.elapsed < last_report:
 			last_report = game.elapsed
-			print("T %.1f hp %.0f/%.0f lvl %d kills %d enemies %d proj %d pickups %d pools %d boss %s phase_hud=[%s]" % [game.elapsed, game.player.hp, game.player.max_hp(), game.player.level, game.kills, game.enemies.size(), game.projectiles.size(), game.pickups.size(), game.pools.size(), (str(game._boss.display_name) + ":" + str(int(game._boss.hp)) if game._boss != null else "-"), game._phase_label.text])
+			print("T %.1f hp %.0f/%.0f lvl %d xp_total %.0f kills %d enemies %d proj %d pickups %d pools %d boss %s phase_hud=[%s]" % [game.elapsed, game.player.hp, game.player.max_hp(), game.player.level, _total_xp(game.player.level, game.player.xp), game.kills, game.enemies.size(), game.projectiles.size(), game.pickups.size(), game.pools.size(), (str(game._boss.display_name) + ":" + str(int(game._boss.hp)) if game._boss != null else "-"), game._phase_label.text])
 		if frame > 8000:
 			print("TIMEOUT")
 			break

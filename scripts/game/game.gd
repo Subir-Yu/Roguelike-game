@@ -6,7 +6,7 @@ enum State { RUNNING, LEVEL_UP, PAUSED, RESULT, DIALOGUE }
 
 const VIEW_W := 1280.0
 const VIEW_H := 720.0
-const MAX_ENEMIES := 130
+const MAX_ENEMIES := 180
 const BOSS_HUD_OFFSET := 330.0
 const ULT_MAX := 100.0
 const ULT_PASSIVE_GAIN := 2.4
@@ -75,6 +75,7 @@ var _hp_bar: ProgressBar
 var _hp_value_label: Label
 var _xp_bar: ProgressBar
 var _level_label: Label
+var _luck_label: Label
 var _kills_label: Label
 var _loadout_panel: PanelContainer
 var _weapon_row: HBoxContainer
@@ -92,6 +93,7 @@ var _toast_label: Label
 var _hp_color_state: int = -1
 var _last_time_text: String = ""
 var _last_level_text: String = ""
+var _last_luck_text: String = ""
 var _last_kills_text: String = ""
 var _last_phase_text: String = ""
 
@@ -348,7 +350,7 @@ func _update_spawning(delta: float) -> void:
 		_spawn_accum = minf(_spawn_accum, _spawn_interval())
 		return
 	var guard: int = 0
-	while _spawn_accum >= _spawn_interval() and guard < 4:
+	while _spawn_accum >= _spawn_interval() and guard < 6:
 		_spawn_accum -= _spawn_interval()
 		guard += 1
 		if enemies.size() >= MAX_ENEMIES:
@@ -358,20 +360,33 @@ func _update_spawning(delta: float) -> void:
 
 
 func _spawn_interval() -> float:
-	var t: float = clampf(elapsed / 300.0, 0.0, 1.0)
-	var base: float = lerpf(0.92, 0.44, t)
+	# 前期怪少、间隔长；越近黎明，怪潮越密。
+	var t: float = clampf(elapsed / GameData.RUN_DURATION, 0.0, 1.0)
+	var base: float = lerpf(0.82, 0.24, pow(t, 1.18))
 	if _boss != null:
-		base *= 1.22
+		base *= 1.12
 	if final_boss_dead and elapsed >= GameData.RUN_DURATION:
 		base = 10.0
 	return base
 
 
 func _spawn_wave() -> void:
+	# 波次人数随流程阶梯式膨胀，后期一次拉出一小队。
+	var progress: float = clampf(elapsed / GameData.RUN_DURATION, 0.0, 1.0)
 	var group: int = 1
-	if elapsed > 35.0 and rng.randf() < clampf((elapsed - 35.0) / 210.0, 0.0, 0.45):
+	if elapsed > 22.0:
 		group += 1
-	if elapsed > 150.0 and rng.randf() < 0.22:
+	if elapsed > 68.0:
+		group += 1
+	if elapsed > 122.0:
+		group += 1
+	if elapsed > 178.0:
+		group += 1
+	if elapsed > 232.0:
+		group += 1
+	if rng.randf() < clampf(progress * 0.58, 0.0, 0.52):
+		group += 1
+	if elapsed > 160.0 and rng.randf() < 0.34:
 		group += 1
 	for i in range(group):
 		if enemies.size() >= MAX_ENEMIES:
@@ -384,9 +399,9 @@ func _spawn_wave() -> void:
 
 func _pick_enemy_kind() -> String:
 	var t: float = clampf(elapsed / 320.0, 0.0, 1.0)
-	var w_bandit: float = lerpf(0.72, 0.42, t)
-	var w_assassin: float = clampf((elapsed - 28.0) / 260.0, 0.0, 1.0) * 0.30
-	var w_monk: float = clampf((elapsed - 68.0) / 260.0, 0.0, 1.0) * 0.28
+	var w_bandit: float = lerpf(0.70, 0.24, t)
+	var w_assassin: float = clampf((elapsed - 26.0) / 240.0, 0.0, 1.0) * 0.38
+	var w_monk: float = clampf((elapsed - 58.0) / 220.0, 0.0, 1.0) * 0.40
 	var total: float = maxf(0.01, w_bandit + w_assassin + w_monk)
 	var roll: float = rng.randf() * total
 	if roll < w_bandit:
@@ -397,14 +412,22 @@ func _pick_enemy_kind() -> String:
 
 
 func _spawn_enemy(kind: String, pos: Vector2, hp_scale: float = 1.0) -> Enemy:
-	var hp_mult: float = (1.0 + elapsed / 95.0) * hp_scale
-	var dmg_mult: float = 1.0 + elapsed / 330.0
+	# 怪潮数量上涨的同时，个体血量/伤害也稳步抬升，避免后期玩家割草失去压力。
+	var hp_mult: float = (1.0 + elapsed / 84.0) * hp_scale
+	var dmg_mult: float = 1.0 + elapsed / 270.0
 	var e := Enemy.new()
 	e.setup(self, kind, hp_mult, dmg_mult)
 	e.position = pos
 	_entity_root.add_child(e)
 	enemies.append(e)
 	return e
+
+
+## 怪潮越晚越密，单只怪的灵蕴也随时间升值；配合玩家侧的四次升级曲线与
+## 境界带来的气血、移速、伤害成长，
+## 结果仍是“前期连升、后期一重比一重慢”。
+func _xp_reward_multiplier() -> int:
+	return 1 + int(elapsed / 120.0)
 
 
 func _update_bosses() -> void:
@@ -421,13 +444,13 @@ func _spawn_boss(conf: Dictionary) -> void:
 	var ang: float = -PI / 2.0 + rng.randf_range(-0.35, 0.35)
 	var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * BOSS_HUD_OFFSET
 	var boss := Enemy.new()
-	boss.setup(self, "boss", 1.0, 1.0, conf)
+	boss.setup(self, str(conf.get("kind", "boss_guardian")), 1.0, 1.0, conf)
 	boss.position = pos
 	_entity_root.add_child(boss)
 	enemies.append(boss)
 	_boss = boss
 	AudioDirector.play_sfx("boss_spawn")
-	var ring_color := Color("#ffc06b") if boss.is_final_boss else Color("#ff7a66")
+	var ring_color: Color = Color("#ffc06b") if boss.is_final_boss else (conf.get("telegraph_color", Color("#ff7a66")) as Color)
 	spawn_fx("ring", pos + Vector2(0, -16), {"color": ring_color, "radius": 88.0, "duration": 0.8})
 	_shake = maxf(_shake, 0.22)
 	_show_toast("%s 现身！" % boss.display_name, 2.8)
@@ -542,13 +565,15 @@ func spawn_player_projectile(kind: String, pos: Vector2, dir: Vector2, params: D
 func spawn_enemy_projectile(pos: Vector2, dir: Vector2, params: Dictionary) -> void:
 	if state != State.RUNNING:
 		return
-	AudioDirector.play_sfx("enemy_cast")
+	AudioDirector.play_sfx("enemy_cast", -4.0)
 	_add_projectile("enemy_slash", "enemy", pos, dir, {
 		"damage": float(params.get("damage", 10.0)),
 		"speed": float(params.get("speed", 168.0)),
 		"pierce": 0,
 		"life": 3.2,
 		"hit_radius": 10.0,
+		"scale": float(params.get("scale", 1.0)),
+		"tint": params.get("tint", Color("#ff9a85")),
 	})
 
 
@@ -560,12 +585,22 @@ func _add_projectile(kind: String, team: String, pos: Vector2, dir: Vector2, par
 	projectiles.append(p)
 
 
-func spawn_poison_pool(pos: Vector2, radius: float, duration: float, tick_interval: float, tick_damage: float) -> void:
+func spawn_poison_pool(pos: Vector2, radius: float, duration: float, tick_interval: float, tick_damage: float, pool_kind: String = "venom") -> void:
 	var pool := PoisonPool.new()
-	pool.setup(self, radius, duration, tick_interval, tick_damage)
+	pool.setup(self, radius, duration, tick_interval, tick_damage, pool_kind)
 	pool.position = pos
 	_pool_root.add_child(pool)
 	pools.append(pool)
+
+
+func on_fire_land(pos: Vector2, radius: float, impact_damage: float, duration: float, tick_interval: float, tick_damage: float) -> void:
+	# 赤日焚天：火符落地炸出灼烧火海，与毒池共用持续区域但独立配色与伤害跳字。
+	for e in enemies:
+		if is_instance_valid(e) and e.alive and e.center().distance_to(pos) <= radius + e.radius * float(e.body_scale):
+			e.take_damage(impact_damage, false, true)
+	spawn_poison_pool(pos, radius, duration, tick_interval, tick_damage, "fire")
+	spawn_fx("burst", pos, {"color": Color("#ff9b4a"), "radius": radius * 0.55, "count": 12, "duration": 0.42})
+	spawn_fx("ring", pos, {"color": Color("#ffcf7a"), "radius": radius, "duration": 0.4})
 
 
 func _spawn_pickup(type_id: String, pos: Vector2, params: Dictionary = {}) -> void:
@@ -601,11 +636,12 @@ func on_enemy_damaged(enemy: Enemy, amount: float, is_crit: bool) -> void:
 		spawn_damage_number(enemy.center() + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-18.0, -8.0)), str(int(round(amount))), color, false, 0.55)
 
 
-func on_pool_damage(enemy: Enemy, amount: float) -> void:
+func on_pool_damage(enemy: Enemy, amount: float, pool_kind: String = "venom") -> void:
 	if _pool_text_cd > 0.0 or not is_instance_valid(enemy):
 		return
 	_pool_text_cd = 0.085
-	spawn_damage_number(enemy.center() + Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-14.0, -4.0)), str(int(round(amount))), Color("#b8e36a"), false, 0.45)
+	var col := Color("#ffb35c") if pool_kind == "fire" else Color("#b8e36a")
+	spawn_damage_number(enemy.center() + Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-14.0, -4.0)), str(int(round(amount))), col, false, 0.45)
 
 
 func on_enemy_killed(enemy: Enemy) -> void:
@@ -619,16 +655,17 @@ func on_enemy_killed(enemy: Enemy) -> void:
 	else:
 		_add_ultimate_charge(ULT_KILL_GAIN)
 		AudioDirector.play_sfx("enemy_die")
-		var xp_mult: int = 1 + int(elapsed / 150.0)
+		var xp_mult: int = _xp_reward_multiplier()
 		var value: float = float(enemy.xp_value) * float(xp_mult)
 		var rarity: String = "steel"
-		if rng.randf() < 0.09:
+		var luck: float = player.luck()
+		if rng.randf() < minf(0.35, 0.06 + luck * 0.008):
 			rarity = "heaven"
 			value *= 2.0
 		_spawn_pickup("xp", enemy.global_position + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-6.0, 6.0)), {
 			"value": value, "rarity": rarity, "pop": 48.0,
 		})
-		if rng.randf() < 0.04:
+		if rng.randf() < minf(0.25, 0.035 + luck * 0.004):
 			_spawn_pickup("heal", enemy.global_position + Vector2(rng.randf_range(-14.0, 14.0), rng.randf_range(-8.0, 8.0)), {"value": 28.0, "pop": 44.0})
 	enemy.queue_free()
 
@@ -647,7 +684,7 @@ func _on_boss_killed(boss: Enemy) -> void:
 	_shake = maxf(_shake, 0.38)
 	_spawn_pickup("heal", boss.global_position + Vector2(-26.0, 8.0), {"value": 30.0, "pop": 60.0})
 	_spawn_pickup("heal", boss.global_position + Vector2(26.0, 4.0), {"value": 30.0, "pop": 60.0})
-	var xp_mult: int = 1 + int(elapsed / 150.0)
+	var xp_mult: int = _xp_reward_multiplier()
 	var total: float = float(boss.xp_value) * float(xp_mult) * 1.6
 	for i in range(5):
 		var ang: float = TAU * float(i) / 5.0 + 0.4
@@ -680,6 +717,15 @@ func spawn_hit_fx(pos: Vector2, crit: bool, kind: String) -> void:
 			col = Color("#b8e36a")
 		"enemy_slash":
 			col = Color("#ff8a70")
+		"fire":
+			col = Color("#ffb05a")
+			radius = 18.0
+			duration = 0.3
+		"chain":
+			col = Color("#b7e4ff")
+			radius = 16.0
+		"ring":
+			col = Color("#ffd98a")
 		"venom_pop":
 			col = Color("#b8e36a")
 			radius = 30.0
@@ -749,7 +795,8 @@ func _try_open_level_up() -> void:
 
 
 func _populate_level_up() -> void:
-	_active_choices = GameData.level_up_choices(player.weapons, player.passives, rng)
+	# 幸运值决定“已持有兵器的合成牌”出现概率；福缘越高越容易凑齐流派。
+	_active_choices = GameData.level_up_choices(player.weapons, player.passives, rng, player.luck())
 	_active_cards.clear()
 	for c in _levelup_options_box.get_children():
 		_levelup_options_box.remove_child(c)
@@ -758,7 +805,9 @@ func _populate_level_up() -> void:
 		var card := _make_upgrade_card(_active_choices[i], i)
 		_levelup_options_box.add_child(card)
 		_active_cards.append(card)
-	_levelup_footer_label.text = "境界 第 %d 重    •    W / S 选择   Enter 确认   1 / 2 / 3 快捷择取" % player.level
+	_levelup_footer_label.text = "境界 第 %d 重    •    福缘 %d    •    合成牌概率 %d%%    •    W / S 选择   Enter 确认" % [
+		player.level, int(round(player.luck())), int(round(GameData.evolution_chance(player.luck()) * 100.0)),
+	]
 	_levelup_overlay.visible = true
 	if _active_cards.size() > 0:
 		_active_cards[0].call_deferred("grab_focus")
@@ -775,6 +824,11 @@ func _on_upgrade_chosen(choice: Dictionary) -> void:
 	AudioDirector.play_sfx("upgrade_pick")
 	state = State.RUNNING
 	spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color(choice.get("color", C_GOLD)), "radius": 30.0, "duration": 0.36})
+	if bool(choice.get("is_evolution", false)):
+		AudioDirector.play_sfx("boss_die", -5.0)
+		spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color("#ffe4a8"), "radius": 76.0, "duration": 0.6})
+		spawn_fx("burst", player.global_position + Vector2(0, -12), {"color": Color(choice.get("color", C_GOLD)), "radius": 28.0, "count": 14, "duration": 0.55})
+		_show_toast("神兵合成 • %s" % str(choice.get("name", "")), 2.4)
 	_refresh_loadout()
 	_refresh_hud()
 	_try_open_level_up()
@@ -991,6 +1045,9 @@ func _build_hud() -> void:
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sv.add_child(top_row)
 	top_row.add_child(_label("孤刃客", 27, C_GOLD, TITLE_FONT, 3))
+	_luck_label = _label("福缘 5", 16, C_JADE, null, 2)
+	_luck_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top_row.add_child(_luck_label)
 	var top_spacer := Control.new()
 	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1102,7 +1159,7 @@ func _build_hud() -> void:
 	_hud.add_child(hint)
 
 
-func _make_slot(glyph: String, color: Color, level: int, px: int, glyph_size: int, show_level: bool, tooltip: String) -> PanelContainer:
+func _make_slot(glyph: String, color: Color, level: int, px: int, glyph_size: int, show_level: bool, tooltip: String, icon_path: String = "") -> PanelContainer:
 	var slot := PanelContainer.new()
 	slot.custom_minimum_size = Vector2(px, px)
 	slot.size = Vector2(px, px)
@@ -1117,12 +1174,22 @@ func _make_slot(glyph: String, color: Color, level: int, px: int, glyph_size: in
 	root.custom_minimum_size = Vector2(px, px)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slot.add_child(root)
-	var gl := _label(glyph, glyph_size, color.lightened(0.18), TITLE_FONT, 2)
-	gl.position = Vector2(0, -1)
-	gl.size = Vector2(px, px - 2)
-	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	root.add_child(gl)
+	if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+		var tex := TextureRect.new()
+		tex.texture = load(icon_path)
+		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tex.position = Vector2(2, 2)
+		tex.size = Vector2(px - 4, px - 4)
+		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(tex)
+	else:
+		var gl := _label(glyph, glyph_size, color.lightened(0.18), TITLE_FONT, 2)
+		gl.position = Vector2(0, -1)
+		gl.size = Vector2(px, px - 2)
+		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		root.add_child(gl)
 	if show_level:
 		var ll := _label(str(level), 13, Color("#fff0cb"), null, 3)
 		ll.position = Vector2(px - 18, px - 19)
@@ -1148,7 +1215,10 @@ func _refresh_loadout() -> void:
 			continue
 		var w: Dictionary = GameData.WEAPONS[id]
 		var lvl: int = int(player.weapons[id])
-		_weapon_row.add_child(_make_slot(str(w["glyph"]), w["color"], lvl, 40, 24, true, "%s • 第 %d 重\n%s" % [w["name"], lvl, GameData.weapon_stats_text(id, lvl)]))
+		var icon_path: String = "res://assets/art/ui/weapon_icons/%s.png" % id
+		if bool(w.get("evolved", false)) and not ResourceLoader.exists(icon_path):
+			icon_path = "res://assets/art/ui/weapon_icons/%s.png" % str(w.get("base", id))
+		_weapon_row.add_child(_make_slot(str(w["glyph"]), w["color"], lvl, 40, 24, true, "%s • 第 %d 重\n%s" % [w["name"], lvl, GameData.weapon_stats_text(id, lvl)], icon_path))
 	var pcap := _label("心法", 15, C_MUTED)
 	pcap.custom_minimum_size = Vector2(32, 28)
 	pcap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1198,6 +1268,10 @@ func _refresh_hud() -> void:
 	if lvl_text != _last_level_text:
 		_last_level_text = lvl_text
 		_level_label.text = lvl_text
+	var luck_text: String = "福缘 %d" % int(round(player.luck()))
+	if _luck_label != null and luck_text != _last_luck_text:
+		_last_luck_text = luck_text
+		_luck_label.text = luck_text
 
 	# kills
 	var k_text: String = str(kills)
@@ -1338,7 +1412,7 @@ func _build_levelup_overlay() -> void:
 
 func _make_upgrade_card(choice: Dictionary, index: int) -> Button:
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(880, 96)
+	card.custom_minimum_size = Vector2(880, 104)
 	card.focus_mode = Control.FOCUS_ALL
 	card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	var n := _style(Color(0.052, 0.088, 0.132, 0.96), Color(0.38, 0.30, 0.22, 0.95), 8, 0, 0, 1)
@@ -1377,6 +1451,30 @@ func _make_upgrade_card(choice: Dictionary, index: int) -> Button:
 	margin.add_child(row)
 
 	var col: Color = choice.get("color", C_GOLD)
+	var art_key: String = str(choice.get("art_key", ""))
+	var choice_kind: String = str(choice.get("kind", ""))
+	var card_art_path: String = ""
+	var small_icon_path: String = ""
+	if not art_key.is_empty():
+		card_art_path = "res://assets/art/ui/card_art/%s.png" % art_key
+		if choice_kind == "weapon":
+			small_icon_path = "res://assets/art/ui/weapon_icons/%s.png" % art_key
+	if not card_art_path.is_empty() and ResourceLoader.exists(card_art_path):
+		# 独立大图：每张升级/合成牌使用专属插画，左侧缩略图仍保留小印章作为流派识别。
+		var art_frame := PanelContainer.new()
+		art_frame.custom_minimum_size = Vector2(136, 84)
+		art_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var art_style := _style(Color(col.r * 0.14, col.g * 0.14, col.b * 0.14, 0.95), Color(col.r, col.g, col.b, 0.65), 6, 0, 0, 1)
+		art_frame.add_theme_stylebox_override("panel", art_style)
+		row.add_child(art_frame)
+		var art := TextureRect.new()
+		art.texture = load(card_art_path)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.custom_minimum_size = Vector2(136, 84)
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art_frame.add_child(art)
 	var seal := PanelContainer.new()
 	seal.custom_minimum_size = Vector2(58, 58)
 	seal.size = Vector2(58, 58)
@@ -1398,6 +1496,17 @@ func _make_upgrade_card(choice: Dictionary, index: int) -> Button:
 	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	seal_root.add_child(glyph)
+	var small_icon: String = small_icon_path
+	if not small_icon.is_empty() and ResourceLoader.exists(small_icon):
+		glyph.visible = false
+		var icon := TextureRect.new()
+		icon.texture = load(small_icon)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.position = Vector2(3, 3)
+		icon.size = Vector2(52, 52)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		seal_root.add_child(icon)
 
 	var text_box := VBoxContainer.new()
 	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1410,13 +1519,22 @@ func _make_upgrade_card(choice: Dictionary, index: int) -> Button:
 	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_box.add_child(title_row)
 	title_row.add_child(_label(str(choice.get("name", "")), 27, Color("#f4ecd9"), TITLE_FONT, 2))
-	var tag_panel := PanelContainer.new()
-	tag_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tag_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tag_panel.add_theme_stylebox_override("panel", _style(Color(col.r, col.g, col.b, 0.13), Color(col.r, col.g, col.b, 0.55), 4, 8, 2, 1))
-	var tag_label := _label(str(choice.get("tag", "")), 15, col.lightened(0.28))
-	tag_panel.add_child(tag_label)
-	title_row.add_child(tag_panel)
+	if bool(choice.get("is_evolution", false)):
+		var evo_panel := PanelContainer.new()
+		evo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		evo_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		evo_panel.add_theme_stylebox_override("panel", _style(Color(1.0, 0.82, 0.45, 0.18), Color("#ffd98a"), 4, 8, 1, 1))
+		evo_panel.add_child(_label("神兵合成", 14, Color("#ffe3a8")))
+		title_row.add_child(evo_panel)
+	if not bool(choice.get("is_evolution", false)):
+		# 合成牌已用金色“神兵合成”徽章标出，不再重复显示同名 tag。
+		var tag_panel := PanelContainer.new()
+		tag_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tag_panel.add_theme_stylebox_override("panel", _style(Color(col.r, col.g, col.b, 0.13), Color(col.r, col.g, col.b, 0.55), 4, 8, 2, 1))
+		var tag_label := _label(str(choice.get("tag", "")), 15, col.lightened(0.28))
+		tag_panel.add_child(tag_label)
+		title_row.add_child(tag_panel)
 	var title_spacer := Control.new()
 	title_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1424,6 +1542,8 @@ func _make_upgrade_card(choice: Dictionary, index: int) -> Button:
 	var lv_text: String = ""
 	if str(choice.get("kind", "")) == "rest":
 		lv_text = "休整"
+	elif bool(choice.get("is_evolution", false)):
+		lv_text = "合成 • 第 1 重"
 	elif bool(choice.get("is_new", false)):
 		lv_text = "新得 • 第 1 重"
 	else:
@@ -1433,7 +1553,7 @@ func _make_upgrade_card(choice: Dictionary, index: int) -> Button:
 	title_row.add_child(lv_label)
 	var desc_label := _label(str(choice.get("desc", "")), 17, Color("#cfc7b5"))
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_label.custom_minimum_size = Vector2(620, 0)
+	desc_label.custom_minimum_size = Vector2(500, 0)
 	desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_box.add_child(desc_label)
 	var hint := _label(str(index + 1), 20, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.88), PIXEL_FONT, 2)

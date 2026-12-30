@@ -86,11 +86,14 @@ func _process(delta: float) -> void:
 	else:
 		if not _magnetized and dist <= player.pickup_radius():
 			_magnetized = true
+		# 散落在战场上的灵蕴过一会儿会自行归主，避免风筝太远导致经验全丢在身后。
+		if not _magnetized and _age >= 9.0:
+			_magnetized = true
 		if _magnetized:
 			if dist <= 20.0:
 				_collect()
 				return
-			var desired: Vector2 = to_player / maxf(dist, 0.001) * 380.0
+			var desired: Vector2 = to_player / maxf(dist, 0.001) * (420.0 + float(player.level) * 8.0)
 			velocity = velocity.move_toward(desired, 1500.0 * delta)
 
 	global_position += velocity * delta

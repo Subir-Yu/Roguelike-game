@@ -13,7 +13,7 @@ var alive: bool = true
 var hp: float = 100.0
 var level: int = 1
 var xp: float = 0.0
-var xp_to_next: float = 12.5
+var xp_to_next: float = 16.0
 var weapons: Dictionary = {"moon_slash": 1}
 var passives: Dictionary = {}
 
@@ -34,7 +34,9 @@ func setup(game_ref: Node) -> void:
 	game = game_ref
 	_build_visuals()
 	hp = max_hp()
-	_timers = {"moon_slash": 0.35}
+	_timers = {}
+	for id in weapons.keys():
+		_timers[str(id)] = 0.35
 
 
 func _build_visuals() -> void:
@@ -69,15 +71,22 @@ func _build_visuals() -> void:
 
 # ------------------------------------------------------------------ stats
 func max_hp() -> float:
-	return GameData.PLAYER_START_HP + 20.0 * float(passives.get("qi_blood", 0))
+	# 境界淬体：每升一重也加一点气血，后期即使升级变慢，也不会被怪潮一轮带走。
+	return GameData.PLAYER_START_HP + 20.0 * float(passives.get("qi_blood", 0)) + 2.0 * float(level - 1)
 
 
 func move_speed() -> float:
-	return GameData.PLAYER_BASE_SPEED * (1.0 + 0.08 * float(passives.get("light_step", 0)))
+	return GameData.PLAYER_BASE_SPEED * (1.0 + 0.08 * float(passives.get("light_step", 0)) + 0.008 * float(level - 1))
+
+
+## Each realm (level) slightly tempers body and blade, so even as level-ups slow
+## down in the late game the hero keeps growing alongside the denser hordes.
+func mastery_multiplier() -> float:
+	return 1.0 + 0.03 * float(level - 1)
 
 
 func damage_mult() -> float:
-	return 1.0 + 0.12 * float(passives.get("keen_eye", 0))
+	return (1.0 + 0.12 * float(passives.get("keen_eye", 0))) * mastery_multiplier()
 
 
 func crit_chance() -> float:
@@ -104,9 +113,17 @@ func regen_per_second() -> float:
 	return 0.4 * float(passives.get("breath", 0))
 
 
+## Luck drives both fusion-roll chance and how often catalyst weapons appear.
+func luck() -> float:
+	return GameData.BASE_LUCK + GameData.LUCK_PER_STACK * float(passives.get("lucky_star", 0))
+
+
 # ------------------------------------------------------------------- xp
+## 前期升级快、后期升级慢：需求随等级四次增长，越往后每一重都要多杀一大截怪。
+## 初始门槛 16.0；之后按 xp_needed(L) 递增：L2->3≈16.25, L5->6≈50, L10->11=223, L20->21=1848, L30->31≈7853。
 func xp_needed(for_level: int) -> float:
-	return 8.0 + float(for_level) * 4.5
+	var l: float = float(maxi(1, for_level))
+	return 8.0 + 2.0 * l + l * l + 0.015 * l * l * l + 0.008 * l * l * l * l
 
 
 func add_xp(amount: float) -> void:
@@ -116,8 +133,11 @@ func add_xp(amount: float) -> void:
 	var gained: int = 0
 	while xp >= xp_to_next:
 		xp -= xp_to_next
+		var old_max_hp: float = max_hp()
 		level += 1
 		xp_to_next = xp_needed(level)
+		if alive:
+			hp = minf(max_hp(), hp + maxf(0.0, max_hp() - old_max_hp))
 		gained += 1
 	stats_changed.emit()
 	if gained > 0:
@@ -152,8 +172,16 @@ func apply_upgrade(choice: Dictionary) -> void:
 	var id: String = str(choice.get("id", ""))
 	match kind:
 		"weapon":
-			if weapons.has(id):
-				weapons[id] = int(weapons[id]) + 1
+			if bool(choice.get("is_evolution", false)):
+				var replaces: String = str(choice.get("replaces", ""))
+				if replaces != "":
+					weapons.erase(replaces)
+					_timers.erase(replaces)
+				weapons[id] = 1
+				_timers[id] = 0.15
+			elif weapons.has(id):
+				var cap: int = int(GameData.WEAPONS[id]["max_level"])
+				weapons[id] = mini(cap, int(weapons[id]) + 1)
 			else:
 				weapons[id] = 1
 				_timers[id] = 0.2
@@ -179,6 +207,9 @@ func restore_snapshot(snapshot: Dictionary) -> void:
 	for key in snapshot.get("passives", {}):
 		passives[str(key)] = int(snapshot["passives"][key])
 	hp = minf(hp, max_hp())
+	_timers = {}
+	for key in weapons.keys():
+		_timers[str(key)] = 0.3
 	stats_changed.emit()
 
 
@@ -262,87 +293,244 @@ func _update_weapons(delta: float) -> void:
 
 
 func _weapon_cooldown(id: String, lvl: int) -> float:
-	var base: float = float(GameData.WEAPONS[id]["cooldown"][clampi(lvl - 1, 0, 4)])
+	var base: float = float(GameData.weapon_stat(id, "cooldown", lvl, 1.0))
 	return base / attack_speed_mult()
+
+
+func _shot_params(id: String, lvl: int, w: Dictionary, dm: float) -> Dictionary:
+	var params: Dictionary = {
+		"damage": float(GameData.weapon_stat(id, "damage", lvl, 10.0)) * dm,
+		"pierce": int(GameData.weapon_stat(id, "pierce", lvl, 1)),
+		"hit_radius": float(GameData.weapon_stat(id, "hit_radius", lvl, 12.0)),
+		"life": float(GameData.weapon_stat(id, "life", lvl, 0.9)),
+		"tint": w.get("tint", w.get("color", Color.WHITE)),
+		"scale": float(w.get("scale", 1.0)),
+	}
+	var speed: float = float(GameData.weapon_stat(id, "speed", lvl, 0.0))
+	if speed > 0.0:
+		params["speed"] = speed
+	return params
 
 
 func _try_fire(id: String, lvl: int) -> bool:
 	if game == null:
 		return false
-	var idx: int = clampi(lvl - 1, 0, 4)
 	var w: Dictionary = GameData.WEAPONS[id]
+	var family: String = str(w.get("family", id))
 	var dm: float = damage_mult()
 	var origin: Vector2 = global_position + Vector2(0, -16)
-	match id:
+	match family:
 		"moon_slash":
-			var target = game.find_nearest_enemy(origin, float(w["range"]))
-			if target == null:
-				return false
-			var dir: Vector2 = (target.global_position - origin).normalized()
-			game.spawn_player_projectile("slash", origin + dir * 16.0, dir, {
-				"damage": float(w["damage"][idx]) * dm,
-				"speed": float(w["speed"]),
-				"pierce": int(w["pierce"][idx]),
-				"life": 0.9,
-				"hit_radius": 15.0,
-			})
-			AudioDirector.play_weapon_sfx("moon_slash")
-			return true
+			return _fire_slash(id, lvl, w, dm, origin)
 		"pear_rain":
-			var target = game.find_nearest_enemy(origin, float(w["range"]))
-			if target == null:
-				return false
-			var base_dir: Vector2 = (target.global_position - origin).normalized()
-			var count: int = int(w["count"][idx])
-			var spread: float = deg_to_rad(float(w["spread_deg"]))
-			for i in range(count):
-				var t: float = 0.0 if count <= 1 else float(i) / float(count - 1) - 0.5
-				var dir: Vector2 = base_dir.rotated(t * spread)
-				game.spawn_player_projectile("needle", origin + dir * 14.0, dir, {
-					"damage": float(w["damage"][idx]) * dm,
-					"speed": float(w["speed"]),
-					"pierce": int(w["pierce"][idx]),
-					"life": 0.9,
-					"hit_radius": 10.0,
-				})
-			AudioDirector.play_weapon_sfx("pear_rain")
-			return true
+			return _fire_pear_rain(id, lvl, w, dm, origin)
 		"moon_ring":
-			var target = game.find_nearest_enemy(origin, float(w["range"]))
-			if target == null:
-				return false
-			var count: int = int(w["count"][idx])
-			_ring_phase = fmod(_ring_phase + 0.41, TAU)
-			for i in range(count):
-				var angle: float = _ring_phase + TAU * float(i) / float(count)
-				var dir: Vector2 = Vector2.RIGHT.rotated(angle)
-				game.spawn_player_projectile("orb", origin + dir * 18.0, dir, {
-					"damage": float(w["damage"][idx]) * dm,
-					"speed": float(w["speed"]),
-					"pierce": int(w["pierce"][idx]),
-					"life": float(w["life"]),
-					"hit_radius": 13.0,
-					"spin": 3.5,
-				})
-			AudioDirector.play_weapon_sfx("moon_ring")
-			return true
+			return _fire_moon_ring(id, lvl, w, dm, origin)
 		"gourd_venom":
-			var target = game.find_nearest_enemy(origin, float(w["range"]))
-			if target == null:
-				return false
-			var target_pos: Vector2 = target.global_position + Vector2(0, -6)
-			var dist: float = maxf(1.0, origin.distance_to(target_pos))
-			var travel: float = clampf(dist / float(w["speed"]), 0.25, 1.1)
-			game.spawn_player_projectile("venom", origin, (target_pos - origin).normalized(), {
-				"damage": float(w["damage"][idx]) * dm,
-				"speed": dist / travel,
-				"pierce": 0,
-				"life": travel + 0.04,
-				"hit_radius": 9.0,
-				"drop_radius": float(w["radius"][idx]),
-				"drop_duration": float(w["duration"]),
-				"drop_tick": float(w["tick"]),
-			})
-			AudioDirector.play_weapon_sfx("gourd_venom")
-			return true
+			return _fire_gourd(id, lvl, w, dm, origin)
+		"flame_talisman":
+			return _fire_flame(id, lvl, w, dm, origin)
+		"thunder_seal":
+			return _fire_thunder(id, lvl, w, dm, origin)
+		"bamboo_swords":
+			return _fire_bamboo(id, lvl, w, dm, origin)
+		"peach_boomerang":
+			return _fire_boomerang(id, lvl, w, dm, origin)
 	return false
+
+
+# ------------------------------------------------------- weapon families
+func _fire_slash(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
+	var target = game.find_nearest_enemy(origin, float(GameData.weapon_stat(id, "range", lvl, 330.0)))
+	if target == null:
+		return false
+	var base_dir: Vector2 = (target.global_position - origin).normalized()
+	var count: int = int(GameData.weapon_stat(id, "count", lvl, 1))
+	var spread: float = deg_to_rad(float(w.get("spread_deg", 0.0)))
+	for i in range(count):
+		var t: float = 0.0 if count <= 1 else float(i) / float(count - 1) - 0.5
+		var dir: Vector2 = base_dir.rotated(t * spread)
+		var params: Dictionary = _shot_params(id, lvl, w, dm)
+		params["speed"] = float(GameData.weapon_stat(id, "speed", lvl, 430.0))
+		params["life"] = float(GameData.weapon_stat(id, "life", lvl, 0.9))
+		game.spawn_player_projectile("slash", origin + dir * 16.0, dir, params)
+	AudioDirector.play_weapon_sfx(id)
+	return true
+
+
+func _fire_pear_rain(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
+	var target = game.find_nearest_enemy(origin, float(GameData.weapon_stat(id, "range", lvl, 360.0)))
+	if target == null:
+		return false
+	var base_dir: Vector2 = (target.global_position - origin).normalized()
+	var count: int = int(GameData.weapon_stat(id, "count", lvl, 3))
+	var spread: float = deg_to_rad(float(GameData.weapon_stat(id, "spread_deg", lvl, 44.0)))
+	for i in range(count):
+		var t: float = 0.0 if count <= 1 else float(i) / float(count - 1) - 0.5
+		var dir: Vector2 = base_dir.rotated(t * spread)
+		var params: Dictionary = _shot_params(id, lvl, w, dm)
+		params["speed"] = float(GameData.weapon_stat(id, "speed", lvl, 470.0))
+		params["life"] = float(GameData.weapon_stat(id, "life", lvl, 0.9))
+		game.spawn_player_projectile("needle", origin + dir * 14.0, dir, params)
+	AudioDirector.play_weapon_sfx(id)
+	return true
+
+
+func _fire_moon_ring(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
+	var target = game.find_nearest_enemy(origin, float(GameData.weapon_stat(id, "range", lvl, 250.0)))
+	if target == null:
+		return false
+	var count: int = int(GameData.weapon_stat(id, "count", lvl, 3))
+	_ring_phase = fmod(_ring_phase + 0.41, TAU)
+	for i in range(count):
+		var angle: float = _ring_phase + TAU * float(i) / float(count)
+		var dir: Vector2 = Vector2.RIGHT.rotated(angle)
+		var params: Dictionary = _shot_params(id, lvl, w, dm)
+		params["speed"] = float(GameData.weapon_stat(id, "speed", lvl, 210.0))
+		params["life"] = float(GameData.weapon_stat(id, "life", lvl, 1.7))
+		params["spin"] = float(GameData.weapon_stat(id, "spin", lvl, 3.5))
+		game.spawn_player_projectile("orb", origin + dir * 18.0, dir, params)
+	AudioDirector.play_weapon_sfx(id)
+	return true
+
+
+func _fire_gourd(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
+	var target = game.find_nearest_enemy(origin, float(GameData.weapon_stat(id, "range", lvl, 300.0)))
+	if target == null:
+		return false
+	var target_pos: Vector2 = target.global_position + Vector2(0, -6)
+	var dist: float = maxf(1.0, origin.distance_to(target_pos))
+	var travel: float = clampf(dist / float(GameData.weapon_stat(id, "speed", lvl, 250.0)), 0.25, 1.1)
+	var params: Dictionary = _shot_params(id, lvl, w, dm)
+	params["speed"] = dist / travel
+	params["pierce"] = 0
+	params["life"] = travel + 0.04
+	params["drop_radius"] = float(GameData.weapon_stat(id, "radius", lvl, 62.0))
+	params["drop_duration"] = float(GameData.weapon_stat(id, "duration", lvl, 3.8))
+	params["drop_tick"] = float(GameData.weapon_stat(id, "tick", lvl, 0.45))
+	params["target_pos"] = target_pos
+	game.spawn_player_projectile("venom", origin, (target_pos - origin).normalized(), params)
+	AudioDirector.play_weapon_sfx(id)
+	return true
+
+
+func _fire_flame(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
+	var target = game.find_nearest_enemy(origin, float(GameData.weapon_stat(id, "range", lvl, 340.0)))
+	if target == null:
+		return false
+	var target_pos: Vector2 = target.global_position + Vector2(0, -6)
+	var dist: float = maxf(1.0, origin.distance_to(target_pos))
+	var travel: float = clampf(dist / float(GameData.weapon_stat(id, "speed", lvl, 270.0)), 0.22, 1.05)
+	var params: Dictionary = _shot_params(id, lvl, w, dm)
+	params["speed"] = dist / travel
+	params["pierce"] = 0
+	params["life"] = travel + 0.05
+	params["drop_radius"] = float(GameData.weapon_stat(id, "radius", lvl, 64.0))
+	params["drop_duration"] = float(GameData.weapon_stat(id, "burn_duration", lvl, 1.9))
+	params["drop_tick"] = float(GameData.weapon_stat(id, "burn_tick", lvl, 0.45))
+	params["drop_tick_damage"] = float(GameData.weapon_stat(id, "burn", lvl, 8.0)) * dm
+	params["target_pos"] = target_pos
+	game.spawn_player_projectile("fire", origin, (target_pos - origin).normalized(), params)
+	AudioDirector.play_weapon_sfx(id)
+	return true
+
+
+func _fire_thunder(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
+	var target = game.find_nearest_enemy(origin, float(GameData.weapon_stat(id, "range", lvl, 340.0)))
+	if target == null:
+		return false
+	var chain_range: float = float(GameData.weapon_stat(id, "chain_range", lvl, 190.0))
+	var jump_falloff: float = float(w.get("jump_falloff", 0.9))
+	var hits_left: int = int(GameData.weapon_stat(id, "chains", lvl, 2)) + 1
+	var dmg: float = float(GameData.weapon_stat(id, "damage", lvl, 24.0)) * dm
+	var color: Color = w.get("tint", w.get("color", Color("#b9a7ff")))
+	var visited: Dictionary = {}
+	var points: Array = [Vector2.ZERO]
+	var from_pos: Vector2 = origin
+	var current = target
+	while current != null and hits_left > 0:
+		var cid: int = current.get_instance_id()
+		if visited.has(cid):
+			break
+		visited[cid] = true
+		current.take_damage(dmg, game.rng.randf() < crit_chance(), true)
+		var cpos: Vector2 = current.center()
+		points.append(cpos - origin)
+		from_pos = cpos
+		hits_left -= 1
+		if hits_left <= 0:
+			break
+		current = _find_chain_target(from_pos, chain_range, visited, current)
+		dmg *= jump_falloff
+	game.spawn_fx("chain", origin, {"points": points, "color": color, "width": 3.5 if bool(w.get("evolved", false)) else 2.5})
+	AudioDirector.play_weapon_sfx(id)
+	return true
+
+
+func _find_chain_target(from_pos: Vector2, max_dist: float, visited: Dictionary, exclude) -> Node2D:
+	var best: Node2D = null
+	var best_d: float = max_dist * max_dist
+	for enemy in game.get_active_enemies():
+		if enemy == exclude or enemy.alive == false:
+			continue
+		if visited.has(enemy.get_instance_id()):
+			continue
+		var d: float = from_pos.distance_squared_to(enemy.center())
+		if d < best_d:
+			best_d = d
+			best = enemy
+	return best
+
+
+func _fire_bamboo(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
+	var count: int = int(GameData.weapon_stat(id, "count", lvl, 2))
+	var radius: float = float(GameData.weapon_stat(id, "orbit_radius", lvl, 70.0))
+	var life: float = float(GameData.weapon_stat(id, "life", lvl, 3.2))
+	var orbit_speed: float = float(GameData.weapon_stat(id, "orbit_speed", lvl, 2.2))
+	var rehit: float = float(GameData.weapon_stat(id, "rehit_cd", lvl, 0.55))
+	var base_angle: float = float(_ring_phase)
+	_ring_phase = fmod(_ring_phase + 0.83, TAU)
+	for i in range(count):
+		var angle: float = base_angle + TAU * float(i) / float(count)
+		var dir: Vector2 = Vector2.RIGHT.rotated(angle)
+		var params: Dictionary = _shot_params(id, lvl, w, dm)
+		params.erase("speed")
+		params.erase("pierce")
+		params["life"] = life
+		params["orbit"] = true
+		params["orbit_radius"] = radius
+		params["orbit_speed"] = orbit_speed
+		params["orbit_angle"] = angle
+		params["rehit_cd"] = rehit
+		game.spawn_player_projectile("bamboo_sword", origin + dir * radius, dir, params)
+	AudioDirector.play_weapon_sfx(id)
+	return true
+
+
+func _fire_boomerang(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
+	var target = game.find_nearest_enemy(origin, float(GameData.weapon_stat(id, "range", lvl, 320.0)))
+	if target == null:
+		return false
+	var base_dir: Vector2 = (target.global_position - origin).normalized()
+	var count: int = int(GameData.weapon_stat(id, "count", lvl, 2))
+	var radial: bool = bool(w.get("radial", false))
+	var spread: float = deg_to_rad(float(GameData.weapon_stat(id, "spread_deg", lvl, 34.0)))
+	var speed: float = float(GameData.weapon_stat(id, "speed", lvl, 380.0))
+	var range_value: float = float(GameData.weapon_stat(id, "range", lvl, 320.0))
+	for i in range(count):
+		var dir: Vector2
+		if radial:
+			dir = Vector2.RIGHT.rotated(TAU * float(i) / float(count))
+		else:
+			var t: float = 0.0 if count <= 1 else float(i) / float(count - 1) - 0.5
+			dir = base_dir.rotated(t * spread)
+		var params: Dictionary = _shot_params(id, lvl, w, dm)
+		params["speed"] = speed
+		params["boomerang"] = true
+		params["range"] = range_value
+		params["return_speed"] = speed * 1.25
+		params["life"] = range_value / speed + range_value / (speed * 1.25) + 0.25
+		params["spin"] = float(GameData.weapon_stat(id, "spin", lvl, 13.0))
+		game.spawn_player_projectile("boomerang", origin + dir * 18.0, dir, params)
+	AudioDirector.play_weapon_sfx(id)
+	return true

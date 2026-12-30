@@ -1,6 +1,8 @@
 class_name Projectile
 extends Node2D
-## Player blades / needles / orbiting moon qi and enemy blood crescents.
+## Player blades / needles / moon qi / fire charms / bamboo sword orbits /
+## peach boomerangs and enemy blood crescents. Mechanics are selected by params
+## so weapon families can be evolved without duplicating projectile scripts.
 
 var game: Node = null
 var kind: String = "slash"
@@ -20,11 +22,30 @@ var _hit_ids: Dictionary = {}
 var _start_pos: Vector2 = Vector2.ZERO
 var _landing_target: Vector2 = Vector2.ZERO
 var _is_arc: bool = false
+var _is_fire_arc: bool = false
 var _drop_radius: float = 44.0
 var _drop_duration: float = 3.0
 var _drop_tick: float = 0.5
+var _drop_tick_damage: float = 0.0
 var _frames: AnimatedSprite2D
 var _body_scale: float = 1.0
+var _extra_scale: float = 1.0
+var _tint: Color = Color.WHITE
+
+# bamboo sword orbit
+var _orbit: bool = false
+var _orbit_radius: float = 70.0
+var _orbit_speed: float = 2.2
+var _orbit_angle: float = 0.0
+var _rehit_cd: float = 0.5
+var _rehit_timers: Dictionary = {}
+
+# peach boomerang
+var _boomerang: bool = false
+var _boomerang_out: bool = true
+var _boomerang_travel: float = 0.0
+var _boomerang_range: float = 320.0
+var _return_speed: float = 460.0
 
 
 func setup(game_ref: Node, kind_id: String, team_id: String, start_pos: Vector2, dir: Vector2, params: Dictionary) -> void:
@@ -40,12 +61,26 @@ func setup(game_ref: Node, kind_id: String, team_id: String, start_pos: Vector2,
 	life = float(params.get("life", 1.0))
 	_remaining_life = life
 	spin = float(params.get("spin", 0.0))
+	_extra_scale = float(params.get("scale", 1.0))
+	_tint = params.get("tint", Color.WHITE)
 	_landing_target = Vector2(params.get("target_pos", start_pos + velocity * 0.8))
 	_drop_radius = float(params.get("drop_radius", 44.0))
 	_drop_duration = float(params.get("drop_duration", 3.0))
 	_drop_tick = float(params.get("drop_tick", 0.5))
-	_is_arc = team == "player" and kind == "venom"
-	if not _is_arc:
+	_drop_tick_damage = float(params.get("drop_tick_damage", 0.0))
+	_is_fire_arc = team == "player" and kind == "fire"
+	_is_arc = team == "player" and (kind == "venom" or kind == "fire")
+	_orbit = bool(params.get("orbit", false))
+	if _orbit:
+		_orbit_radius = float(params.get("orbit_radius", 70.0))
+		_orbit_speed = float(params.get("orbit_speed", 2.2))
+		_orbit_angle = float(params.get("orbit_angle", 0.0))
+		_rehit_cd = float(params.get("rehit_cd", 0.5))
+	_boomerang = bool(params.get("boomerang", false))
+	if _boomerang:
+		_boomerang_range = float(params.get("range", 320.0))
+		_return_speed = float(params.get("return_speed", maxf(1.0, velocity.length() * 1.25)))
+	if not _is_arc and not _orbit:
 		rotation = velocity.angle()
 	_build_visual()
 
@@ -66,15 +101,33 @@ func _build_visual() -> void:
 		"venom":
 			_body_scale = 1.15
 			anims = [{"name": "fly", "prefix": "fly_", "count": 2, "fps": 12.0, "loop": true}]
+		"fire":
+			_body_scale = 1.15
+			anims = [{"name": "fly", "prefix": "fly_", "count": 2, "fps": 14.0, "loop": true}]
+		"boomerang":
+			_body_scale = 1.25
+			anims = [{"name": "fly", "prefix": "fly_", "count": 2, "fps": 14.0, "loop": true}]
+		"bamboo_sword":
+			_body_scale = 1.2
+			anims = [{"name": "fly", "prefix": "fly_", "count": 2, "fps": 10.0, "loop": true}]
 	# optional soft glow behind the bright projectiles
-	if kind == "orb" or kind == "venom":
+	if kind == "orb" or kind == "venom" or kind == "fire" or kind == "bamboo_sword":
 		var glow := Sprite2D.new()
 		glow.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
-		glow.modulate = Color(0.55, 0.95, 0.85, 0.28) if kind == "orb" else Color(0.65, 0.9, 0.35, 0.24)
-		glow.scale = Vector2(0.7, 0.7)
+		match kind:
+			"orb":
+				glow.modulate = Color(0.55, 0.95, 0.85, 0.28)
+			"venom":
+				glow.modulate = Color(0.65, 0.9, 0.35, 0.24)
+			"fire":
+				glow.modulate = Color(1.0, 0.55, 0.25, 0.34)
+			_:
+				glow.modulate = Color(0.55, 0.95, 0.7, 0.24)
+		glow.scale = Vector2(0.7, 0.7) * _extra_scale
 		add_child(glow)
 	_frames.sprite_frames = ArtRegistry.sprite_frames(str(GameData.PROJECTILE_DIRS.get(kind, "")), anims, str(GameData.PROJECTILE_ART_KEYS.get(kind, "")))
-	_frames.scale = Vector2(_body_scale, _body_scale)
+	_frames.scale = Vector2(_body_scale * _extra_scale, _body_scale * _extra_scale)
+	_frames.modulate = _tint
 	add_child(_frames)
 	if _frames.sprite_frames.has_animation("fly"):
 		_frames.play("fly")
@@ -86,10 +139,19 @@ func _process(delta: float) -> void:
 	if _is_arc:
 		_process_arc(delta)
 		return
-	global_position += velocity * delta
+	if _orbit:
+		_process_orbit(delta)
+		return
+	if _boomerang:
+		_process_boomerang(delta)
+	else:
+		global_position += velocity * delta
 	if spin != 0.0:
 		_spin_acc += spin * delta
-		rotation = velocity.angle() + _spin_acc
+		if _boomerang:
+			rotation = _spin_acc
+		else:
+			rotation = velocity.angle() + _spin_acc
 	if team == "player":
 		_collide_enemies()
 	else:
@@ -108,11 +170,76 @@ func _process_arc(delta: float) -> void:
 	global_position.y -= sin(t * PI) * 46.0
 	rotation = _start_pos.direction_to(_landing_target).angle() if _start_pos.distance_to(_landing_target) > 1.0 else 0.0
 	if t >= 1.0:
-		if game.has_method("spawn_poison_pool"):
-			game.spawn_poison_pool(global_position, _drop_radius, _drop_duration, _drop_tick, damage)
-		if game.has_method("spawn_hit_fx"):
-			game.spawn_hit_fx(global_position + Vector2(0, 2), false, "venom_pop")
+		if _is_fire_arc:
+			if game.has_method("on_fire_land"):
+				game.on_fire_land(global_position, _drop_radius, damage, _drop_duration, _drop_tick, _drop_tick_damage)
+			elif game.has_method("spawn_poison_pool"):
+				game.spawn_poison_pool(global_position, _drop_radius, _drop_duration, _drop_tick, _drop_tick_damage if _drop_tick_damage > 0.0 else damage, "fire")
+			if game.has_method("spawn_hit_fx"):
+				game.spawn_hit_fx(global_position + Vector2(0, 2), false, "fire")
+		else:
+			if game.has_method("spawn_poison_pool"):
+				game.spawn_poison_pool(global_position, _drop_radius, _drop_duration, _drop_tick, damage)
+			if game.has_method("spawn_hit_fx"):
+				game.spawn_hit_fx(global_position + Vector2(0, 2), false, "venom_pop")
 		_expire()
+
+
+func _process_orbit(delta: float) -> void:
+	_elapsed += delta
+	_orbit_angle += _orbit_speed * delta
+	var player = game.player
+	if player != null:
+		global_position = player.global_position + Vector2(0, -10) + Vector2.RIGHT.rotated(_orbit_angle) * _orbit_radius
+	else:
+		return
+	rotation = _orbit_angle + PI * 0.5
+	# Tick per-enemy re-hit cooldowns.
+	for eid in _rehit_timers.keys():
+		var left: float = float(_rehit_timers[eid]) - delta
+		if left <= 0.0:
+			_rehit_timers.erase(eid)
+		else:
+			_rehit_timers[eid] = left
+	for enemy in game.get_active_enemies():
+		if not is_instance_valid(enemy) or not enemy.alive:
+			continue
+		var eid: int = enemy.get_instance_id()
+		if _rehit_timers.has(eid):
+			continue
+		var reach: float = hit_radius + float(enemy.radius) * float(enemy.body_scale)
+		if global_position.distance_to(enemy.center()) > reach:
+			continue
+		_rehit_timers[eid] = _rehit_cd
+		var is_crit: bool = false
+		if game.player != null and game.rng.randf() < game.player.crit_chance():
+			is_crit = true
+		enemy.take_damage(damage * (1.6 if is_crit else 1.0), is_crit)
+		if game.has_method("spawn_hit_fx"):
+			game.spawn_hit_fx(enemy.center() + Vector2(game.rng.randf_range(-4, 4), game.rng.randf_range(-6, 2)), is_crit, kind)
+	_remaining_life -= delta
+	if _remaining_life <= 0.0:
+		_expire()
+
+
+func _process_boomerang(delta: float) -> void:
+	_elapsed += delta
+	if _boomerang_out:
+		_boomerang_travel += velocity.length() * delta
+		if _boomerang_travel >= _boomerang_range:
+			_boomerang_out = false
+			_hit_ids.clear()
+	else:
+		var player = game.player
+		if player == null or not player.alive:
+			_expire()
+			return
+		var to_player: Vector2 = player.global_position + Vector2(0, -10) - global_position
+		if to_player.length() <= 22.0:
+			_expire()
+			return
+		velocity = to_player.normalized() * _return_speed
+	global_position += velocity * delta
 
 
 func _collide_enemies() -> void:

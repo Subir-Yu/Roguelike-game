@@ -10,6 +10,7 @@ extends SceneTree
 var game
 var failures: Array[String] = []
 var out_dir: String = ""
+var settings_save: String = ""
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -81,10 +82,14 @@ func _watchdog() -> void:
 
 func _run() -> void:
 	var isolated_save := OS.get_environment("MINGYUE_SAVE_PATH")
-	if isolated_save.is_empty() or not OS.get_environment("HOME").begins_with("/tmp/"):
-		print("REFUSED: run this GUI smoke test with HOME=/tmp/<dir> and MINGYUE_SAVE_PATH=/tmp/<dir>/progress.cfg so it never touches your real saves.")
+	settings_save = OS.get_environment("MINGYUE_SETTINGS_PATH")
+	var home_isolated: bool = OS.get_environment("HOME").begins_with("/tmp/") or not settings_save.is_empty()
+	if isolated_save.is_empty() or not home_isolated:
+		print("REFUSED: run this GUI smoke test with HOME=/tmp/<dir> or MINGYUE_SETTINGS_PATH=<isolated file>, plus MINGYUE_SAVE_PATH=<isolated file>, so it never touches your real saves/settings.")
 		quit(2)
 		return
+	if settings_save.is_empty():
+		settings_save = "user://mingyue_settings.cfg"
 	var qa_out := OS.get_environment("MINGYUE_QA_OUT")
 	out_dir = qa_out if not qa_out.is_empty() else ProjectSettings.globalize_path("user://qa")
 	DirAccess.make_dir_recursive_absolute(out_dir)
@@ -114,7 +119,7 @@ func _run() -> void:
 	slider.value = 42.0
 	await process_frame
 	var cfg := ConfigFile.new()
-	_check(cfg.load("user://mingyue_settings.cfg") == OK and int(cfg.get_value("settings", "master", -1)) == 42, "master volume change auto-saves to settings.cfg")
+	_check(cfg.load(settings_save) == OK and int(cfg.get_value("settings", "master", -1)) == 42, "master volume change auto-saves to settings.cfg")
 	await _capture("flow_settings")
 	var back := _find_button(menu, "返回")
 	await _click(back)

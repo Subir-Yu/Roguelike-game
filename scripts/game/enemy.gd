@@ -1,6 +1,8 @@
 class_name Enemy
 extends Node2D
 ## Data-driven enemy: chasers, ranged casters and telegraphed dash bosses.
+## Boss patterns: guardian = double-blade dash, elder = blood seal barrage,
+## lord = greatsword dash with a ground-slam volley.
 
 const BODY_OFFSET := Vector2(0, -10)
 
@@ -31,6 +33,11 @@ var _dash_dir: Vector2 = Vector2.ZERO
 var _summoned: bool = false
 var _enraged: bool = false
 var _dash_trail: float = 0.0
+var _boss_pattern: String = "dash"
+var _telegraph_color: Color = Color(1.0, 0.45, 0.35)
+var _cast_windup: float = 0.5
+var _projectile_damage: float = 12.0
+var _after_dash_volley: bool = false
 
 var sprite: AnimatedSprite2D
 var shadow: Sprite2D
@@ -45,6 +52,10 @@ func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: floa
 	xp_value = int(cfg.get("xp", 4))
 	body_scale = float(cfg.get("scale", 1.0))
 	display_name = str(cfg.get("name", kind_id))
+	_boss_pattern = str(cfg.get("pattern", "dash"))
+	_telegraph_color = cfg.get("telegraph_color", Color(1.0, 0.45, 0.35))
+	_cast_windup = float(cfg.get("cast_windup", 0.5))
+	_projectile_damage = float(cfg.get("projectile_damage", 12.0))
 	if not boss_conf.is_empty():
 		is_boss = true
 		is_final_boss = bool(boss_conf.get("final", false))
@@ -81,7 +92,7 @@ func _build_visuals() -> void:
 		telegraph.texture = ArtRegistry.texture("vfx/boss_telegraph", "res://assets/art/vfx/boss_telegraph.png")
 		telegraph.position = Vector2(0, -4)
 		telegraph.scale = Vector2(body_scale, body_scale)
-		telegraph.modulate = Color(1.0, 0.45, 0.35, 0.0)
+		telegraph.modulate = Color(_telegraph_color.r, _telegraph_color.g, _telegraph_color.b, 0.0)
 		telegraph.z_index = -1
 		add_child(telegraph)
 
@@ -185,37 +196,41 @@ func _process_caster(delta: float, dir: Vector2, dist: float) -> void:
 func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
-		global_position += _dash_dir * (speed * 5.2) * delta
+		global_position += _dash_dir * (speed * float(cfg.get("dash_mult", 5.2))) * delta
 		_dash_trail -= delta
 		if _dash_trail <= 0.0 and game.has_method("spawn_dash_dust"):
 			_dash_trail = 0.045
 			game.spawn_dash_dust(global_position)
 		if _dash_timer <= 0.0:
 			_play("idle", false)
+			if _after_dash_volley and _boss_pattern == "overlord":
+				_after_dash_volley = false
+				_cast_ground_nova()
 		return
 	if _casting:
 		_cast_timer -= delta
 		if _cast_timer <= 0.0:
 			_casting = false
-			_dash_timer = 0.4
-			_dash_dir = dir
-			_dash_trail = 0.0
 			if telegraph != null:
 				telegraph.modulate.a = 0.0
 			if game.has_method("play_cast_sfx"):
 				game.play_cast_sfx()
+			_finish_boss_cast(dir)
 		else:
 			if telegraph != null:
-				telegraph.modulate.a = 0.35 + 0.5 * (1.0 - _cast_timer / 0.5)
+				telegraph.modulate = Color(_telegraph_color.r, _telegraph_color.g, _telegraph_color.b, 0.35 + 0.5 * (1.0 - _cast_timer / maxf(_cast_windup, 0.05)))
 			_play("cast", false)
 		return
 
 	_cast_cd -= delta
 	_play("idle", false)
 	# hover closer until within a comfortable cast distance
-	var preferred: float = 96.0 if not is_final_boss else 112.0
+	var preferred: float = float(cfg.get("preferred", 96.0))
 	if dist > preferred:
 		global_position += dir * speed * delta
+	elif _boss_pattern == "barrage" and dist < preferred * 0.72:
+		# The elder kites backwards while preparing blood-seal volleys.
+		global_position -= dir * speed * float(cfg.get("retreat_mult", 0.85)) * delta
 	if not _summoned and hp <= max_hp * 0.5:
 		_summoned = true
 		if game.has_method("summon_boss_adds"):
@@ -227,11 +242,54 @@ func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
 		if game.has_method("announce_boss_enrage"):
 			game.announce_boss_enrage()
 	if _cast_cd <= 0.0 and dist < 430.0 and telegraph != null:
-		_cast_cd = 4.4 if not is_final_boss else 3.7
+		_cast_cd = float(cfg.get("cast_cd", 4.4)) * (0.72 if _enraged else 1.0)
 		_casting = true
-		_cast_timer = 0.5
-		telegraph.modulate = Color(1.0, 0.45, 0.35, 0.4)
+		_cast_timer = _cast_windup
+		telegraph.modulate = Color(_telegraph_color.r, _telegraph_color.g, _telegraph_color.b, 0.4)
 		_play("cast", true)
+
+
+func _finish_boss_cast(dir: Vector2) -> void:
+	match _boss_pattern:
+		"barrage":
+			# 血衣长老：扇形血符弹幕，不冲锋。
+			_fire_boss_volley(global_position + Vector2(0, -18), dir, int(cfg.get("volley_count", 5)), float(cfg.get("volley_spread_deg", 54.0)), float(cfg.get("projectile_speed", 176.0)))
+		"overlord":
+			# 血衣宗主：重刀冲锋，收招时向四周爆出血环。
+			_dash_timer = 0.42
+			_dash_dir = dir
+			_dash_trail = 0.0
+			_after_dash_volley = true
+		_:
+			# 血衣护法：双刀突进斩。
+			_dash_timer = 0.4
+			_dash_dir = dir
+			_dash_trail = 0.0
+
+
+func _fire_boss_volley(origin: Vector2, base_dir: Vector2, count: int, spread_deg: float, bolt_speed: float) -> void:
+	for i in range(count):
+		var t: float = 0.0 if count <= 1 else float(i) / float(count - 1) - 0.5
+		var bolt_dir: Vector2 = base_dir.rotated(deg_to_rad(t * spread_deg))
+		_spawn_boss_bolt(origin, bolt_dir, bolt_speed)
+
+
+func _cast_ground_nova() -> void:
+	var count: int = int(cfg.get("dash_volley", 6))
+	var bolt_speed: float = float(cfg.get("projectile_speed", 188.0))
+	var spin_offset: float = float(game.elapsed) * 0.35
+	for i in range(count):
+		var bolt_dir: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(count) + spin_offset)
+		_spawn_boss_bolt(global_position + Vector2(0, -18), bolt_dir, bolt_speed)
+	if game.has_method("spawn_fx"):
+		game.spawn_fx("ring", global_position + Vector2(0, -6), {
+			"color": _telegraph_color, "radius": 118.0, "duration": 0.45,
+		})
+
+
+func _spawn_boss_bolt(origin: Vector2, bolt_dir: Vector2, bolt_speed: float) -> void:
+	var dmg: float = _projectile_damage * (1.25 if _enraged else 1.0)
+	game.spawn_enemy_projectile(origin, bolt_dir, {"damage": dmg, "speed": bolt_speed, "tint": _telegraph_color, "scale": 1.15})
 
 
 func _play(anim: String, restart: bool) -> void:

@@ -9,6 +9,8 @@ var radius: float = 16.0
 var duration: float = 0.28
 var _t: float = 0.0
 var _bits: Array = []
+var _points: Array = []
+var _width: float = 3.0
 
 
 func setup(kind: String, opts: Dictionary = {}, rng: RandomNumberGenerator = null) -> void:
@@ -16,6 +18,12 @@ func setup(kind: String, opts: Dictionary = {}, rng: RandomNumberGenerator = nul
 	color = opts.get("color", Color("#9fd9ec"))
 	radius = float(opts.get("radius", 16.0))
 	duration = float(opts.get("duration", 0.28))
+	_points = opts.get("points", [])
+	_width = float(opts.get("width", 3.0))
+	if mode == "chain":
+		duration = float(opts.get("duration", 0.26))
+		z_index = 21
+		return
 	var local_rng: RandomNumberGenerator = rng if rng != null else RandomNumberGenerator.new()
 	if mode == "burst":
 		var count: int = int(opts.get("count", 7))
@@ -69,5 +77,30 @@ func _draw() -> void:
 				var ang2: float = TAU * float(i) / 4.0
 				var dir: Vector2 = Vector2.RIGHT.rotated(ang2)
 				draw_line(dir * (r * 0.2), dir * r, Color(color.r, color.g, color.b, fade), 1.6, true)
+		"chain":
+			if _points.size() >= 2:
+				var path := PackedVector2Array()
+				for pt in _points:
+					path.append(pt as Vector2)
+				# Outer glow, jagged core, then a bright hot center line.
+				draw_polyline(path, Color(color.r, color.g, color.b, fade * 0.35), _width * 3.2, true)
+				var jag := PackedVector2Array()
+				for j in range(path.size() - 1):
+					var a: Vector2 = path[j]
+					var b: Vector2 = path[j + 1]
+					var seg: Vector2 = b - a
+					var perp: Vector2 = seg.orthogonal().normalized() * minf(14.0, seg.length() * 0.18)
+					var sign_j: float = 1.0 if (j % 2 == 0) else -1.0
+					jag.append(a)
+					jag.append(a.lerp(b, 0.3) + perp * 0.8 * sign_j)
+					jag.append(a.lerp(b, 0.55) - perp * 0.5 * sign_j)
+					jag.append(a.lerp(b, 0.8) + perp * 0.6 * sign_j)
+				jag.append(path[path.size() - 1])
+				draw_polyline(jag, Color(color.r, color.g, color.b, fade * 0.95), _width, true)
+				draw_polyline(jag, Color(1.0, 1.0, 1.0, fade * 0.8), maxf(1.0, _width * 0.35), true)
+				for j in range(path.size()):
+					var glow_r: float = (8.0 if j == 0 else 13.0) * (0.6 + 0.4 * fade)
+					draw_circle(path[j], glow_r, Color(color.r, color.g, color.b, fade * 0.5))
+					draw_circle(path[j], glow_r * 0.38, Color(1.0, 1.0, 1.0, fade * 0.85))
 		_:
 			draw_circle(Vector2.ZERO, radius * fade, Color(color.r, color.g, color.b, fade * 0.6))

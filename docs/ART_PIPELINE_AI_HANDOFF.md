@@ -36,7 +36,9 @@
 | 山匪 | `characters/bandit` | `walk_0.png`～`walk_3.png`（8 fps） | 30×30 | 粗布短打、破斗笠、柴刀，近战杂兵 |
 | 疾影刺客 | `characters/assassin` | `walk_0.png`～`walk_3.png`（11 fps） | 26×30 | 暗红蒙面、速度最快的近战杂兵 |
 | 邪教武僧 | `characters/monk` | `walk_0.png`～`walk_3.png`（7 fps） | 40×40 | 暗红袈裟、念珠，远程符火术士 |
-| 血衣 Boss | `characters/boss` | `idle_0.png`、`idle_1.png`（5 fps）、`cast_windup.png`、`cast_strike.png`（4 fps，不循环） | 50×60 | 三位 Boss 共用此帧集，通过代码内缩放 1.05 / 1.20 / 1.40 区分；`cast_windup` 是蓄力举刀，`cast_strike` 是衝锋前劈 |
+| 血衣护法（Boss） | `characters/boss_guardian` | `idle_0.png`、`idle_1.png`（5 fps 循环）、`cast_windup.png`、`cast_strike.png`（4 fps，不循环） | 56×72 | 金甲双刀护法；`cast_windup` 双刀蓄势，`cast_strike` 前冲交叉斩。代码缩放 1.05 |
+| 血衣长老（Boss） | `characters/boss_elder` | `idle_0.png`、`idle_1.png`（5 fps 循环）、`cast_windup.png`、`cast_strike.png`（4 fps，不循环） | 56×72 | 红袍紫帽白须、持青光法杖的长老；`cast_windup` 举杖蓄力，`cast_strike` 点地引动血符弹幕。代码缩放 1.20 |
+| 血衣宗主（最终 Boss） | `characters/boss_lord` | `idle_0.png`、`idle_1.png`（5 fps 循环）、`cast_windup.png`、`cast_strike.png`（4 fps，不循环） | 56×72 | 高冠红缨、紫甲红披风、手持大刀的宗主；`cast_windup` 拖刀蓄势，`cast_strike` 劈斩落地血环。代码缩放 1.40 |
 
 > 动画配置的权威来源：`scripts/game/game_data.gd` 的 `ENEMIES`，主角在 `scripts/game/player.gd` 的 `_build_visuals()`。表中是当前值。
 
@@ -48,6 +50,9 @@
 | 梨花针（主角） | `projectiles/pear_needle` | `fly_0.png`、`fly_1.png`（12 fps） | 12×8 | 细长银白针，可带淡青流光 |
 | 月华珠（主角） | `projectiles/moon_qi` | `fly_0.png`、`fly_1.png`（10 fps） | 20×10 | 青蓝月华气旋 / 月牙 |
 | 毒葫芦飞弹（主角） | `projectiles/poison_dart` | `fly_0.png`、`fly_1.png`（12 fps） | 14×8 | 墨绿毒液 / 小葫芦 |
+| 烈阳符（主角） | `projectiles/fire_talisman` | `fly_0.png`、`fly_1.png`（12 fps） | 22×14 | 金橙符纸带火焰拖尾，朝右绘制 |
+| 桃花回风镖（主角） | `projectiles/peach_boomerang` | `fly_0.png`、`fly_1.png`（12 fps） | 20×18 | 粉白桃瓣形回旋镖，带青玉色点缀，代码会旋转 |
+| 青竹剑影（主角） | `projectiles/bamboo_sword` | `fly_0.png`、`fly_1.png`（12 fps） | 24×12 | 青竹短剑 / 叶形剑气，朝右绘制，绕身旋转 |
 | 血刃（敌人） | `projectiles/blood_slash` | `fly_0.png`、`fly_1.png`（12 fps） | 18×12 | 血衣术士、Boss 的猩红刀气 |
 
 投射物本体都会叠加柔光（`vfx/glow`），所以透明背景上保持边缘干净、发光柔和即可。
@@ -134,18 +139,19 @@
 
 ## 4. 后续接入生图模型的推荐流程
 
-1. **先补最显眼的 3 项**：`ui/menu_backdrop` → `characters/swordsman`（6 帧）→ `characters/boss`（4 帧）。这三项决定第一眼质感。
+1. **先补最显眼的 3 项**：`ui/menu_backdrop` → `characters/swordsman`（6 帧）→ 主角 / Boss 弹道（见 §2.2）。三位 Boss 与新增弹道、兵器图标、升级卡图目前已是独立素材，但仍是 Pillow 代码生成的像素画；如果改用 AI 生图，应按整套风格一起替换，不要混用两种精度。
 2. 由外部脚本调用生图模型，按本文章节 2 的键名与帧名保存 RGBA PNG 到 `assets/art/ai_generated/...`；多帧模型输出可用 PIL 切帧，透明背景建议先生成纯色底再抠图，最后缩小到目标尺寸（缩小像素图用 `Image.Resampling.NEAREST` 或按套图重采样）。
 3. 运行 `python tools/art/verify_art.py` 检查 `ai_generated/` 下每张图的文件名、尺寸、RGBA 与透明通道；它不会修改文件。
 4. `godot --headless --path . --import`，再运行游戏核对：菜单文字压在背景左侧是否清晰、角色脚底有没有错位、弹道朝向是否正确、血条和升级面板有没有被大图干扰。
 5. 需要回退某一项：删除 `ai_generated/` 下对应 PNG 再重新导入即可，原素材始终保留。
 
-### 当前尚未预留、需要时再加的能力
+### 当前实现情况与尚未预留的能力
 
+- 已落地：16 枚兵器图标（`assets/art/ui/weapon_icons/<weapon_id>.png`，64×64）、25 张升级卡插画（`assets/art/ui/card_art/<card_id>.png`，256×128，覆盖 16 兵器 + 8 心法 + `rest`）；三套独立 Boss 帧集（`characters/boss_guardian`、`boss_elder`、`boss_lord`，均为 56×72）；三组新弹道帧（`fire_talisman`、`peach_boomerang`、`bamboo_sword`）。它们由 `tools/art/generate_expansion_art.py` 生成，升级卡与兵器图标在 `game.gd` 中直接按 `res://assets/art/ui/...` 路径读取。
+- `ArtRegistry` 与 `verify_art.py` 的 AI 覆盖只覆盖 §2 表中的角色 / 弹道 / 拾取物 / 特效 / 菜单背景 / 应用图标；**升级卡插画与兵器图标没有 `ai_generated/` 覆盖层**，要换成 AI 生图需直接替换 `assets/art/ui/weapon_icons` 与 `card_art` 下的同名 PNG（保持尺寸与透明通道），或扩展 `game.gd` 的加载路径。
 - 生图 API 客户端 / 自动任务队列（当前只预留文件协议，不绑定具体模型或厂商）。
-- 武器 / 被动技能的独立技能图标（升级面板目前用汉字单字纹章 + 配色，不依赖图片）。
-- Boss 独立立绘、对话头像、多套 Boss 帧集（目前三场 Boss 共用 `characters/boss`，仅缩放不同；若要做三套外观，需要在 `BOSS_SCHEDULE` 中新增 `kind` 并扩展 `Enemy.setup` 的读取）。
-- 音频资源尚未接入（`assets/audio/music`、`assets/audio/sfx` 为空）。
+- 对话头像、Boss 独立立绘（半身像）、高分辨率手绘版升级卡与图标；目前升级卡为 2× 逻辑分辨率（256×128）的代码像素插画。
+- 音频已改为运行时纯代码合成（`scripts/audio/audio_*`），不再从 `assets/audio` 读取外部文件；本交接文档不再负责音频资源规格。
 
 ---
 
@@ -153,11 +159,12 @@
 
 | 文件 | 作用 |
 | :--- | :--- |
-| `tools/art/generate_specs.py` | 生成 `agent-sprite-forge` 的像素规格 JSON：主角、山匪、刺客、武僧、Boss、弹道、拾取物、地面 / 摆件等 |
+| `tools/art/generate_specs.py` | 生成 `agent-sprite-forge` 的像素规格 JSON：主角、山匪、刺客、武僧、旧版 Boss、弹道、拾取物、地面 / 摆件等 |
+| `tools/art/generate_expansion_art.py` | 生成扩展内容：三位独立 Boss 的 4 帧（待机 2 + 施法 2）、16 枚兵器图标、25 张升级卡插画、三组新弹道帧与对照 contact sheets；纯 Python + Pillow，支持 `--only bosses|icons|cards|projectiles|sheets` |
 | `tools/art/specs/*.json` | 上述规格，可作为重绘或换皮时的像素结构参考 |
 | `tools/art/generate_backdrop.py` | 生成主菜单 / 开场的像素夜月竹林背景与图标（当前已随仓库提供成品） |
 | `tools/art/generate_vfx.py` | 生成 `vfx/glow.png`、`shadow.png`、`boss_telegraph.png` |
-| `tools/art/verify_art.py` | 校验 `ai_generated/` 覆盖图是否与当前帧规格匹配（不依赖 Godot） |
+| `tools/art/verify_art.py` | 校验 `ai_generated/` 覆盖图是否与当前帧规格匹配（不依赖 Godot）；无覆盖目录时直接退出 0，不检查 `ui/weapon_icons` 与 `ui/card_art` |
 | `assets/art/**` | 已导入的游戏素材（PNG + Godot `.import`） |
 | `assets/art/ai_generated/README.md` | 覆盖目录的快速提示 |
 

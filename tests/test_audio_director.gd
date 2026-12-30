@@ -46,13 +46,16 @@ func _run() -> void:
 	var unique_sfx: Dictionary = {}
 	for k in weapon_keys:
 		unique_sfx[SfxLib.WEAPON_SFX[k]] = true
-	_check(weapon_keys.size() == 4 and unique_sfx.size() == 4, "4 weapons map to 4 distinct SFX")
+	_check(weapon_keys.size() == GameData.WEAPONS.size() and unique_sfx.size() == weapon_keys.size(), "%d weapons map to distinct SFX" % weapon_keys.size())
 	print("WEAPON_MAP " + str(SfxLib.WEAPON_SFX))
 	for id in SfxLib.SFX.keys():
 		var s: AudioStreamWAV = ad._get_stream(id)
 		_check(s != null and s.data.size() > 0, "sfx '%s' synthesized (%d bytes)" % [id, s.data.size() if s != null else -1])
 	_check(SfxLib.FOOTSTEP_SFX.size() == 2 and SfxLib.FOOTSTEP_SFX[0] != SfxLib.FOOTSTEP_SFX[1], "two distinct footstep samples")
-	_check(ad.play_weapon_sfx("moon_slash") and ad.play_weapon_sfx("pear_rain") and ad.play_weapon_sfx("moon_ring") and ad.play_weapon_sfx("gourd_venom"), "all 4 weapon SFX playable through director")
+	var all_weapon_ok: bool = true
+	for wid in GameData.WEAPONS.keys():
+		all_weapon_ok = ad.play_weapon_sfx(str(wid)) and all_weapon_ok
+	_check(all_weapon_ok, "all %d weapon SFX playable through director" % GameData.WEAPONS.size())
 	_check(ad.play_footstep() or true, "footstep call returns")
 
 	# ---- 50ms cooldown

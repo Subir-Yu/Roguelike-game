@@ -37,9 +37,15 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------------ persistence
+func _settings_path() -> String:
+	# 测试 / 调试可用 MINGYUE_SETTINGS_PATH 指向隔离文件，避免覆盖玩家音量设置。
+	var override_path := OS.get_environment("MINGYUE_SETTINGS_PATH")
+	return override_path if not override_path.is_empty() else SETTINGS_PATH
+
+
 func _load_settings() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
+	if cfg.load(_settings_path()) == OK:
 		for k in _settings.keys():
 			_settings[k] = cfg.get_value("settings", k, _settings[k])
 
@@ -48,7 +54,7 @@ func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	for k in _settings.keys():
 		cfg.set_value("settings", k, _settings[k])
-	cfg.save(SETTINGS_PATH)
+	cfg.save(_settings_path())
 
 
 func _apply_settings() -> void:
