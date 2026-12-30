@@ -28,7 +28,7 @@
   ```
 
   其中 `/tmp/godot_web_home/Library/Application Support/Godot/export_templates/4.8.stable/` 内需有 `web_nothreads_debug.zip`、`web_nothreads_release.zip`、`version.txt` 等官方模板文件。
-- 正常导出结束时，`build/web/` 应有 9 个文件（`index.html`、`index.js`、`index.wasm`、`index.pck`、4 个图标 PNG、2 个 audio worklet JS），未压缩总体积约 41 MB；Nginx gzip 后实际传输约 20 MB。
+- 正常导出结束时，`build/web/` 应有 9 个文件（`index.html`、`index.js`、`index.wasm`、`index.pck`、4 个图标 PNG、2 个 audio worklet JS），未压缩总体积约 44 MB；Nginx gzip 后实际传输约 20 MB。若 Godot 在 `build/web/` 下为导出的 PNG 额外生成 `*.import` 附属文件，打包前应删除，只保留这 9 个发布文件。
 - 导出成功后仍应用 `tests/README.md` 的检查跑一遍；改动 UI 文案后先跑 GUI 冒烟，确认没有新增缺字（见文末“字体注意”）。
 
 ## 2. 服务器现状
@@ -45,9 +45,10 @@
   /www/wwwroot/roguelike-site/
   ├── releases/
   │   ├── 20261230-1740/          # 首版（保留用于回滚）
-  │   ├── 20261230-1748/          # 当前生效：最终字体 / 网页壳 + 对局 RNG 收拢
+  │   ├── 20261230-1748/          # 保留用于回滚
+  │   ├── 20261230-2148/          # 当前生效：12 分钟长局 / 进化与幸运 / 局外成长 / 三 Boss 独立素材
   │   └── <新时间戳>/              # 后续版本，每次新建一个目录
-  └── roguelike -> releases/20261230-1748   # 生效版本（符号链接）
+  └── roguelike -> releases/20261230-2148   # 生效版本（符号链接）
   ```
 
   Nginx 的 `root` 是 `/www/wwwroot/roguelike-site`，所以 URL `/roguelike/` 实际映射到 `roguelike-site/roguelike/`。切换版本只需原子替换符号链接，不替换整个目录，旧版本保留用于回滚。
@@ -154,10 +155,11 @@ sha256sum /tmp/index.wasm          # 应与本机 build/web/index.wasm 一致
 
 这些约定已在当前源码中落实：`•` 替换了正文与标题中的 `·`，升级/暂停提示改为 `W / S 选择`、`第 N 重 升至 第 M 重`，“回复”改为“恢复”，“回春诀”改名为“长春诀”。
 
-## 7. 已验证记录（2026-12-30）
+## 7. 已验证记录（2026-12-30 21:48，版本 `20261230-2148`）
 
-- 本地导出：Godot 4.8.stable Web 预设，exit 0，导出日志无 ERROR / WARNING；共 9 个文件，未压缩 41.3 MB。当前线上版本 `20261230-1748`。
-- 本机 `build/web` 用 `python3 -m http.server` 起静态服务，ego-browser 实测：主菜单 → 点击开始 → 开场 → 对局 → `ESC` 暂停，截图像素无缺字。
-- 线上 `https://wujiansy.top/roguelike/`（`20261230-1748`）：301 跳转正确；HTML 200 + `Cache-Control: no-cache`；WASM `application/wasm` + `gzip` + `Vary: Accept-Encoding`；PCK gzip 生效；`index.html`、`index.pck`、`index.wasm` 下载后 SHA-256 与本地一致（`index.pck` = `b4b995f4…`，`index.html` = `0dd35c2c…`）；ego-browser 冷加载 59.2 秒进入主菜单，点击开始、按 Enter、进入对局全部通过，截图确认正文无缺字；首版曾实测 `ESC` 暂停，脚本与本地 GUI 冒烟同样覆盖暂停。
-- 原站点回归：`/` 200，`/blog/` 200，`/api/` 保持原有 404 JSON 行为；vhost 仅新增 roguelike location。
-- 本地质量门：GUI 冒烟 25 项 PASS / 0 FAIL（含 8 张流程截图）；整局模拟默认种子 1 通关（`elapsed=360.02`、`kills=912`、`level=85`）；冷启动 exit 0。对局内暴击 / 掉落 / 敌人速度抖动 / 毒池 / 特效随机已统一走 `game.rng`，同种子连续两次结果逐项一致，整局模拟可复现。
+- 本地导出：Godot 4.8.stable Web 预设，exit 0，导出日志无 ERROR / WARNING；清理 Godot 自动生成的 `*.import` 附属文件后共 9 个文件，未压缩 43,608,013 字节，tar.gz 20.66 MB。
+- 线上 `https://wujiansy.top/roguelike/`（`20261230-2148`）：301 跳转正确；HTML 200 + `Cache-Control: no-cache`；WASM `application/wasm` + `gzip` + `Vary: Accept-Encoding`；PCK gzip 生效；全部 9 个文件下载后 SHA-256 与本机发布清单一致（`index.html` = `1456d0a1…`，`index.pck` = `927556f7…`，`index.wasm` = `ff9a6dd1…`）。加载页文案已同步为「走过十二分钟长夜」与「约 44 MB 资源」。
+- 浏览器冒烟：Chrome headless（`--headless=new` + SwiftShader）冷加载线上版本，约 71.3 秒后 `#loader` 被移除、`canvas` 存在，WASM 启动成功。
+- 原站点回归：`/` 200，`/blog/` 200，`/api/` 保持原有 404 JSON 行为；vhost 未改动。
+- 本地质量门（本轮提交 `0b3f25a`）：升级/进化测试 33/0、局外成长测试 49/0、音频池与配乐测试失败 0、音频集成 64/0；整局模拟通关（`elapsed=720.02`、`kills=5204`、`level=37`、`coins=5413` 且已持久化）；GUI 冒烟 `FLOW_FAILURES=0`；菜单/局外流程 189/0；视觉截图 8 张；冷启动 exit 0。
+- 回滚：`ln -sfn releases/20261230-1748 .../roguelike.next && mv -Tf .../roguelike.next .../roguelike` 即可回到上一线上版本（1740 为首版）。

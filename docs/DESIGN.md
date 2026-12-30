@@ -1,7 +1,7 @@
 # 《孤刃长夜》设计文档
 
 > 适用版本：Godot 4.8，本地最新版（12 分钟长局、20 兵器 / 10 心法、三 Boss、精英与磁铁、局外成长、纯代码音频）。
-> 数值来源：`scripts/game/game_data.gd`、`player.gd`、`game.gd`、`enemy.gd`、`pickup.gd`、`scripts/autoload/meta_progression.gd`。改数值请直接改这些文件并同步 `tests/test_progression_fusion.gd` 与本文档。网页版站点尚未随本轮更新。
+> 数值来源：`scripts/game/game_data.gd`、`player.gd`、`game.gd`、`enemy.gd`、`pickup.gd`、`scripts/autoload/meta_progression.gd`。改数值请直接改这些文件并同步 `tests/test_progression_fusion.gd` 与本文档。网页版站点已同步本轮更新（发布记录见 `docs/WEB_DEPLOY.md`）。
 
 ## 1. 一局怎么走
 
