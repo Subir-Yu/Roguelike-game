@@ -112,7 +112,7 @@ func _ready() -> void:
 	_refresh_loadout()
 	_refresh_hud()
 	state = State.RUNNING
-	_show_toast("夜路已启 · 活下去，直到天明", 3.2)
+	_show_toast("夜路已启 • 活下去，直到天明", 3.2)
 
 
 func _build_world() -> void:
@@ -306,7 +306,7 @@ func announce_boss_enrage() -> void:
 	if _boss != null and is_instance_valid(_boss):
 		boss_name = _boss.display_name
 		spawn_fx("ring", _boss.center(), {"color": Color("#ff5a4a"), "radius": 96.0, "duration": 0.8})
-	_show_toast("血月当空 · %s 狂暴！" % boss_name, 3.0)
+	_show_toast("血月当空 • %s 狂暴！" % boss_name, 3.0)
 	_shake = maxf(_shake, 0.3)
 
 
@@ -541,7 +541,7 @@ func spawn_fx(mode: String, pos: Vector2, opts: Dictionary = {}) -> void:
 	var fx := Fx.new()
 	_fx_root.add_child(fx)
 	fx.position = pos
-	fx.setup(mode, opts)
+	fx.setup(mode, opts, rng)
 
 
 func spawn_damage_number(pos: Vector2, text: String, color: Color = Color.WHITE, crit: bool = false, lifetime: float = 0.65) -> void:
@@ -597,7 +597,7 @@ func _populate_level_up() -> void:
 		var card := _make_upgrade_card(_active_choices[i], i)
 		_levelup_options_box.add_child(card)
 		_active_cards.append(card)
-	_levelup_footer_label.text = "境界 第 %d 重    ·    ↑↓ 选择   Enter 确认   1 / 2 / 3 快捷择取" % player.level
+	_levelup_footer_label.text = "境界 第 %d 重    •    W / S 选择   Enter 确认   1 / 2 / 3 快捷择取" % player.level
 	_levelup_overlay.visible = true
 	if _active_cards.size() > 0:
 		_active_cards[0].call_deferred("grab_focus")
@@ -628,7 +628,7 @@ func _pause_game() -> void:
 	if state != State.RUNNING:
 		return
 	state = State.PAUSED
-	_pause_stats_label.text = "存活 %s    ·    斩敌 %d    ·    境界 第 %d 重" % [GameData.format_time(elapsed), kills, player.level]
+	_pause_stats_label.text = "存活 %s    •    斩敌 %d    •    境界 第 %d 重" % [GameData.format_time(elapsed), kills, player.level]
 	_pause_overlay.visible = true
 	_pause_resume_button.call_deferred("grab_focus")
 
@@ -669,7 +669,7 @@ func _finish_run(victory: bool) -> void:
 
 func _setup_result_ui(victory: bool, result: Dictionary) -> void:
 	if victory:
-		_result_title.text = "天明 · 凯旋"
+		_result_title.text = "天明 • 凯旋"
 		_result_title.add_theme_color_override("font_color", C_GOLD)
 		_result_subtitle.text = "晨光刺破血雾，孤刃终得归鞘。"
 	else:
@@ -682,7 +682,7 @@ func _setup_result_ui(victory: bool, result: Dictionary) -> void:
 	_result_embers_value.text = "+%d" % int(result.get("embers_gained", 0))
 	var extra: String = "魂火总计 %d" % MetaProgression.embers
 	if bool(result.get("new_best_time", false)):
-		extra += "    ·    新纪录·最长存活"
+		extra += "    •    新纪录•最长存活"
 	_result_best_label.text = extra
 
 
@@ -825,7 +825,7 @@ func _build_hud() -> void:
 	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_row.add_child(top_spacer)
-	_level_label = _label("境界 · 第 1 重", 19, C_PAPER)
+	_level_label = _label("境界 • 第 1 重", 19, C_PAPER)
 	top_row.add_child(_level_label)
 	_hp_bar = _make_bar(Color("#73bf80"), Color("#1b1318"), Vector2(344, 24), 4)
 	sv.add_child(_hp_bar)
@@ -913,7 +913,7 @@ func _build_hud() -> void:
 	lv.add_child(_passive_row)
 
 	# ---- bottom hint
-	var hint := _label("WASD / 方向键  移动    ·    ESC / P  暂停", 16, Color(0.78, 0.83, 0.85, 0.78), null, 2)
+	var hint := _label("WASD / 方向键  移动    •    ESC / P  暂停", 16, Color(0.78, 0.83, 0.85, 0.78), null, 2)
 	hint.position = Vector2(480, 686)
 	hint.size = Vector2(420, 24)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -966,7 +966,7 @@ func _refresh_loadout() -> void:
 			continue
 		var w: Dictionary = GameData.WEAPONS[id]
 		var lvl: int = int(player.weapons[id])
-		_weapon_row.add_child(_make_slot(str(w["glyph"]), w["color"], lvl, 40, 24, true, "%s · 第 %d 重\n%s" % [w["name"], lvl, GameData.weapon_stats_text(id, lvl)]))
+		_weapon_row.add_child(_make_slot(str(w["glyph"]), w["color"], lvl, 40, 24, true, "%s • 第 %d 重\n%s" % [w["name"], lvl, GameData.weapon_stats_text(id, lvl)]))
 	var pcap := _label("心法", 15, C_MUTED)
 	pcap.custom_minimum_size = Vector2(32, 28)
 	pcap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -978,7 +978,7 @@ func _refresh_loadout() -> void:
 		has_passive = true
 		var p: Dictionary = GameData.PASSIVES[id]
 		var lvl: int = int(player.passives[id])
-		_passive_row.add_child(_make_slot(str(p["glyph"]), p["color"], lvl, 28, 17, false, "%s · 第 %d 重\n%s" % [p["name"], lvl, p["desc"]]))
+		_passive_row.add_child(_make_slot(str(p["glyph"]), p["color"], lvl, 28, 17, false, "%s • 第 %d 重\n%s" % [p["name"], lvl, p["desc"]]))
 	if not has_passive:
 		var empty_label := _label("尚未习得", 15, Color(0.62, 0.68, 0.72, 0.75))
 		empty_label.custom_minimum_size = Vector2(0, 28)
@@ -1012,7 +1012,7 @@ func _refresh_hud() -> void:
 	# XP & level
 	_xp_bar.max_value = maxf(1.0, player.xp_to_next)
 	_xp_bar.value = player.xp
-	var lvl_text: String = "境界 · 第 %d 重" % player.level
+	var lvl_text: String = "境界 • 第 %d 重" % player.level
 	if lvl_text != _last_level_text:
 		_last_level_text = lvl_text
 		_level_label.text = lvl_text
@@ -1041,7 +1041,7 @@ func _refresh_hud() -> void:
 	# phase & boss
 	var phase_text: String = ""
 	if _boss != null and is_instance_valid(_boss) and _boss.alive:
-		phase_text = "迎战 · %s    血量 %d%%" % [_boss.display_name, int(round(_boss.health_ratio() * 100.0))]
+		phase_text = "迎战 • %s    血量 %d%%" % [_boss.display_name, int(round(_boss.health_ratio() * 100.0))]
 		_boss_box.visible = true
 		_boss_name_label.text = _boss.display_name
 		_boss_bar.max_value = _boss.max_hp
@@ -1053,9 +1053,9 @@ func _refresh_hud() -> void:
 			var wait_text: String = GameData.format_time(maxf(0.0, float(next_conf["time"]) - elapsed))
 			phase_text = "距 %s 现身  %s" % [str(next_conf["name"]), wait_text]
 		elif final_boss_dead:
-			phase_text = "宗主已伏诛 · 静候天明"
+			phase_text = "宗主已伏诛 • 静候天明"
 		else:
-			phase_text = "血月当空 · 斩尽来敌"
+			phase_text = "血月当空 • 斩尽来敌"
 	if phase_text != _last_phase_text:
 		_last_phase_text = phase_text
 		_phase_label.text = phase_text
@@ -1228,9 +1228,9 @@ func _make_upgrade_card(choice: Dictionary, index: int) -> Button:
 	if str(choice.get("kind", "")) == "rest":
 		lv_text = "休整"
 	elif bool(choice.get("is_new", false)):
-		lv_text = "新得 · 第 1 重"
+		lv_text = "新得 • 第 1 重"
 	else:
-		lv_text = "第 %d 重 → 第 %d 重" % [int(choice.get("current_level", 0)), int(choice.get("next_level", 1))]
+		lv_text = "第 %d 重 升至 第 %d 重" % [int(choice.get("current_level", 0)), int(choice.get("next_level", 1))]
 	var lv_label := _label(lv_text, 16, Color("#a9b6bc"))
 	lv_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title_row.add_child(lv_label)
@@ -1293,7 +1293,7 @@ func _build_pause_overlay() -> void:
 	to_menu.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	to_menu.pressed.connect(_return_to_menu)
 	box.add_child(to_menu)
-	var footer := _label("WASD / 方向键 移动   ·   ESC / P 继续", 16, C_MUTED)
+	var footer := _label("WASD / 方向键 移动   •   ESC / P 继续", 16, C_MUTED)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(footer)
 

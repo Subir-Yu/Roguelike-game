@@ -201,7 +201,7 @@ func _build_ui() -> void:
 	tag_bar.color = Color("#c8504a")
 	tag_bar.custom_minimum_size = Vector2(4, 24)
 	tag_row.add_child(tag_bar)
-	var tag_label := _label("肉 鸽 动 作   ·   山 林 割 草 生 存", 19, Color("#d9c8a7"))
+	var tag_label := _label("肉 鸽 动 作   •   山 林 割 草 生 存", 19, Color("#d9c8a7"))
 	tag_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	tag_label.add_theme_constant_override("shadow_offset_x", 1)
 	tag_label.add_theme_constant_override("shadow_offset_y", 2)
@@ -215,7 +215,7 @@ func _build_ui() -> void:
 	title.add_theme_constant_override("shadow_outline_size", 10)
 	_title_block.add_child(title)
 
-	var sub := _label("自 此 山 河 无 归 客   ·   一 刃 孤 明 照 血 衣", 23, Color("#d3c4a9"))
+	var sub := _label("自 此 山 河 无 归 客   •   一 刃 孤 明 照 血 衣", 23, Color("#d3c4a9"))
 	sub.position = Vector2(8, 214)
 	sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
 	sub.add_theme_constant_override("shadow_offset_y", 2)
@@ -256,7 +256,7 @@ func _build_ui() -> void:
 	buttons.position = Vector2(88, 488)
 	buttons.add_theme_constant_override("separation", 12)
 	add_child(buttons)
-	_start_button = _make_button("踏 入 长 夜   ›", true, 340)
+	_start_button = _make_button("踏 入 长 夜   》", true, 340)
 	_start_button.pressed.connect(_on_start_pressed)
 	buttons.add_child(_start_button)
 	_options_button = _make_button("江 湖 设 置", false, 340)
@@ -273,17 +273,17 @@ func _build_ui() -> void:
 	bottom_line.color = Color(0.85, 0.7, 0.45, 0.22)
 	add_child(bottom_line)
 
-	_footer_credit = _label("项目基座  MAAACK / GODOT GAME TEMPLATE    ·    美术  AGENT-SPRITE-FORGE    ·    引擎  GODOT 4.8", 14, Color(0.75, 0.78, 0.78, 0.72))
+	_footer_credit = _label("项目基座  MAAACK / GODOT GAME TEMPLATE    •    美术  AGENT-SPRITE-FORGE    •    引擎  GODOT 4.8", 14, Color(0.75, 0.78, 0.78, 0.72))
 	_footer_credit.position = Vector2(86, 676)
 	add_child(_footer_credit)
 
-	var hint := _label("WASD 移动  ·  自动出招  ·  ESC / P 暂停  ·  1–3 择机缘", 16, Color(0.9, 0.84, 0.72, 0.78))
+	var hint := _label("WASD 移动  •  自动出招  •  ESC / P 暂停  •  1–3 择机缘", 16, Color(0.9, 0.84, 0.72, 0.78))
 	hint.position = Vector2(700, 677)
 	hint.size = Vector2(496, 24)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(hint)
 
-	var version := _label("v0.1  ·  血衣夜行", 16, Color(0.85, 0.68, 0.45, 0.9))
+	var version := _label("v0.1  •  血衣夜行", 16, Color(0.85, 0.68, 0.45, 0.9))
 	version.position = Vector2(1090, 56)
 	version.size = Vector2(110, 24)
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

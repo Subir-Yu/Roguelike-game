@@ -125,7 +125,7 @@ func _run() -> void:
 	menu._save_settings()
 
 	# ---- 开始游戏
-	var start := _find_button(menu, "踏入长夜›")
+	var start := _find_button(menu, "踏入长夜》")
 	_check(start != null, "start button exists")
 	await _click(start)
 	await create_timer(1.7).timeout
@@ -205,7 +205,7 @@ func _run() -> void:
 	game.player.hp = 63.0
 	game._finish_run(true)
 	await create_timer(0.3).timeout
-	_check(game._result_overlay.visible and game._result_title.text == "天明 · 凯旋", "victory result overlay shown")
+	_check(game._result_overlay.visible and game._result_title.text == "天明 • 凯旋", "victory result overlay shown")
 	await _capture("flow_result_victory")
 
 	# ---- 返回山门

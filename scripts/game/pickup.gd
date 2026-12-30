@@ -22,10 +22,10 @@ func setup(game_ref: Node, type_id: String, start_pos: Vector2, params: Dictiona
 	position = start_pos
 	rarity = str(params.get("rarity", "steel"))
 	value = float(params.get("value", 4.0))
-	_bob_phase = randf_range(0.0, TAU)
+	_bob_phase = game.rng.randf_range(0.0, TAU)
 	var pop: float = float(params.get("pop", 34.0))
 	if pop > 0.0:
-		velocity = Vector2.RIGHT.rotated(randf_range(0.0, TAU)) * randf_range(pop * 0.4, pop)
+		velocity = Vector2.RIGHT.rotated(game.rng.randf_range(0.0, TAU)) * game.rng.randf_range(pop * 0.4, pop)
 	_build_visual()
 
 

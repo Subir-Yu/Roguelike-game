@@ -11,16 +11,17 @@ var _t: float = 0.0
 var _bits: Array = []
 
 
-func setup(kind: String, opts: Dictionary = {}) -> void:
+func setup(kind: String, opts: Dictionary = {}, rng: RandomNumberGenerator = null) -> void:
 	mode = kind
 	color = opts.get("color", Color("#9fd9ec"))
 	radius = float(opts.get("radius", 16.0))
 	duration = float(opts.get("duration", 0.28))
+	var local_rng: RandomNumberGenerator = rng if rng != null else RandomNumberGenerator.new()
 	if mode == "burst":
 		var count: int = int(opts.get("count", 7))
 		for i in range(count):
-			var ang: float = randf_range(0.0, TAU)
-			var spd: float = randf_range(45.0, 125.0) * (1.25 if opts.get("crit", false) else 1.0)
+			var ang: float = local_rng.randf_range(0.0, TAU)
+			var spd: float = local_rng.randf_range(45.0, 125.0) * (1.25 if opts.get("crit", false) else 1.0)
 			var bit := Sprite2D.new()
 			bit.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
 			bit.modulate = Color(color.r, color.g, color.b, 0.9)

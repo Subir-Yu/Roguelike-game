@@ -21,10 +21,10 @@ func setup(game_ref: Node, radius_value: float, duration_value: float, tick_valu
 	z_index = -10
 	for i in range(12):
 		_bubbles.append({
-			"pos": Vector2(randf_range(-radius * 0.8, radius * 0.8), randf_range(-radius * 0.6, radius * 0.6)),
-			"r": randf_range(1.5, 3.6),
-			"vy": randf_range(6.0, 16.0),
-			"phase": randf_range(0.0, TAU),
+			"pos": Vector2(game.rng.randf_range(-radius * 0.8, radius * 0.8), game.rng.randf_range(-radius * 0.6, radius * 0.6)),
+			"r": game.rng.randf_range(1.5, 3.6),
+			"vy": game.rng.randf_range(6.0, 16.0),
+			"phase": game.rng.randf_range(0.0, TAU),
 		})
 
 
@@ -39,7 +39,7 @@ func _process(delta: float) -> void:
 		var pos: Vector2 = b["pos"]
 		pos.y -= float(b["vy"]) * delta
 		if pos.y < -radius * 0.75:
-			pos = Vector2(randf_range(-radius * 0.8, radius * 0.8), radius * 0.65)
+			pos = Vector2(game.rng.randf_range(-radius * 0.8, radius * 0.8), radius * 0.65)
 		b["pos"] = pos
 	_tick_timer -= delta
 	if _tick_timer <= 0.0:

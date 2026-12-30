@@ -75,7 +75,7 @@ const PASSIVE_ORDER: Array[String] = ["qi_blood", "light_step", "iron_robe", "ke
 
 const PASSIVES := {
 	"qi_blood": {"name": "养气诀", "glyph": "气", "color": Color("#e2a26b"), "max_level": 5,
-		"desc": "气血上限 +20，并立即回复 20 点气血。"},
+		"desc": "气血上限 +20，并立即恢复 20 点气血。"},
 	"light_step": {"name": "踏月步", "glyph": "步", "color": Color("#a6d7de"), "max_level": 5,
 		"desc": "移动速度 +8%。"},
 	"iron_robe": {"name": "玄铁护体", "glyph": "甲", "color": Color("#9fb0bb"), "max_level": 5,
@@ -84,8 +84,8 @@ const PASSIVES := {
 		"desc": "所有伤害 +12%，暴击率 +3%。"},
 	"spirit_gather": {"name": "聚灵诀", "glyph": "灵", "color": Color("#8fd6cd"), "max_level": 5,
 		"desc": "拾取范围 +20%，修为获取 +12%。"},
-	"breath": {"name": "回春诀", "glyph": "息", "color": Color("#9fd58d"), "max_level": 5,
-		"desc": "每秒回复 0.4 点气血。"},
+	"breath": {"name": "长春诀", "glyph": "息", "color": Color("#9fd58d"), "max_level": 5,
+		"desc": "每秒恢复 0.4 点气血。"},
 	"swift_blade": {"name": "疾风诀", "glyph": "风", "color": Color("#d8b4e8"), "max_level": 5,
 		"desc": "出招间隔缩短 8%（攻速 +8%）。"},
 }
@@ -144,13 +144,13 @@ static func weapon_stats_text(id: String, level: int) -> String:
 	var w: Dictionary = WEAPONS[id]
 	match id:
 		"moon_slash":
-			return "伤害 %d · 贯穿 %d · 间隔 %.2f 秒" % [int(w["damage"][idx]), int(w["pierce"][idx]), float(w["cooldown"][idx])]
+			return "伤害 %d • 贯穿 %d • 间隔 %.2f 秒" % [int(w["damage"][idx]), int(w["pierce"][idx]), float(w["cooldown"][idx])]
 		"pear_rain":
-			return "梨花针 %d 枚 · 每枚伤害 %d · 贯穿 %d · 间隔 %.2f 秒" % [int(w["count"][idx]), int(w["damage"][idx]), int(w["pierce"][idx]), float(w["cooldown"][idx])]
+			return "梨花针 %d 枚 • 每枚伤害 %d • 贯穿 %d • 间隔 %.2f 秒" % [int(w["count"][idx]), int(w["damage"][idx]), int(w["pierce"][idx]), float(w["cooldown"][idx])]
 		"moon_ring":
-			return "月华气旋 %d 枚 · 伤害 %d · 贯穿 %d · 间隔 %.2f 秒" % [int(w["count"][idx]), int(w["damage"][idx]), int(w["pierce"][idx]), float(w["cooldown"][idx])]
+			return "月华气旋 %d 枚 • 伤害 %d • 贯穿 %d • 间隔 %.2f 秒" % [int(w["count"][idx]), int(w["damage"][idx]), int(w["pierce"][idx]), float(w["cooldown"][idx])]
 		"gourd_venom":
-			return "毒池半径 %d · 每跳伤害 %d · 间隔 %.2f 秒" % [int(w["radius"][idx]), int(w["damage"][idx]), float(w["cooldown"][idx])]
+			return "毒池半径 %d • 每跳伤害 %d • 间隔 %.2f 秒" % [int(w["radius"][idx]), int(w["damage"][idx]), float(w["cooldown"][idx])]
 	return ""
 
 
@@ -181,7 +181,7 @@ static func _rest_choice() -> Dictionary:
 	return {
 		"kind": "rest", "id": "rest", "name": "调息", "glyph": "息", "color": Color("#d8c79d"),
 		"current_level": 0, "next_level": 0, "max_level": 0, "is_new": false,
-		"tag": "休整", "desc": "回复 30% 气血，并获得 30 点修为。",
+		"tag": "休整", "desc": "恢复 30% 气血，并获得 30 点修为。",
 	}
 
 

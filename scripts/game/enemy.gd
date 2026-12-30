@@ -57,14 +57,14 @@ func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: floa
 		body_scale = float(boss_conf.get("scale", 1.0))
 	else:
 		max_hp = float(cfg["hp"]) * hp_mult
-		speed = float(cfg["speed"]) * randf_range(0.95, 1.06)
+		speed = float(cfg["speed"]) * game.rng.randf_range(0.95, 1.06)
 		damage = float(cfg["damage"]) * dmg_mult
 		ranged_damage = float(cfg.get("projectile_damage", 10.0)) * dmg_mult
 		radius = float(cfg["radius"])
 		if bool(cfg.get("ranged", false)):
-			_cast_cd = randf_range(0.6, 2.2)
+			_cast_cd = game.rng.randf_range(0.6, 2.2)
 	hp = max_hp
-	_contact_cd = randf_range(0.15, 0.5)
+	_contact_cd = game.rng.randf_range(0.15, 0.5)
 	_build_visuals()
 
 

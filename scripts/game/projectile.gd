@@ -127,12 +127,12 @@ func _collide_enemies() -> void:
 			continue
 		_hit_ids[eid] = true
 		var is_crit: bool = false
-		if game.player != null and randf() < game.player.crit_chance():
+		if game.player != null and game.rng.randf() < game.player.crit_chance():
 			is_crit = true
 		var amount: float = damage * (1.6 if is_crit else 1.0)
 		enemy.take_damage(amount, is_crit)
 		if game.has_method("spawn_hit_fx"):
-			game.spawn_hit_fx(enemy.center() + Vector2(randf_range(-4, 4), randf_range(-6, 2)), is_crit, kind)
+			game.spawn_hit_fx(enemy.center() + Vector2(game.rng.randf_range(-4, 4), game.rng.randf_range(-6, 2)), is_crit, kind)
 		if pierce <= 0:
 			_expire()
 			return

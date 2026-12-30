@@ -55,9 +55,10 @@ func _choose() -> void:
 func _run() -> void:
 	rng.seed = 20261230
 	# 这是固定路线的“自动风筝”机器人，不是智能 AI：换种子可能提前阵亡。
-	# 默认固定为已跑通整局胜利的种子 5；仍可通过 MINGYUE_SEED 覆盖来试其它随机路线。
+	# 对局内所有战斗与掉落随机现在都走 game.rng，固定种子即可逐帧复现；
+	# 默认种子 1 可跑通整局，仍可通过 MINGYUE_SEED 覆盖来试其它随机路线。
 	if OS.get_environment("MINGYUE_SEED").is_empty():
-		OS.set_environment("MINGYUE_SEED", "5")
+		OS.set_environment("MINGYUE_SEED", "1")
 	print("SIM_SEED=" + OS.get_environment("MINGYUE_SEED"))
 	Engine.time_scale = 3.0
 	game = load("res://scenes/game/game.tscn").instantiate()

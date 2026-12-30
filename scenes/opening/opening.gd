@@ -38,7 +38,7 @@ func _ready() -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(box)
 	var small := Label.new()
-	small.text = "M A A A C K   G O D O T   G A M E   T E M P L A T E   ·   项 目 基 座"
+	small.text = "M A A A C K   G O D O T   G A M E   T E M P L A T E   •   项 目 基 座"
 	small.add_theme_font_override("font", preload("res://assets/fonts/fusion-pixel-10px-zh_hans.ttf"))
 	small.add_theme_font_size_override("font_size", 17)
 	small.add_theme_color_override("font_color", Color("#c9b585"))
@@ -54,7 +54,7 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var sub := Label.new()
-	sub.text = "美术由 agent-sprite-forge 打造   ·   玩法骨架：类吸血鬼幸存者 / 土豆兄弟"
+	sub.text = "美术由 agent-sprite-forge 打造   •   玩法骨架：类吸血鬼幸存者 / 土豆兄弟"
 	sub.add_theme_font_override("font", preload("res://assets/fonts/ZCOOLXiaoWei-Regular.ttf"))
 	sub.add_theme_font_size_override("font_size", 20)
 	sub.add_theme_color_override("font_color", Color("#c8c1b3"))

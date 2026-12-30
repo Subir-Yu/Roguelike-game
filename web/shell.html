@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="description" content="孤刃长夜 — 月夜武侠割草肉鸽网页版。只凭一把孤刃，走过六分钟长夜。">
+	<title>$GODOT_PROJECT_NAME • 网页版</title>
+	<style>
+		:root {
+			color-scheme: dark;
+			--ink: #050b12;
+			--panel: #0a1622;
+			--gold: #f5e0af;
+			--amber: #d8b06a;
+			--mist: #9fb9c1;
+			--seal: #a83a32;
+		}
+		* { box-sizing: border-box; }
+		html, body {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: var(--ink);
+		}
+		body {
+			color: var(--gold);
+			font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+			touch-action: none;
+			-webkit-tap-highlight-color: transparent;
+		}
+		#canvas {
+			display: block;
+			width: 100vw;
+			height: 100vh;
+			background: #07111b;
+			outline: none;
+		}
+		#loader {
+			position: fixed;
+			inset: 0;
+			z-index: 10;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			padding: 28px;
+			overflow: hidden;
+			background:
+				radial-gradient(52% 72% at 78% 18%, rgba(245, 224, 175, 0.20), transparent 58%),
+				radial-gradient(70% 90% at 12% 100%, rgba(31, 79, 72, 0.40), transparent 62%),
+				repeating-linear-gradient(180deg, transparent 0 46px, rgba(159, 185, 193, 0.028) 46px 47px),
+				linear-gradient(158deg, #0a1825 0%, #050b12 58%, #0a161d 100%);
+			transition: opacity 0.8s ease, visibility 0.8s ease;
+		}
+		#loader.done {
+			opacity: 0;
+			visibility: hidden;
+			pointer-events: none;
+		}
+		.moon {
+			position: absolute;
+			top: 8%;
+			right: 11%;
+			width: clamp(120px, 20vw, 270px);
+			aspect-ratio: 1;
+			border-radius: 50%;
+			background:
+				radial-gradient(circle at 36% 36%, #fff7e2 0%, #f2e2bb 42%, #d7c093 78%, #c0a77c 100%);
+			box-shadow: 0 0 70px rgba(245, 224, 175, 0.28), 0 0 160px rgba(245, 224, 175, 0.12);
+			opacity: 0.86;
+		}
+		.moon::after {
+			content: "";
+			position: absolute;
+			top: 28%;
+			left: 18%;
+			width: 30%;
+			height: 22%;
+			border-radius: 50%;
+			background: rgba(140, 122, 92, 0.2);
+			box-shadow: 46px 32px 0 -8px rgba(140, 122, 92, 0.16), 14px 58px 0 -12px rgba(140, 122, 92, 0.15);
+		}
+		.bamboo {
+			position: absolute;
+			bottom: -20px;
+			width: 14px;
+			height: 64vh;
+			border-radius: 7px 7px 0 0;
+			background: linear-gradient(90deg, #0d2a2b, #1d4e45 45%, #0a2225);
+			transform-origin: bottom center;
+			opacity: 0.72;
+		}
+		.bamboo.b1 { left: 5%; transform: rotate(7deg); height: 78vh; }
+		.bamboo.b2 { left: 10%; transform: rotate(-3deg); height: 60vh; opacity: 0.55; }
+		.bamboo.b3 { left: 15%; transform: rotate(10deg); height: 70vh; opacity: 0.42; }
+		.bamboo.b4 { right: 4%; transform: rotate(-8deg); height: 82vh; opacity: 0.58; }
+		.bamboo.b5 { right: 9%; transform: rotate(3deg); height: 54vh; opacity: 0.42; }
+		.bamboo::before, .bamboo::after {
+			content: "";
+			position: absolute;
+			left: 2px;
+			width: 100%;
+			height: 6px;
+			border-radius: 2px;
+			background: #061417;
+			box-shadow: 0 13vh 0 #061417, 0 26vh 0 #061417, 0 39vh 0 #061417;
+		}
+		.bamboo::before { top: 13vh; }
+		.bamboo::after { top: 39vh; box-shadow: 0 13vh 0 #061417; }
+
+		.frame {
+			position: relative;
+			z-index: 1;
+			width: min(680px, 92vw);
+			padding: clamp(26px, 5vw, 46px) clamp(22px, 5vw, 52px) clamp(22px, 4vw, 36px);
+			border: 1px solid rgba(216, 176, 106, 0.55);
+			border-radius: 6px;
+			background: linear-gradient(155deg, rgba(9, 24, 36, 0.90), rgba(5, 12, 19, 0.88));
+			box-shadow: 0 26px 80px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(245, 224, 175, 0.06);
+			backdrop-filter: blur(4px);
+			animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+		}
+		.frame::before, .frame::after {
+			content: "";
+			position: absolute;
+			width: 18px;
+			height: 18px;
+			border: 1px solid var(--gold);
+			opacity: 0.75;
+		}
+		.frame::before { top: 8px; left: 8px; border-right: 0; border-bottom: 0; }
+		.frame::after { right: 8px; bottom: 8px; border-left: 0; border-top: 0; }
+		@keyframes rise {
+			from { opacity: 0; transform: translateY(14px); }
+			to { opacity: 1; transform: translateY(0); }
+		}
+		.kicker {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			margin: 0 0 10px;
+			color: var(--mist);
+			font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+			font-size: 12px;
+			letter-spacing: 0.34em;
+			text-transform: uppercase;
+		}
+		.kicker::before { content: ""; width: 30px; height: 1px; background: var(--amber); }
+		.seal {
+			position: absolute;
+			top: clamp(20px, 4vw, 34px);
+			right: clamp(20px, 4vw, 38px);
+			display: grid;
+			place-items: center;
+			width: 42px;
+			height: 42px;
+			border: 1px solid rgba(245, 224, 175, 0.65);
+			border-radius: 4px;
+			background: var(--seal);
+			color: #f8e7c2;
+			font-size: 22px;
+			line-height: 1;
+			transform: rotate(3deg);
+			box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+		}
+		h1 {
+			margin: 0;
+			color: var(--gold);
+			font-size: clamp(46px, 8.6vw, 82px);
+			font-weight: 700;
+			letter-spacing: 0.14em;
+			line-height: 1.08;
+			text-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 0 38px rgba(245, 224, 175, 0.16);
+		}
+		.subtitle {
+			margin: 12px 0 0;
+			color: #c9d5d6;
+			font-size: clamp(14px, 2.2vw, 17px);
+			letter-spacing: 0.16em;
+		}
+		.rule {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			margin: 24px 0 22px;
+			color: rgba(245, 224, 175, 0.6);
+			font-size: 12px;
+			letter-spacing: 0.22em;
+		}
+		.rule::before, .rule::after { content: ""; height: 1px; flex: 1; background: linear-gradient(90deg, transparent, rgba(216, 176, 106, 0.5), transparent); }
+		.progress-row {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			gap: 16px;
+			font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+			font-size: 13px;
+			color: var(--mist);
+		}
+		#status-percent {
+			color: var(--gold);
+			font-variant-numeric: tabular-nums;
+			letter-spacing: 0.06em;
+		}
+		.bar {
+			position: relative;
+			height: 6px;
+			margin: 12px 0 0;
+			overflow: hidden;
+			border-radius: 99px;
+			background: rgba(159, 185, 193, 0.14);
+		}
+		#status-progress {
+			position: absolute;
+			inset: 0;
+			width: 0%;
+			border: 0;
+			border-radius: inherit;
+			background: linear-gradient(90deg, #b57746, var(--gold), #fff2d0);
+			box-shadow: 0 0 14px rgba(245, 224, 175, 0.45);
+			transition: width 0.25s ease;
+		}
+		.hints {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 8px 18px;
+			margin: 24px 0 0;
+			padding: 0;
+			list-style: none;
+			color: #a9bcc0;
+			font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+			font-size: 12.5px;
+			line-height: 1.7;
+		}
+		.hints li { display: flex; align-items: center; gap: 7px; }
+		.hints li::before { content: "◆"; color: var(--amber); font-size: 8px; }
+		#status-notice {
+			display: none;
+			margin: 18px 0 0;
+			padding: 14px 16px;
+			border: 1px solid rgba(224, 96, 80, 0.55);
+			border-radius: 5px;
+			background: rgba(91, 38, 44, 0.45);
+			color: #f3d6c8;
+			font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+			font-size: 13px;
+			line-height: 1.7;
+			white-space: pre-wrap;
+		}
+		.retry {
+			display: none;
+			margin-top: 14px;
+			padding: 9px 20px;
+			border: 1px solid rgba(245, 224, 175, 0.55);
+			border-radius: 3px;
+			background: rgba(245, 224, 175, 0.08);
+			color: var(--gold);
+			font: inherit;
+			font-size: 14px;
+			letter-spacing: 0.12em;
+			cursor: pointer;
+		}
+		.retry:hover { background: rgba(245, 224, 175, 0.16); }
+		.footnote {
+			margin: 20px 0 0;
+			color: rgba(159, 185, 193, 0.7);
+			font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+			font-size: 11.5px;
+			line-height: 1.7;
+		}
+		@media (max-width: 560px) {
+			.moon { top: 4%; right: 4%; opacity: 0.55; }
+			.bamboo { display: none; }
+			.seal { width: 34px; height: 34px; font-size: 18px; }
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.frame { animation: none; }
+		}
+	</style>
+	$GODOT_HEAD_INCLUDE
+</head>
+<body>
+	<canvas id="canvas" tabindex="0">
+		你的浏览器不支持 canvas，请使用较新版本的桌面浏览器。
+	</canvas>
+
+	<noscript>需要启用 JavaScript 才能运行《孤刃长夜》。</noscript>
+
+	<div id="loader" role="status" aria-live="polite">
+		<div class="moon" aria-hidden="true"></div>
+		<div class="bamboo b1" aria-hidden="true"></div>
+		<div class="bamboo b2" aria-hidden="true"></div>
+		<div class="bamboo b3" aria-hidden="true"></div>
+		<div class="bamboo b4" aria-hidden="true"></div>
+		<div class="bamboo b5" aria-hidden="true"></div>
+
+		<main class="frame">
+			<span class="seal" aria-hidden="true">刃</span>
+			<p class="kicker">月夜武侠 • 幸存者肉鸽</p>
+			<h1>孤刃长夜</h1>
+			<p class="subtitle">只凭一把孤刃，走过六分钟长夜。</p>
+			<div class="rule">山门灯火将明</div>
+			<div class="progress-row">
+				<span id="status-text">正在搬来月色与刀光…</span>
+				<span id="status-percent">0%</span>
+			</div>
+			<div class="bar" aria-hidden="true"><div id="status-progress"></div></div>
+			<div id="status-notice"></div>
+			<button class="retry" type="button" onclick="window.location.reload()">重新加载</button>
+			<ul class="hints">
+				<li>WASD / 方向键移动</li>
+				<li>自动出招</li>
+				<li>ESC / P 暂停</li>
+				<li>1 / 2 / 3 选择破境机缘</li>
+			</ul>
+			<p class="footnote">首次打开约 41 MB 资源，压缩传输后约 20 MB；之后由浏览器缓存。建议使用桌面版 Chrome、Edge、Firefox 或 Safari；当前为键盘游玩，未适配触屏操作。</p>
+		</main>
+	</div>
+
+	<script src="$GODOT_URL"></script>
+	<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const loader = document.getElementById('loader');
+	const canvas = document.getElementById('canvas');
+	const progressFill = document.getElementById('status-progress');
+	const percentLabel = document.getElementById('status-percent');
+	const statusText = document.getElementById('status-text');
+	const notice = document.getElementById('status-notice');
+	const retryButton = document.querySelector('.retry');
+
+	function showNotice(text) {
+		notice.textContent = text;
+		notice.style.display = 'block';
+		retryButton.style.display = 'inline-block';
+		percentLabel.textContent = '';
+		statusText.textContent = '未能载入';
+		progressFill.parentElement.style.display = 'none';
+		loader.classList.remove('done');
+	}
+
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (missing.length !== 0) {
+		showNotice('当前浏览器缺少运行本游戏所需的能力：\n' + missing.join('\n') + '\n\n请尝试更新浏览器，或改用桌面版 Chrome / Edge / Firefox / Safari。');
+	} else {
+		engine.startGame({
+			onProgress: function (current, total) {
+				if (current > 0 && total > 0) {
+					const percent = Math.max(0, Math.min(100, Math.round((current / total) * 100)));
+					progressFill.style.width = percent + '%';
+					percentLabel.textContent = percent + '%';
+					statusText.textContent = percent >= 100 ? '月已当空，长夜将启…' : '正在搬来月色与刀光…';
+				} else {
+					progressFill.style.width = '35%';
+					percentLabel.textContent = '';
+				}
+			},
+		}).then(function () {
+			loader.classList.add('done');
+			window.setTimeout(function () {
+				if (loader.parentNode) {
+					loader.parentNode.removeChild(loader);
+				}
+			}, 900);
+			canvas.focus();
+		}, function (err) {
+			console.error(err);
+			let detail = err instanceof Error ? err.message : String(err || '未知错误');
+			if (!detail || detail === '[object Object]') {
+				detail = '引擎启动失败，可能是浏览器不支持 WebGL2，或网络中断导致资源未加载完整。';
+			}
+			showNotice('Unable to start Godot\n' + detail + '\n\n请刷新页面重试；若仍失败，请更新浏览器或检查网络。');
+		});
+	}
+}());
+	</script>
+</body>
+</html>
