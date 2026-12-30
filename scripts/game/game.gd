@@ -2,12 +2,25 @@ extends Node2D
 ## 《孤刃长夜》 run controller: spawning, combat callbacks, HUD and overlays.
 ## Everything visual is assembled in code so the game scene stays tiny.
 
-enum State { RUNNING, LEVEL_UP, PAUSED, RESULT }
+enum State { RUNNING, LEVEL_UP, PAUSED, RESULT, DIALOGUE }
 
 const VIEW_W := 1280.0
 const VIEW_H := 720.0
 const MAX_ENEMIES := 130
 const BOSS_HUD_OFFSET := 330.0
+const ULT_MAX := 100.0
+const ULT_PASSIVE_GAIN := 2.4
+const ULT_KILL_GAIN := 8.0
+const ULT_BOSS_GAIN := 20.0
+const ULT_RADIUS := 250.0
+const ULT_DAMAGE := 88.0
+const ULT_DUCK_SECONDS := 1.8
+
+const DIALOGUE_LINES := [
+	{"who": "孤刃客", "text": "血月照山门，今夜的路，比往常更长。"},
+	{"who": "剑中旧影", "text": "听见刀声里的颤音了么？那是月魄在应你。"},
+	{"who": "孤刃客", "text": "孤月斩既成，便让这漫山血衣，见识何为始终。"},
+]
 
 const TITLE_FONT = preload("res://assets/fonts/MaShanZheng-Regular.ttf")
 const BODY_FONT = preload("res://assets/fonts/ZCOOLXiaoWei-Regular.ttf")
@@ -37,6 +50,9 @@ var _boss: Enemy = null
 var _spawn_accum: float = 0.0
 var _queued_level_ups: int = 0
 var _result_victory: bool = false
+var _ultimate_charge: float = 0.0
+var _ult_shown_ready: bool = false
+var _dialogue_index: int = 0
 
 var _ground: ArenaGround
 var _entity_root: Node2D
@@ -70,6 +86,8 @@ var _phase_label: Label
 var _boss_box: VBoxContainer
 var _boss_name_label: Label
 var _boss_bar: ProgressBar
+var _ult_bar: ProgressBar
+var _ult_label: Label
 var _toast_label: Label
 var _hp_color_state: int = -1
 var _last_time_text: String = ""
@@ -97,6 +115,10 @@ var _result_embers_value: Label
 var _result_best_label: Label
 var _result_primary_button: Button
 
+var _dialogue_overlay: Control
+var _dialogue_who_label: Label
+var _dialogue_text_label: Label
+
 
 # ============================================================== lifecycle
 func _ready() -> void:
@@ -112,6 +134,8 @@ func _ready() -> void:
 	_refresh_loadout()
 	_refresh_hud()
 	state = State.RUNNING
+	AudioDirector.begin_run()
+	_refresh_audio_state()
 	_show_toast("夜路已启 • 活下去，直到天明", 3.2)
 
 
@@ -150,12 +174,14 @@ func _build_world() -> void:
 # ================================================================= main loop
 func _process(delta: float) -> void:
 	_update_vignette(delta)
+	_refresh_audio_state()
 	if state != State.RUNNING or player == null or not player.alive:
 		return
 	elapsed += delta
 	_spawn_accum += delta
 	_pool_text_cd = maxf(0.0, _pool_text_cd - delta)
 	_shake = maxf(0.0, _shake - delta)
+	_update_ultimate(delta)
 
 	if player.camera != null:
 		if _shake > 0.0:
@@ -177,6 +203,24 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if state == State.DIALOGUE:
+			if key == KEY_E or key == KEY_SPACE or key == KEY_ENTER or key == KEY_KP_ENTER:
+				_advance_dialogue()
+				get_viewport().set_input_as_handled()
+				return
+			if key == KEY_ESCAPE:
+				_close_dialogue()
+				get_viewport().set_input_as_handled()
+				return
+		elif state == State.RUNNING:
+			if key == KEY_E:
+				_open_dialogue()
+				get_viewport().set_input_as_handled()
+				return
+			if key == KEY_SPACE:
+				_try_cast_ultimate()
+				get_viewport().set_input_as_handled()
+				return
 		if state == State.LEVEL_UP:
 			var idx: int = -1
 			match key:
@@ -197,6 +241,105 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif state == State.PAUSED:
 			_resume_game()
 			get_viewport().set_input_as_handled()
+
+
+# ------------------------------------------------------------- audio & ultimate
+func _refresh_audio_state() -> void:
+	# 每帧把“是否在战斗 / 是否有 Boss”同步给配乐导演，切换只靠分层淡入淡出，不重启播放器。
+	var run_like: bool = state == State.RUNNING or state == State.LEVEL_UP or state == State.PAUSED or state == State.DIALOGUE
+	var boss_alive: bool = _boss != null and is_instance_valid(_boss) and _boss.alive
+	var any_enemy_alive: bool = false
+	if run_like:
+		for e in enemies:
+			if is_instance_valid(e) and e.alive:
+				any_enemy_alive = true
+				break
+	AudioDirector.set_boss_active(run_like and boss_alive)
+	AudioDirector.set_combat_active(run_like and (any_enemy_alive or boss_alive))
+
+
+func _update_ultimate(delta: float) -> void:
+	if _ultimate_charge >= ULT_MAX:
+		return
+	_add_ultimate_charge(ULT_PASSIVE_GAIN * delta)
+
+
+func _add_ultimate_charge(amount: float) -> void:
+	if _ultimate_charge >= ULT_MAX or amount <= 0.0:
+		return
+	_ultimate_charge = minf(ULT_MAX, _ultimate_charge + amount)
+	if _ultimate_charge >= ULT_MAX:
+		AudioDirector.play_sfx("ultimate_ready")
+
+
+func _try_cast_ultimate() -> void:
+	if state != State.RUNNING or player == null or not player.alive:
+		return
+	if _ultimate_charge < ULT_MAX:
+		# 未蓄满时轻点提示音（走 50ms 冷却池），不打断操作。
+		AudioDirector.play_sfx("ui_click", -8.0)
+		return
+	_ultimate_charge = 0.0
+	var origin: Vector2 = player.global_position
+	var damage: float = ULT_DAMAGE * player.damage_mult()
+	# 大招：配乐压低 6dB，持续 1.8 秒；技能音效不受影响（SFX 总线独立）。
+	AudioDirector.play_sfx("ultimate_cast")
+	AudioDirector.duck_for("ultimate", ULT_DUCK_SECONDS)
+	spawn_fx("ring", origin + Vector2(0, -10), {"color": Color("#ffe7a8"), "radius": ULT_RADIUS, "duration": 0.72})
+	spawn_fx("ring", origin + Vector2(0, -10), {"color": Color("#fff6dc"), "radius": ULT_RADIUS * 0.62, "duration": 0.5})
+	spawn_fx("burst", origin + Vector2(0, -10), {"color": Color("#ffe9b0"), "radius": 34.0, "count": 16, "duration": 0.55})
+	_shake = maxf(_shake, 0.34)
+	var hit_any: bool = false
+	for e in enemies:
+		if not is_instance_valid(e) or not e.alive:
+			continue
+		if e.center().distance_to(origin) <= ULT_RADIUS + e.radius:
+			hit_any = true
+			e.take_damage(damage, true)
+	if hit_any:
+		AudioDirector.play_sfx("enemy_hit")
+	_refresh_hud()
+
+
+func _open_dialogue() -> void:
+	if state != State.RUNNING or _dialogue_overlay == null:
+		return
+	state = State.DIALOGUE
+	_dialogue_index = 0
+	_dialogue_overlay.visible = true
+	_refresh_dialogue()
+	# 以“存在即压低”的方式常驻请求，对话关闭时显式释放。
+	AudioDirector.duck_for("dialogue", 3600.0)
+	AudioDirector.play_sfx("dialogue_open")
+
+
+func _advance_dialogue() -> void:
+	if state != State.DIALOGUE:
+		return
+	if _dialogue_index + 1 < DIALOGUE_LINES.size():
+		_dialogue_index += 1
+		_refresh_dialogue()
+		AudioDirector.play_sfx("ui_hover", 6.0)
+	else:
+		_close_dialogue()
+
+
+func _close_dialogue() -> void:
+	if state != State.DIALOGUE:
+		return
+	if _dialogue_overlay != null:
+		_dialogue_overlay.visible = false
+	AudioDirector.release_duck("dialogue")
+	AudioDirector.play_sfx("dialogue_close")
+	state = State.RUNNING
+
+
+func _refresh_dialogue() -> void:
+	if _dialogue_who_label == null or _dialogue_text_label == null:
+		return
+	var line: Dictionary = DIALOGUE_LINES[clampi(_dialogue_index, 0, DIALOGUE_LINES.size() - 1)]
+	_dialogue_who_label.text = str(line["who"])
+	_dialogue_text_label.text = str(line["text"])
 
 
 # ================================================================== spawning
@@ -283,6 +426,7 @@ func _spawn_boss(conf: Dictionary) -> void:
 	_entity_root.add_child(boss)
 	enemies.append(boss)
 	_boss = boss
+	AudioDirector.play_sfx("boss_spawn")
 	var ring_color := Color("#ffc06b") if boss.is_final_boss else Color("#ff7a66")
 	spawn_fx("ring", pos + Vector2(0, -16), {"color": ring_color, "radius": 88.0, "duration": 0.8})
 	_shake = maxf(_shake, 0.22)
@@ -306,12 +450,14 @@ func announce_boss_enrage() -> void:
 	if _boss != null and is_instance_valid(_boss):
 		boss_name = _boss.display_name
 		spawn_fx("ring", _boss.center(), {"color": Color("#ff5a4a"), "radius": 96.0, "duration": 0.8})
+		AudioDirector.set_boss_enraged(true)
+	AudioDirector.play_sfx("boss_enrage")
 	_show_toast("血月当空 • %s 狂暴！" % boss_name, 3.0)
 	_shake = maxf(_shake, 0.3)
 
 
 func play_cast_sfx() -> void:
-	# Placeholder hook: hook up a dash whoosh here when audio assets are added.
+	AudioDirector.play_sfx("boss_cast")
 	if _boss != null and is_instance_valid(_boss):
 		spawn_fx("dust", _boss.center(), {"color": Color("#ff7a66"), "radius": 22.0, "duration": 0.3})
 
@@ -396,6 +542,7 @@ func spawn_player_projectile(kind: String, pos: Vector2, dir: Vector2, params: D
 func spawn_enemy_projectile(pos: Vector2, dir: Vector2, params: Dictionary) -> void:
 	if state != State.RUNNING:
 		return
+	AudioDirector.play_sfx("enemy_cast")
 	_add_projectile("enemy_slash", "enemy", pos, dir, {
 		"damage": float(params.get("damage", 10.0)),
 		"speed": float(params.get("speed", 168.0)),
@@ -433,11 +580,13 @@ func collect_pickup(p: Pickup) -> void:
 		return
 	if p.pickup_type == "heal":
 		player.heal(p.value)
+		AudioDirector.play_sfx("pickup_heal")
 		spawn_fx("sparkle", p.global_position, {"color": Color("#93e493"), "radius": 20.0, "duration": 0.32})
 		spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color("#8fe08a"), "radius": 24.0, "duration": 0.32})
 		spawn_damage_number(player.global_position + Vector2(0, -42), "+%d" % int(round(p.value)), Color("#95e594"), false, 0.8)
 	else:
 		player.add_xp(p.value)
+		AudioDirector.play_sfx("pickup_xp")
 		var col := Color("#ffe08a") if p.rarity == "heaven" else Color("#9fd7ff")
 		spawn_fx("sparkle", p.global_position, {"color": col, "radius": 13.0, "duration": 0.25})
 
@@ -465,8 +614,11 @@ func on_enemy_killed(enemy: Enemy) -> void:
 	kills += 1
 	spawn_fx("burst", enemy.center(), {"color": Color("#ff9a80"), "radius": 18.0, "count": 6, "duration": 0.3})
 	if enemy.is_boss:
+		_add_ultimate_charge(ULT_BOSS_GAIN)
 		_on_boss_killed(enemy)
 	else:
+		_add_ultimate_charge(ULT_KILL_GAIN)
+		AudioDirector.play_sfx("enemy_die")
 		var xp_mult: int = 1 + int(elapsed / 150.0)
 		var value: float = float(enemy.xp_value) * float(xp_mult)
 		var rarity: String = "steel"
@@ -484,6 +636,8 @@ func on_enemy_killed(enemy: Enemy) -> void:
 func _on_boss_killed(boss: Enemy) -> void:
 	if boss == _boss:
 		_boss = null
+	AudioDirector.set_boss_active(false)
+	AudioDirector.play_sfx("boss_die")
 	if boss.is_final_boss:
 		final_boss_dead = true
 	var center: Vector2 = boss.center()
@@ -510,6 +664,10 @@ func _on_boss_killed(boss: Enemy) -> void:
 
 
 func spawn_hit_fx(pos: Vector2, crit: bool, kind: String) -> void:
+	if kind == "venom_pop":
+		AudioDirector.play_sfx("enemy_hit", -3.0)
+	else:
+		AudioDirector.play_sfx("enemy_hit", 2.0 if crit else 0.0)
 	var col := Color("#c6ebff")
 	var radius: float = 15.0
 	var duration: float = 0.25
@@ -556,10 +714,12 @@ func spawn_damage_number(pos: Vector2, text: String, color: Color = Color.WHITE,
 func on_player_hurt(amount: float) -> void:
 	_hit_flash = 1.0
 	_shake = maxf(_shake, 0.2)
+	AudioDirector.play_sfx("player_hurt")
 	spawn_damage_number(player.global_position + Vector2(rng.randf_range(-8.0, 8.0), -40.0), "-%d" % int(round(amount)), Color("#ff7d70"), false, 0.75)
 
 
 func on_player_died() -> void:
+	AudioDirector.play_sfx("player_die")
 	spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color("#ff7a66"), "radius": 54.0, "duration": 0.65})
 	_finish_run(false)
 
@@ -572,6 +732,7 @@ func _on_player_stats_changed() -> void:
 
 func _on_player_leveled_up(count: int) -> void:
 	_queued_level_ups += count
+	AudioDirector.play_sfx("level_up")
 	spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color("#ffe0a0"), "radius": 36.0, "duration": 0.45})
 	_queued_level_ups = maxi(0, _queued_level_ups)
 	_try_open_level_up()
@@ -611,6 +772,7 @@ func _on_upgrade_chosen(choice: Dictionary) -> void:
 		if is_instance_valid(c):
 			c.release_focus()
 	player.apply_upgrade(choice)
+	AudioDirector.play_sfx("upgrade_pick")
 	state = State.RUNNING
 	spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color(choice.get("color", C_GOLD)), "radius": 30.0, "duration": 0.36})
 	_refresh_loadout()
@@ -628,6 +790,7 @@ func _pause_game() -> void:
 	if state != State.RUNNING:
 		return
 	state = State.PAUSED
+	AudioDirector.play_sfx("pause_sfx")
 	_pause_stats_label.text = "存活 %s    •    斩敌 %d    •    境界 第 %d 重" % [GameData.format_time(elapsed), kills, player.level]
 	_pause_overlay.visible = true
 	_pause_resume_button.call_deferred("grab_focus")
@@ -636,6 +799,7 @@ func _pause_game() -> void:
 func _resume_game() -> void:
 	if state != State.PAUSED:
 		return
+	AudioDirector.play_sfx("resume_sfx")
 	_pause_overlay.visible = false
 	if _pause_resume_button != null:
 		_pause_resume_button.release_focus()
@@ -643,11 +807,13 @@ func _resume_game() -> void:
 
 
 func _restart_run() -> void:
+	AudioDirector.end_run()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 
 func _return_to_menu() -> void:
+	AudioDirector.end_run()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/menus/main_menu/main_menu.tscn")
 
@@ -655,6 +821,9 @@ func _return_to_menu() -> void:
 func _finish_run(victory: bool) -> void:
 	if state == State.RESULT:
 		return
+	if _dialogue_overlay != null:
+		_dialogue_overlay.visible = false
+	AudioDirector.end_run()
 	state = State.RESULT
 	_result_victory = victory
 	_levelup_overlay.visible = false
@@ -785,6 +954,7 @@ func _build_ui() -> void:
 	_build_levelup_overlay()
 	_build_pause_overlay()
 	_build_result_overlay()
+	_build_dialogue_overlay()
 
 
 func _build_hud() -> void:
@@ -912,10 +1082,22 @@ func _build_hud() -> void:
 	_passive_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lv.add_child(_passive_row)
 
+	# ---- bottom centre: 孤月斩 gauge (空格释放)
+	_ult_label = _label("", 17, C_MUTED, null, 2)
+	_ult_label.position = Vector2(440, 626)
+	_ult_label.size = Vector2(400, 24)
+	_ult_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud.add_child(_ult_label)
+	_ult_bar = _make_bar(Color("#7c6a3b"), Color("#14110d"), Vector2(320, 8), 4)
+	_ult_bar.position = Vector2(480, 654)
+	_ult_bar.max_value = ULT_MAX
+	_ult_bar.value = 0.0
+	_hud.add_child(_ult_bar)
+
 	# ---- bottom hint
-	var hint := _label("WASD / 方向键  移动    •    ESC / P  暂停", 16, Color(0.78, 0.83, 0.85, 0.78), null, 2)
+	var hint := _label("WASD / 方向键  移动    •    空格 孤月斩    •    E 心绪    •    ESC / P  暂停", 15, Color(0.78, 0.83, 0.85, 0.72), null, 2)
 	hint.position = Vector2(480, 686)
-	hint.size = Vector2(420, 24)
+	hint.size = Vector2(560, 24)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hud.add_child(hint)
 
@@ -1059,6 +1241,21 @@ func _refresh_hud() -> void:
 	if phase_text != _last_phase_text:
 		_last_phase_text = phase_text
 		_phase_label.text = phase_text
+
+	# 孤月斩蓄势条
+	if _ult_bar != null:
+		_ult_bar.value = clampf(_ultimate_charge, 0.0, ULT_MAX)
+		var ready: bool = _ultimate_charge >= ULT_MAX
+		if _ult_label != null:
+			if ready:
+				_ult_label.text = "孤月斩 已就绪  •  空格释放"
+				_ult_label.add_theme_color_override("font_color", Color("#ffe7a8"))
+			else:
+				_ult_label.text = "孤月斩蓄势  %d%%  •  空格释放" % int(round(_ultimate_charge))
+		if ready != _ult_shown_ready:
+			_ult_shown_ready = ready
+			var fill: StyleBoxFlat = _ult_bar.get_meta("fill_style")
+			fill.bg_color = Color("#ffd36b") if ready else Color("#7c6a3b")
 
 
 func _show_toast(text: String, duration: float = 2.4) -> void:
@@ -1356,6 +1553,52 @@ func _build_result_overlay() -> void:
 	to_menu.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	to_menu.pressed.connect(_return_to_menu)
 	box.add_child(to_menu)
+
+
+# --------------------------------------------------------------- dialogue overlay
+func _build_dialogue_overlay() -> void:
+	_dialogue_overlay = Control.new()
+	_dialogue_overlay.name = "DialogueOverlay"
+	_dialogue_overlay.size = Vector2(VIEW_W, VIEW_H)
+	_dialogue_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialogue_overlay.visible = false
+	_ui_root.add_child(_dialogue_overlay)
+
+	var shade := ColorRect.new()
+	shade.color = Color(0.008, 0.015, 0.028, 0.46)
+	shade.position = Vector2(0, 478)
+	shade.size = Vector2(VIEW_W, 242)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialogue_overlay.add_child(shade)
+
+	var panel := _panel(_style(Color(0.03, 0.05, 0.078, 0.95), Color("#c49c5e"), 10, 30, 18, 2))
+	panel.position = Vector2(168, 492)
+	panel.size = Vector2(944, 180)
+	var ps: StyleBoxFlat = panel.get_theme_stylebox("panel")
+	ps.shadow_color = Color(0, 0, 0, 0.5)
+	ps.shadow_size = 16
+	ps.shadow_offset = Vector2(0, 8)
+	_dialogue_overlay.add_child(panel)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(884, 0)
+	box.add_theme_constant_override("separation", 8)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(box)
+	_dialogue_who_label = _label("孤刃客", 27, C_GOLD, TITLE_FONT, 3)
+	box.add_child(_dialogue_who_label)
+	var sep := ColorRect.new()
+	sep.color = Color(0.65, 0.5, 0.32, 0.42)
+	sep.custom_minimum_size = Vector2(0, 1)
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(sep)
+	_dialogue_text_label = _label("", 23, C_PAPER, null, 2)
+	_dialogue_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialogue_text_label.custom_minimum_size = Vector2(884, 50)
+	_dialogue_text_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_dialogue_text_label)
+	var foot := _label("E / 空格 继续    •    Esc 合上心绪", 15, C_MUTED)
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	box.add_child(foot)
 
 
 func _add_stat_row(grid: GridContainer, caption: String, value_color: Color = C_PAPER) -> Label:

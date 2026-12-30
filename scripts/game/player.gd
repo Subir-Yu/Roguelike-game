@@ -6,6 +6,8 @@ extends Node2D
 signal leveled_up(count: int)
 signal stats_changed
 
+const STEP_INTERVAL: float = 0.28
+
 var game: Node = null
 var alive: bool = true
 var hp: float = 100.0
@@ -18,6 +20,7 @@ var passives: Dictionary = {}
 var _timers: Dictionary = {}
 var _ring_phase: float = 0.0
 var _regen_acc: float = 0.0
+var _step_timer: float = 0.0
 var invuln: float = 0.0
 var _hit_flash: float = 0.0
 var _facing_left: bool = false
@@ -196,10 +199,19 @@ func _process(delta: float) -> void:
 		if input_dir.length() > 1.0:
 			input_dir = input_dir.normalized()
 		global_position += input_dir * move_speed() * delta
+		if input_dir.length() > 0.05:
+			# 交替甲/乙两枚足音采样；刚从静止起步时第一步立即落地。
+			_step_timer -= delta
+			if _step_timer <= 0.0:
+				AudioDirector.play_footstep()
+				_step_timer = STEP_INTERVAL
+		else:
+			_step_timer = 0.0
 		_update_animation(input_dir)
 		_update_weapons(delta)
 		_update_regen(delta)
 	else:
+		_step_timer = 0.0
 		_update_animation(Vector2.ZERO)
 
 	# flash and invulnerability flicker
@@ -274,6 +286,7 @@ func _try_fire(id: String, lvl: int) -> bool:
 				"life": 0.9,
 				"hit_radius": 15.0,
 			})
+			AudioDirector.play_weapon_sfx("moon_slash")
 			return true
 		"pear_rain":
 			var target = game.find_nearest_enemy(origin, float(w["range"]))
@@ -292,6 +305,7 @@ func _try_fire(id: String, lvl: int) -> bool:
 					"life": 0.9,
 					"hit_radius": 10.0,
 				})
+			AudioDirector.play_weapon_sfx("pear_rain")
 			return true
 		"moon_ring":
 			var target = game.find_nearest_enemy(origin, float(w["range"]))
@@ -310,6 +324,7 @@ func _try_fire(id: String, lvl: int) -> bool:
 					"hit_radius": 13.0,
 					"spin": 3.5,
 				})
+			AudioDirector.play_weapon_sfx("moon_ring")
 			return true
 		"gourd_venom":
 			var target = game.find_nearest_enemy(origin, float(w["range"]))
@@ -328,5 +343,6 @@ func _try_fire(id: String, lvl: int) -> bool:
 				"drop_duration": float(w["duration"]),
 				"drop_tick": float(w["tick"]),
 			})
+			AudioDirector.play_weapon_sfx("gourd_venom")
 			return true
 	return false

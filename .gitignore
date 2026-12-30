@@ -27,6 +27,7 @@ Exports/
 
 # Dev specific
 .dev_scripts/
+tests/shots/
 
 # Plugin specific
 addons/script-ide/

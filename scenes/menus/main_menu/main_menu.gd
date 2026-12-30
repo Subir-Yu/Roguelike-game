@@ -5,6 +5,7 @@ extends Control
 
 const GAME_SCENE := "res://scenes/game/game.tscn"
 const SETTINGS_PATH := "user://mingyue_settings.cfg"
+const AudioUI = preload("res://scripts/audio/audio_ui.gd")
 const FONT_TITLE := preload("res://assets/fonts/MaShanZheng-Regular.ttf")
 const FONT_BODY := preload("res://assets/fonts/ZCOOLXiaoWei-Regular.ttf")
 const FONT_PIXEL := preload("res://assets/fonts/fusion-pixel-10px-zh_hans.ttf")
@@ -31,6 +32,7 @@ func _ready() -> void:
 	_load_settings()
 	_apply_settings()
 	_build_ui()
+	AudioDirector.start_menu_music()
 	_play_intro()
 
 
@@ -140,6 +142,7 @@ func _make_button(text: String, primary: bool = false, width: float = 340.0) -> 
 		b.add_theme_color_override("font_hover_color", Color("#fff0cf"))
 		b.add_theme_color_override("font_focus_color", Color("#fff0cf"))
 		b.add_theme_color_override("font_pressed_color", C_GOLD)
+	AudioUI.attach(b)
 	return b
 
 
@@ -277,7 +280,7 @@ func _build_ui() -> void:
 	_footer_credit.position = Vector2(86, 676)
 	add_child(_footer_credit)
 
-	var hint := _label("WASD 移动  •  自动出招  •  ESC / P 暂停  •  1–3 择机缘", 16, Color(0.9, 0.84, 0.72, 0.78))
+	var hint := _label("WASD 移动  •  自动出招  •  空格 孤月斩  •  E 对话  •  1–3 择机缘", 16, Color(0.9, 0.84, 0.72, 0.78))
 	hint.position = Vector2(700, 677)
 	hint.size = Vector2(496, 24)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -401,13 +404,14 @@ func _open_settings() -> void:
 	fs_toggle.button_pressed = bool(_settings["fullscreen"])
 	fs_toggle.add_theme_font_size_override("font_size", 20)
 	fs_toggle.toggled.connect(_on_fullscreen_toggled)
+	AudioUI.attach(fs_toggle, false)
 	box.add_child(fs_toggle)
 	var back := _make_button("返 回", true, 260)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(_close_settings)
 	box.add_child(back)
 	box.add_child(_divider())
-	var note := _label("提示：当前骨架暂无音频资源；音量设置会在接入音乐 / 音效后直接生效。", 14, Color(0.66, 0.72, 0.75, 0.85))
+	var note := _label("提示：配乐为六轨实时合成的江湖月夜；兵器、足音、界面与 Boss 音效全部由代码合成，不附带任何音频文件。", 14, Color(0.66, 0.72, 0.75, 0.85))
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(note)

@@ -54,6 +54,19 @@ HOME=/tmp/mingyue_qa_home MINGYUE_SAVE_PATH=/tmp/mingyue_qa_home/progress.cfg \
 
 主场景（主菜单）无窗口运行 120 帧后自动退出；退出码应为 `0`，日志除引擎版本横幅外无 ERROR / WARNING。
 
+## 5. 音频自动化验证
+
+```bash
+"$GODOT" --headless --path . --script tests/test_audio_director.gd
+"$GODOT" --headless --path . --script tests/test_audio_integration.gd
+"$GODOT" --path . --script tests/visual_capture.gd
+```
+
+- `test_audio_director.gd`：离线构建合成音频表与 6 轨配乐，断言 SFX 池 4 通道 / 50ms 冷却、随机变速 ±10% + 音高微调、配乐无缝循环、各层增益、Boss 出现前整首配乐静音、Boss 出现后六轨淡入与击杀后归零、以及压低（duck）独立计时的行为。末行 `AUDIO_TEST_SUMMARY failures=0` 为通过。
+- `test_audio_integration.gd`：加载真实 `game.tscn`，覆盖脚步 / 四武器攻击 / Boss 前探索与杂兵战仅留音效 / 大招与对话压低 6dB / Boss 配乐淡入与狂暴 / 击杀后恢复静音 / 结算回到菜单氛围等 64 项断言；末行 `AUDIO_INTEGRATION_SUMMARY passes=64 failures=0` 为通过。两个脚本都会把 `MINGYUE_SAVE_PATH` 重定向到 `user://qa/` 下的隔离文件并在结束时删除，不会写入真实存档。
+- `visual_capture.gd`：需要图形环境，输出 `tests/shots/game_hud.png`、`game_ult_ready.png`、`game_dialogue.png`、`game_result.png` 供人工核对 HUD 与对话框排版（实际窗口验证使用 Windows + OpenGL）。
+- 这三个脚本也支持 `MINGYUE_SAVE_PATH` 环境变量；如需完全隔离设置，仍建议按前文方式指定临时 `HOME` / 存档路径。
+
 ## 测试钩子说明
 
 - `MINGYUE_SEED`：仅 `scripts/game/game.gd` 开局读取；未设置时正常随机。设置后按字符串哈希固定本局 RNG 种子，用于复现模拟。
