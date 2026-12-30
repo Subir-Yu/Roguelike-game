@@ -31,7 +31,7 @@ RUNNING ──升级┬─> LEVEL_UP ─(选卡，若还有排队升级)→ LEVE
    └─(死亡 / 天明胜利)→ RESULT ─(再战一场)→ reload / (返回山门)→ 主菜单
 ```
 
-状态枚举在 `scripts/game/game.gd` 的 `enum State { RUNNING, LEVEL_UP, PAUSED, RESULT, DIALOGUE }`。`_unhandled_input` 中：仅 `LEVEL_UP` 接受 `↑/↓`、`Enter`、数字键 `1/2/3`，以及升级卡按钮的真实鼠标点击；`RUNNING` / `PAUSED` 接受 `ESC` / `P`；`RUNNING` 中按 `空格` 在能量满时释放大招（未满时只播放提示音），按 `E` 进入对话。对话共 3 句，伴随配乐压低 6 dB 与对话音效。
+状态枚举在 `scripts/game/game.gd` 的 `enum State { RUNNING, LEVEL_UP, PAUSED, RESULT, DIALOGUE }`。`LEVEL_UP` 时：`W / S` 由 `_unhandled_input` 直接切换升级卡焦点（首尾循环，按住可连发）；`↑ / ↓` 与 `Enter` 走 Godot 的按钮焦点系统；数字键 `1/2/3` 直接选卡；升级卡按钮也接受真实鼠标点击与悬停聚焦。`RUNNING` / `PAUSED` 接受 `ESC` / `P`；`RUNNING` 中按 `空格` 在能量满时释放大招（未满时只播放提示音），按 `E` 进入对话。对话共 3 句，伴随配乐压低 6 dB 与对话音效。
 
 ### 大招“孤月斩”
 
@@ -188,7 +188,7 @@ resources/themes/moonlit_blade.tres             项目全局 UI 主题
 
 - 所有对局内实体、HUD、弹窗都由 `game.gd` 在运行时构建，`game.tscn` 本身只有根节点 + 脚本；后续若 UI 复杂化，可拆成独立 PackedScene。
 - 对局状态只存在于当前 `game.gd` 实例；死亡/胜利后由 `MetaProgression.record_run` 写盘，主菜单读 `MetaProgression` 展示记录。
-- 输入映射在 `project.godot`：`move_*`、`pause_game`、`ui_cancel`（ESC）、`ui_accept` 等内置 UI 动作；`game.gd` 另直接读取 `空格`（大招）、`E`（对话）与 `↑/↓/数字键 1-3`（升级卡）。手柄未实测。
+- 输入映射在 `project.godot`：`move_*`、`pause_game`、`ui_cancel`（ESC）、`ui_accept` 等内置 UI 动作；`game.gd` 另直接读取 `空格`（大招）、`E`（对话）、数字键 `1-3` 与升级面板的 `W / S` 焦点切换（方向键的焦点移动与 `Enter` 由按钮焦点系统处理）。手柄未实测。
 - 美术、字体、主题、音频目录：`assets/art`、`assets/fonts`、`resources/themes`、`assets/audio`（音频为运行时合成，该目录仅保留空目录/占位）；全部 SFX/BGM 生成逻辑在 `scripts/audio`。
 - 模板来源：`scenes/menus/main_menu`、`scenes/opening`、`addons/maaack*` 与项目分层约定沿用 Maaack/Godot-Game-Template；`addons/` 内四个插件源码保留但当前**未启用**，运行时无外部插件依赖。
 

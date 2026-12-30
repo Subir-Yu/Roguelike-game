@@ -66,8 +66,8 @@ export MINGYUE_QA_OUT="$QA/shots"
 ```
 
 - 必须先用第 0 节设置 `MINGYUE_SAVE_PATH` 与 `MINGYUE_SETTINGS_PATH`（或 POSIX 的 `/tmp/` 隔离 `HOME`）。缺少隔离环境时退出码为 2，并打印 `REFUSED`。
-- 内容：真实窗口、合成鼠标 / 键盘事件，依次验证：主菜单加载 → 打开设置 → 调主音量并自动保存 → 关闭设置 → 点击开始进入对局 → `ESC` 暂停 / 恢复 → `P` 暂停 / 恢复 → 升级面板出现三张卡 → 鼠标点击第二张卡且角色属性实际变化 → 暂停菜单点“重新开始”回到全新对局 → 失败结算与存档写入 → “再战一场” → 胜利结算 → “返回山门”回主菜单，且累计记录为 2 局 / 1 胜。
-- 本轮实测：**25 项 PASS，0 FAIL**，`FLOW_FAILURES=0`，退出码 0，无 ERROR / WARNING。
+- 内容：真实窗口、合成鼠标 / 键盘事件，依次验证：主菜单加载 → 打开设置 → 调主音量并自动保存 → 关闭设置 → 点击开始进入对局 → `ESC` 暂停 / 恢复 → `P` 暂停 / 恢复 → 升级面板出现三张卡 → 鼠标点击第二张卡且角色属性实际变化 → 再次升级，验证 `S` 将焦点下移、`W` 将焦点上移，再按 `S` 选中第二张卡并用 `Enter` 确认且属性实际变化 → 暂停菜单点“重新开始”回到全新对局 → 失败结算与存档写入 → “再战一场” → 胜利结算 → “返回山门”回主菜单，且累计记录为 2 局 / 1 胜。
+- 本轮实测：**29 项 PASS，0 FAIL**，`FLOW_FAILURES=0`，退出码 0，无 ERROR / WARNING。
 - 截图输出到 `MINGYUE_QA_OUT`（本轮为 `flow_settings.png`、`flow_pause.png`、`flow_levelup.png`、`flow_result_defeat.png`、`flow_result_victory.png`、`flow_menu_after.png`）；未设置时输出到 `user://qa/`。没有 `MINGYUE_QA_OUT` 时不会写入 `docs/screenshots`。
 - 每次重跑前清空临时 QA 目录；脚本断言累计局数为 2。脚本带 130 秒看门狗，超时会打印 `WATCHDOG_TIMEOUT` 并以 1 退出。
 - 要求桌面会话（Windows / macOS / Linux 的图形环境）；无桌面环境时只跑第 1 节，或跳过此脚本。

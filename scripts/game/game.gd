@@ -203,6 +203,14 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# 升级面板的 W/S 没有映射到 ui_up/ui_down，不会自动驱动按钮焦点；这里显式切换。
+	# 方向键与 Enter 仍交给 Godot 的焦点/按钮系统处理，避免同一按键被触发两次。
+	if event is InputEventKey and event.pressed and state == State.LEVEL_UP:
+		var nav_key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if nav_key == KEY_W or nav_key == KEY_S:
+			_move_level_up_focus(-1 if nav_key == KEY_W else 1)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		if state == State.DIALOGUE:
@@ -811,6 +819,26 @@ func _populate_level_up() -> void:
 	_levelup_overlay.visible = true
 	if _active_cards.size() > 0:
 		_active_cards[0].call_deferred("grab_focus")
+
+
+func _move_level_up_focus(direction: int) -> void:
+	if _active_cards.is_empty():
+		return
+	var current: int = -1
+	for i in range(_active_cards.size()):
+		var card = _active_cards[i]
+		if is_instance_valid(card) and card.has_focus():
+			current = i
+			break
+	var next_index: int = current + direction
+	if current < 0:
+		next_index = 0 if direction > 0 else _active_cards.size() - 1
+	elif next_index < 0:
+		next_index = _active_cards.size() - 1
+	elif next_index >= _active_cards.size():
+		next_index = 0
+	if is_instance_valid(_active_cards[next_index]):
+		_active_cards[next_index].grab_focus()
 
 
 func _on_upgrade_chosen(choice: Dictionary) -> void:

@@ -38,11 +38,7 @@ func _find_button(node: Node, text: String) -> Button:
 
 func _click(c: Control) -> void:
 	var pos: Vector2 = c.get_global_rect().get_center()
-	var mm := InputEventMouseMotion.new()
-	mm.position = pos
-	mm.global_position = pos
-	root.push_input(mm)
-	await process_frame
+	await _move_mouse(pos)
 	var down := InputEventMouseButton.new()
 	down.button_index = MOUSE_BUTTON_LEFT
 	down.pressed = true
@@ -59,6 +55,20 @@ func _click(c: Control) -> void:
 	root.push_input(up)
 	await process_frame
 	await process_frame
+
+func _move_mouse(pos: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = pos
+	mm.global_position = pos
+	root.push_input(mm)
+	await process_frame
+
+func _focused_card_index(game_ref) -> int:
+	for i in range(game_ref._active_cards.size()):
+		var card = game_ref._active_cards[i]
+		if is_instance_valid(card) and card.has_focus():
+			return i
+	return -1
 
 func _key(code: int) -> void:
 	var ev := InputEventKey.new()
@@ -171,6 +181,31 @@ func _run() -> void:
 		print("PICKED card 2: %s/%s ; state after click=%d" % [str(picked.get("kind", "")), str(picked.get("name", "")), game.state])
 		_check(sig_after != sig_before and game.state == game.State.RUNNING, "real mouse click on level-up card applied: %s" % str(picked.get("name", "")))
 
+	# ---- 第二次升级：W/S 切换卡片焦点，Enter 确认当前高亮卡
+	await _move_mouse(Vector2(8, 8))
+	game._queued_level_ups = 0
+	game.player.xp = 0.0
+	game.player.add_xp(game.player.xp_to_next + 1.0)
+	await process_frame
+	await create_timer(0.25).timeout
+	_check(game.state == game.State.LEVEL_UP and game._active_cards.size() >= 2, "second level-up opens for W/S keyboard test")
+	var focus0: int = _focused_card_index(game)
+	await _key(KEY_S)
+	var focus_s: int = _focused_card_index(game)
+	_check(focus0 == 0 and focus_s == 1, "S moves upgrade card focus down (%d -> %d)" % [focus0, focus_s])
+	await _key(KEY_W)
+	var focus_w: int = _focused_card_index(game)
+	_check(focus_w == 0, "W moves upgrade card focus up (%d -> %d)" % [focus_s, focus_w])
+	if focus_w == 0 and game._active_cards.size() >= 2:
+		await _key(KEY_S)
+		var picked_kb: Dictionary = game._active_choices[1]
+		var sig_before_kb: String = str(game.player.weapons) + str(game.player.passives) + "hp=%.1f/%.1f,xp=%.1f" % [game.player.hp, game.player.max_hp(), game.player.xp]
+		await _key(KEY_ENTER)
+		await create_timer(0.25).timeout
+		var sig_after_kb: String = str(game.player.weapons) + str(game.player.passives) + "hp=%.1f/%.1f,xp=%.1f" % [game.player.hp, game.player.max_hp(), game.player.xp]
+		print("PICKED keyboard card 2: %s/%s ; state after Enter=%d" % [str(picked_kb.get("kind", "")), str(picked_kb.get("name", "")), game.state])
+		_check(sig_after_kb != sig_before_kb and game.state == game.State.RUNNING, "W/S selection + Enter applied card 2: %s" % str(picked_kb.get("name", "")))
+
 	# ---- 暂停菜单 → 重新开始
 	await _key(KEY_ESCAPE)
 	await create_timer(0.2).timeout
@@ -230,4 +265,7 @@ func _finish() -> void:
 	if failures.size() > 0:
 		print("FAILED: " + " | ".join(failures))
 	print("QA_OUT=" + out_dir)
+	# 给 queue_free 的升级卡与场景节点留出释放帧，避免退出瞬间误报 ObjectDB 泄漏。
+	await process_frame
+	await process_frame
 	quit(0 if failures.is_empty() else 1)
