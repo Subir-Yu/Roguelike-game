@@ -61,6 +61,23 @@ func _draw() -> void:
 	var pp: Vector2 = player.global_position
 	var scale_f: float = rr / WORLD_RANGE
 
+	# ---- 竹夜地图：河道与横跨木桥（只画进雷达圆内的部分）
+	if str(game.get("stage_id")) == "bamboo_night":
+		var river_r: float = GameData.RIVER_VISUAL_HALF * scale_f
+		var wy: float = floor((pp.y - WORLD_RANGE) / 36.0) * 36.0
+		while wy <= pp.y + WORLD_RANGE:
+			var rel_r: Vector2 = Vector2(GameData.river_x(wy) - pp.x, wy - pp.y) * scale_f
+			if rel_r.length() <= rr - 2.0:
+				draw_circle(c + rel_r, river_r, Color(0.16, 0.42, 0.52, 0.75))
+			wy += 36.0
+		for by in GameData.bridges_in_range(pp.y - WORLD_RANGE, pp.y + WORLD_RANGE):
+			var rel_b: Vector2 = Vector2(GameData.river_x(by) - pp.x, by - pp.y) * scale_f
+			if rel_b.length() <= rr - 6.0:
+				var half_b: float = GameData.BRIDGE_HALF_LENGTH * scale_f
+				var br := Rect2(c + rel_b - Vector2(half_b, 1.6), Vector2(half_b * 2.0, 3.2))
+				draw_rect(br, Color(0.86, 0.68, 0.42, 0.98))
+				draw_rect(br, Color(0.22, 0.14, 0.08, 0.95), false, 1.0)
+
 	# ---- 实体障碍/可破坏物
 	var stele_pos: Vector2 = Vector2.INF
 	var stele_name: String = "古石碑"

@@ -1,5 +1,5 @@
 extends SceneTree
-## 无人值守整局模拟：60 FPS 固定步长 + 3 倍速，跑完 12 分钟流程。
+## 无人值守整局模拟：60 FPS 固定步长 + 3 倍速，跑完 30 分钟流程（约 36000 帧）。
 ## 用法（在项目根目录）：
 ##   HOME=/tmp/mingyue_test MINGYUE_SAVE_PATH=/tmp/mingyue_test/progress.cfg \
 ##     godot --headless --path . --fixed-fps 60 --script tests/sim_full_run.gd
@@ -142,7 +142,7 @@ func _run() -> void:
 	var stuck_frames: int = 0
 	var dirs := [Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1)]
 	_set_move(dirs[0])
-	while frame < 17000:
+	while frame < 37800:
 		await process_frame
 		frame += 1
 		if game.state == game.State.RESULT:
@@ -197,7 +197,7 @@ func _run() -> void:
 		if game.elapsed - last_report >= 10.0 or game.elapsed < last_report:
 			last_report = game.elapsed
 			print("T %.1f hp %.0f/%.0f lvl %d xp_total %.0f kills %d coins %d enemies %d proj %d pickups %d pools %d boss %s hurt_by=%s phase_hud=[%s]" % [game.elapsed, game.player.hp, game.player.max_hp(), game.player.level, _total_xp(game.player.level, game.player.xp), game.kills, game.coins, game.enemies.size(), game.projectiles.size(), game.pickups.size(), game.pools.size(), (str(game._boss.display_name) + ":" + str(int(game._boss.hp)) if game._boss != null else "-"), str(game.player.last_damage_source), game._phase_label.text])
-		if frame > 15800:
+		if frame > 36900:
 			print("TIMEOUT")
 			break
 	_set_move(Vector2.ZERO)

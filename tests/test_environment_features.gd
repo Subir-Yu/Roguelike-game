@@ -1,0 +1,120 @@
+extends SceneTree
+## 第一关环境与 30 分钟长局回归：时长 / 远程怪权重 / 弹幕上限 / 河流与木桥通行 / 房屋箱体。
+## 用法：godot --headless --path . --script tests/test_environment_features.gd
+
+var _passes: int = 0
+var _fails: int = 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _ok(cond: bool, label: String) -> void:
+	print(("PASS  " if cond else "FAIL  ") + label)
+	if not cond:
+		_fails += 1
+	_passes += 1
+
+
+func _run() -> void:
+	var isolated_save := ProjectSettings.globalize_path("user://qa/test_env_features.cfg")
+	DirAccess.make_dir_recursive_absolute(isolated_save.get_base_dir())
+	OS.set_environment("MINGYUE_SAVE_PATH", isolated_save)
+	OS.set_environment("MINGYUE_STAGE", "bamboo_night")
+	OS.set_environment("MINGYUE_CHARACTER", "swordsman")
+	var game = load("res://scenes/game/game.tscn").instantiate()
+	root.add_child(game)
+	for i in range(8):
+		await process_frame
+
+	_ok(GameData.RUN_DURATION == 1800.0, "RUN_DURATION = 1800 秒（30 分钟）")
+	_ok(GameData.FINAL_BOSS_TIME == 1620.0, "终局 Boss 在 27:00 现身")
+	var schedule: Array = GameData.stage_boss_schedule("bamboo_night")
+	_ok(float(schedule[schedule.size() - 1]["time"]) == GameData.FINAL_BOSS_TIME, "Boss 表末位时间与终局时间一致")
+	var phases: Array = GameData.PHASES
+	_ok(float(phases[phases.size() - 1]["end"]) == GameData.RUN_DURATION, "阶段表覆盖到 30:00")
+
+	# 后期远程怪占比显著降低（山匪/刺客/武僧/护院/寒符 权重合计为 1；武僧与寒符为远程）
+	for phase in ["peak", "dawn"]:
+		var bw: Dictionary = GameData.stage_enemy_weights("bamboo_night", phase, 1700.0)
+		var ranged: float = float(bw.get("hexer", 0.0)) + float(bw.get("monk", 0.0))
+		_ok(ranged <= 0.121, "%s 远程怪权重 %.2f <= 0.12" % [phase, ranged])
+	for phase in ["peak", "dawn"]:
+		var fw: Dictionary = GameData.stage_enemy_weights("iron_foundry", phase, 1700.0)
+		_ok(float(fw.get("arc_weaver", 0.0)) <= 0.08, "赤炉机坊 %s 电弧术士权重 <= 0.08" % phase)
+	var storm: Dictionary = {}
+	for mv in GameData.ENEMIES["boss_lord"]["moves"]:
+		if str(mv.get("id", "")) == "blade_storm":
+			storm = mv
+	_ok(int(storm.get("count", 99)) == 8, "血衣宗主环射弹数降为 8")
+
+	game.elapsed = 0.0
+	var cap0: int = game._enemy_projectile_cap()
+	game.elapsed = 1750.0
+	var cap_late: int = game._enemy_projectile_cap()
+	_ok(cap0 == 10 and cap_late == 24, "敌方弹幕上限随时间 10 -> 24（原 70）")
+
+	# 河流：非桥位置被推回岸，桥面可东西横渡，护栏处夹回桥面。
+	var ry: float = 400.0
+	var rx: float = GameData.river_x(ry)
+	var pushed: Vector2 = game.resolve_entity_collision(Vector2(rx, ry), 13.0)
+	_ok(absf(pushed.x - rx) >= GameData.RIVER_SOLID_HALF + 13.0 - 0.05, "河心实体被推回岸上")
+	_ok(absf(pushed.y - ry) < 0.05, "推回岸边时不会瞬移纵向")
+	var by: float = GameData.nearest_bridge_y(400.0)
+	var brx: float = GameData.river_x(by)
+	_ok(game.resolve_entity_collision(Vector2(brx, by), 13.0).distance_to(Vector2(brx, by)) < 0.01, "桥面中心自由通行")
+	var at_edge: Vector2 = game.resolve_entity_collision(Vector2(brx, by + 26.0), 13.0)
+	_ok(absf(at_edge.y - (by + GameData.BRIDGE_WALK_HALF_WIDTH)) < 0.05, "桥面外侧护栏夹回桥面")
+	var p: Vector2 = Vector2(brx - 150.0, by)
+	for i in range(170):
+		p = game.resolve_entity_collision(p + Vector2(2.0, 0.0), 13.0)
+	_ok(p.x > brx + 140.0, "沿桥从西岸走到东岸 (x=%.1f)" % p.x)
+	var p2: Vector2 = Vector2(rx - 150.0, ry)
+	for i in range(200):
+		p2 = game.resolve_entity_collision(p2 + Vector2(2.0, 0.0), 13.0)
+	_ok(p2.x <= rx - GameData.RIVER_SOLID_HALF - 13.0 + 0.05, "远离桥处无法涉水过河（被挡在西岸）")
+	_ok(GameData.bridges_in_range(0.0, 1800.0).size() >= 3, "沿河每隔 640px 有桥，30 分钟纵深内至少 3 座")
+
+	# 跨河刷怪：玩家在西侧时，对岸的刷怪点应镜像回西侧。
+	game.player.global_position = Vector2(GameData.river_x(ry) - 220.0, ry)
+	var aligned: Vector2 = game._align_spawn_to_player_side(Vector2(GameData.river_x(ry) + 180.0, ry))
+	_ok(aligned.x < GameData.river_x(ry), "对岸刷怪点被改到玩家一侧")
+	var aligned_center: Vector2 = game._align_spawn_to_player_side(Vector2(GameData.river_x(ry) + 8.0, ry))
+	_ok(aligned_center.x <= GameData.river_x(ry) - GameData.RIVER_SOLID_HALF - 2.0 + 0.01, "落在河面内的刷怪点也被改到玩家一侧")
+
+	# 房屋：AI 贴图已加载，实体碰撞为覆盖整栋屋身的箱体，不可穿过。
+	var hut = null
+	for ob in game.obstacles:
+		if is_instance_valid(ob) and ob.kind == "hut":
+			hut = ob
+			break
+	_ok(hut != null, "初始区域生成竹屋")
+	if hut != null:
+		var rect: Rect2 = game._ob_box_rect(hut)
+		var variant: int = int(hut.data.get("hut_variant", 0))
+		var tex: Texture2D = ArtRegistry.texture("environment/hut_%d" % variant, "res://assets/art/ai_generated/environment/hut_%d.png" % variant)
+		_ok(tex != null, "竹屋使用 AI 贴图 hut_%d" % variant)
+		_ok(hut.solid and hut.box_half.x >= 30.0 and hut.box_half.y >= 40.0, "竹屋为实体箱体 box_half=%s" % str(hut.box_half))
+		var center: Vector2 = rect.get_center()
+		var res: Vector2 = game.resolve_entity_collision(center, 13.0)
+		var out_x: bool = absf(res.x - center.x) >= rect.size.x * 0.5 + 13.0 - 0.1
+		var out_y: bool = absf(res.y - center.y) >= rect.size.y * 0.5 + 13.0 - 0.1
+		_ok(out_x or out_y, "房屋中心实体被箱体推出")
+		var up: Vector2 = Vector2(center.x, rect.end.y + 90.0)
+		for i in range(80):
+			up = game.resolve_entity_collision(up + Vector2(0.0, -2.0), 13.0)
+		_ok(up.y >= rect.end.y + 13.0 - 0.1, "自下而上走被屋基挡住 (y=%.1f)" % up.y)
+		var side: Vector2 = Vector2(rect.position.x - 90.0, center.y)
+		for i in range(90):
+			side = game.resolve_entity_collision(side + Vector2(2.0, 0.0), 13.0)
+		_ok(side.x <= rect.position.x - 13.0 + 0.1, "自左向右走被屋子侧墙挡住 (x=%.1f)" % side.x)
+		# 从屋顶上方往下走也会被挡住，不能从屋身上「走上去」。
+		var over: Vector2 = Vector2(center.x, rect.position.y - 60.0)
+		for i in range(80):
+			over = game.resolve_entity_collision(over + Vector2(0.0, 2.0), 13.0)
+		_ok(over.y <= rect.position.y - 13.0 + 0.1, "从屋顶上方走过去被挡住（y=%.1f）" % over.y)
+
+	_ok(game._ground._river_layer != null and game._ground._bridge_layer != null, "河面着色器层与木桥层已创建")
+	print("ENV_FEATURES_SUMMARY passes=%d failures=%d" % [_passes, _fails])
+	quit(0 if _fails == 0 else 1)

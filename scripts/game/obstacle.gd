@@ -7,7 +7,8 @@ extends Node2D
 ##   freeze→ 冰封迟滞（全场敌人短暂凝滞）
 ##   curse → 秽气翻涌（8 秒内怪潮更密）
 ##   relic → 石碑碎裂，掉落招募令（可在侠客录招募新侠客）
-## 位置 origin 即碰撞圆心。视觉全部程序绘制，风格随主题切换。
+## 圆形障碍以 origin 为碰撞圆心；房屋等大型建筑可改用带偏移的轴对齐箱体碰撞。
+## 第一张地图的房屋使用 AI 绘制的像素贴图，其余障碍保持程序绘制并随主题切换。
 
 var game: Node = null
 var kind: String = "rock"
@@ -19,6 +20,8 @@ var destructible: bool = false
 var max_hp: float = 1.0
 var hp: float = 1.0
 var radius: float = 22.0
+var box_half: Vector2 = Vector2.ZERO
+var box_offset: Vector2 = Vector2.ZERO
 var alive: bool = true
 var data: Dictionary = {}
 
@@ -37,7 +40,12 @@ func setup(game_ref: Node, kind_id: String, pos: Vector2, params: Dictionary = {
 	_seed = int(params.get("seed", absi(hash("%s|%d|%d" % [kind, int(pos.x), int(pos.y)]))))
 	match kind:
 		"hut":
-			radius = 30.0
+			# 贴图 92x100，底边中心对齐地面基点 local (0,17)；碰撞箱覆盖整座屋体与屋檐投影。
+			# 世界坐标：节点位于屋基上方 17px，箱体中心在屋基上方 49px，纵向范围屋基上方 99px 到下方 1px。
+			radius = 42.0
+			box_half = Vector2(38.0, 50.0)
+			box_offset = Vector2(0.0, -32.0)
+			data["hut_variant"] = absi(_seed) % 3
 			solid = true
 			destructible = false
 			display_name = "竹屋"
@@ -149,6 +157,18 @@ func _draw_shadow(width: float, depth: float = 0.36) -> void:
 
 func _draw_hut() -> void:
 	var base := Vector2(0.0, 17.0)
+	var variant: int = int(data.get("hut_variant", absi(_seed) % 3))
+	var tex: Texture2D = ArtRegistry.texture("environment/hut_%d" % variant, "res://assets/art/ai_generated/environment/hut_%d.png" % variant)
+	if tex != null:
+		# 柔和的接地阴影 + AI 像素茅屋 / 青瓦屋贴图（已安全去掉洋红底）。
+		_ellipse(base + Vector2(0.0, 3.0), Vector2(43.0, 12.0), Color(0, 0, 0, 0.42))
+		var size: Vector2 = tex.get_size()
+		draw_texture(tex, Vector2(base.x - size.x * 0.5, base.y - size.y))
+		return
+	_draw_hut_procedural(base)
+
+
+func _draw_hut_procedural(base: Vector2) -> void:
 	_ellipse(base + Vector2(0.0, 8.0), Vector2(38.0, 13.0), Color(0, 0, 0, 0.34))
 	var w: float = 56.0
 	var h: float = 34.0

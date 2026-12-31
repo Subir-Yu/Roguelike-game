@@ -21,17 +21,18 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 
 ## 1. 脚本一览与当前结果
 
-| 脚本 | 类型 | 当前结果（2026-12-31 侠客 AI 立绘 / 专属兵器图谱 / 主菜单 AI 背景与侠客录改版后重跑） |
+| 脚本 | 类型 | 当前结果（2026-12-31 深夜：30 分钟长局 / 远程怪减量 / 弹幕上限 / 河桥与实体房屋后重跑） |
 | :--- | :--- | :--- |
-| `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **47 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
-| `tests/test_boss_telegraph.gd` | Boss 数据驱动招式 / 地面预警 / 走位躲避，headless | **42 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **49 PASS / 0 FAIL**，退出码 0（30 分钟排期断言已更新） |
+| `tests/test_boss_telegraph.gd` | Boss 数据驱动招式 / 地面预警 / 走位躲避，headless | **43 PASS / 0 FAIL**，退出码 0（Boss 气血 2400/10000/42000、排期 420/960/1620 断言已更新） |
 | `tests/test_stele_minimap.gd` | 石碑 / 招募令 / 迷你地图，headless | **45 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_roster_art.gd` | 侠客专属美术回归（四名侠客 AI 立绘 / 专属兵器图谱 / 像素帧与图标回退），headless | **38 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_meta_progression.gd` | 局外逻辑 + 存档读写，headless | **49 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 单独重跑） |
-| `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 隔离存档重跑） |
 | `tests/test_touch_adaptation.gd` | 触屏 / 桌面双模式输入与提示适配，headless | `MINGYUE_TOUCH=1`：**63 PASS / 0 FAIL**；`MINGYUE_TOUCH=0`：**37 PASS / 0 FAIL**；退出码 0（2026-12-31 重跑） |
-| `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | 侠客 AI 立绘 / 专属兵器图谱 / 主菜单 AI 背景后重跑（无对局逻辑改动），4 组 seed 1 并发结果与上次逐项一致：孤刀客·竹影血夜 `victory=false` 274.17s 阵亡 kills=1618 level=22 coins=78（`hurt_by=enemy_shot`，`SIM_EXIT=1`）；夜枭·赤炉机坊 720.02s 通关 kills=8191 / 41 级 / 503 钱；绯月剑姬·赤炉机坊 720.02s 通关 kills=8137 / 42 级 / 444 钱；铁山客·赤炉机坊 720.02s 通关 kills=10223 / 43 级 / 649 钱。均 `COINS_PERSISTED=true` |
+| `tests/test_environment_features.gd` | 环境与节奏新特性回归（30 分钟局、远程权重、弹幕上限、河桥通行、房屋实体、AI 素材），headless | **27 PASS / 0 FAIL**，退出码 0（2026-12-31 新增） |
+| `tests/sim_full_run.gd` | 整局机器人模拟（默认 1800 秒 / 30 分钟），headless 固定步长 | 30 分钟 `bamboo_night / swordsman` seed 1 通关：`victory=true` 1800.02s kills=28614 coins=1244 level=67，6 把神兵全部成型（最后一件约 1191.5s），`COINS_PERSISTED=true`，`SIM_EXIT=0` |
 | `tests/gui_smoke.gd` | 真实窗口鼠标 / 键盘 GUI 流程 | `FLOW_FAILURES=0`，退出码 0，6 张流程截图（2026-12-31 重跑） |
 | `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 江湖状态 / 修行阁 / 侠客录流程 | **236 PASS / 0 FAIL**，退出码 0，15 张截图（2026-12-31 侠客录 AI 美术改版后重跑） |
 | `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/`（2026-12-31 Boss 动作强化后重跑；Boss 出场提示卡已显示 AI 立绘） |
@@ -123,7 +124,7 @@ MINGYUE_TOUCH=0 MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg path/to/Godot --headless 
 
 在 Web 构建（`build/web/`，自定义 `web/shell.html`）上还做了 Chromium 实测（本仓库测试不自动启动浏览器）：桌面 1908×934（键盘 `Enter` 开始对局、键盘焦点在 canvas）、手机模拟 390×844 竖屏（页面给出「请横屏游玩 / 将手机横置，即可继续夜行 / 画面已按横屏布局呈现」提示，画面按横屏布局旋转呈现，对局自动暂歇且提示层拦截误触）与 844×390 横屏触屏（摇杆拖动移动走位、点「心绪」开对话、点「继续」推进、点「暂歇」打开暂停面板、点「继续前行」恢复、点「孤月斩 / 绝技」未蓄满时显示蓄势提示；满能量释放与升级卡片点选由本文脚本的触屏模式 headless 断言覆盖）；由竖流转为横屏后对局自动恢复。见 `docs/WEB_DEPLOY.md` 的「触屏 / 移动端适配」一节。
 
-### `sim_full_run.gd` —— 12 分钟整局模拟（支持 `MINGYUE_STAGE` / `MINGYUE_CHARACTER` 指定关卡与角色，仅测试内存不写存档）
+### `sim_full_run.gd` —— 30 分钟整局模拟（支持 `MINGYUE_STAGE` / `MINGYUE_CHARACTER` 指定关卡与角色，仅测试内存不写存档）
 
 ```powershell
 & $godot --headless --path . --fixed-fps 60 --script tests/sim_full_run.gd

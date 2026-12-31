@@ -162,14 +162,18 @@ func _run() -> void:
 	_anchor = p.global_position
 
 	# ================================================== 1. 数据：六位 Boss 与血量
-	_ok(is_equal_approx(float(GameData.BOSS_SCHEDULE[0]["hp"]), 1150.0)
-		and is_equal_approx(float(GameData.BOSS_SCHEDULE[1]["hp"]), 3000.0)
-		and is_equal_approx(float(GameData.BOSS_SCHEDULE[2]["hp"]), 8400.0),
-		"竹林三位 Boss 血量提升为 1150 / 3000 / 8400")
-	_ok(is_equal_approx(float(GameData.BOSS_SCHEDULE_FOUNDRY[0]["hp"]), 1150.0)
-		and is_equal_approx(float(GameData.BOSS_SCHEDULE_FOUNDRY[1]["hp"]), 3000.0)
-		and is_equal_approx(float(GameData.BOSS_SCHEDULE_FOUNDRY[2]["hp"]), 8400.0),
-		"机坊三位 Boss 血量与竹林对齐（1150 / 3000 / 8400）")
+	_ok(is_equal_approx(float(GameData.BOSS_SCHEDULE[0]["hp"]), 2400.0)
+		and is_equal_approx(float(GameData.BOSS_SCHEDULE[1]["hp"]), 10000.0)
+		and is_equal_approx(float(GameData.BOSS_SCHEDULE[2]["hp"]), 42000.0),
+		"竹林三位 Boss 血量按 30 分钟长局调整为 2400 / 10000 / 42000")
+	_ok(is_equal_approx(float(GameData.BOSS_SCHEDULE_FOUNDRY[0]["hp"]), 2400.0)
+		and is_equal_approx(float(GameData.BOSS_SCHEDULE_FOUNDRY[1]["hp"]), 10000.0)
+		and is_equal_approx(float(GameData.BOSS_SCHEDULE_FOUNDRY[2]["hp"]), 42000.0),
+		"机坊三位 Boss 血量与竹林对齐（2400 / 10000 / 42000）")
+	_ok(is_equal_approx(float(GameData.BOSS_SCHEDULE[0]["time"]), 420.0)
+		and is_equal_approx(float(GameData.BOSS_SCHEDULE[1]["time"]), 960.0)
+		and is_equal_approx(float(GameData.BOSS_SCHEDULE[2]["time"]), GameData.FINAL_BOSS_TIME),
+		"竹林 Boss 排期为 07:00 / 16:00 / 27:00")
 	var hp_match: bool = true
 	for kind in BOSS_KINDS:
 		var c: Dictionary = GameData.ENEMIES.get(kind, {})
@@ -386,8 +390,8 @@ func _run() -> void:
 	_game._spawn_boss(GameData.BOSS_SCHEDULE[0])
 	await process_frame
 	var spawned = _game._boss
-	_ok(spawned != null and spawned.is_boss and is_equal_approx(spawned.max_hp, 1150.0),
-		"真实 _spawn_boss 生成竹林首位 Boss（1150 血）")
+	_ok(spawned != null and spawned.is_boss and is_equal_approx(spawned.max_hp, 2400.0),
+		"真实 _spawn_boss 生成竹林首位 Boss（2400 血）")
 	var saw_telegraph: bool = false
 	var waited: float = 0.0
 	while waited < 2.4 and is_instance_valid(spawned):

@@ -293,35 +293,53 @@ func _run() -> void:
 	# ---------------------------------------------------- 6) 难度曲线：阶段 / 夜雾 / 新兵种 / 破境馈赠
 	var phase_ok: bool = (
 		str(GameData.phase_for(0.0)["id"]) == "dusk"
-		and str(GameData.phase_for(119.9)["id"]) == "dusk"
-		and str(GameData.phase_for(120.0)["id"]) == "climb"
-		and str(GameData.phase_for(360.0)["id"]) == "surge"
-		and str(GameData.phase_for(600.0)["id"]) == "peak"
-		and str(GameData.phase_for(660.0)["id"]) == "dawn"
-		and str(GameData.phase_for(719.0)["id"]) == "dawn"
+		and str(GameData.phase_for(299.9)["id"]) == "dusk"
+		and str(GameData.phase_for(300.0)["id"]) == "climb"
+		and str(GameData.phase_for(959.9)["id"]) == "climb"
+		and str(GameData.phase_for(960.0)["id"]) == "surge"
+		and str(GameData.phase_for(1619.9)["id"]) == "surge"
+		and str(GameData.phase_for(1620.0)["id"]) == "peak"
+		and str(GameData.phase_for(1739.9)["id"]) == "peak"
+		and str(GameData.phase_for(1740.0)["id"]) == "dawn"
+		and str(GameData.phase_for(1799.0)["id"]) == "dawn"
 	)
-	_ok(phase_ok, "五阶段时间轴按 0/120/360/600/660 秒切分")
-	_ok(GameData.is_fog_time(250.0) and not GameData.is_fog_time(300.0) and GameData.is_fog_time(520.0) and not GameData.is_fog_time(100.0),
-		"夜雾窗口覆盖 240–285s 与 510–555s")
+	_ok(phase_ok, "五阶段时间轴按 0/300/960/1620/1740 秒切分（30 分钟整局）")
+	_ok(GameData.is_fog_time(320.0) and not GameData.is_fog_time(380.0) and GameData.is_fog_time(1035.0) and not GameData.is_fog_time(100.0),
+		"夜雾窗口覆盖 300–345s 与 1020–1065s")
 	var boss_times: Array = []
 	for conf in GameData.BOSS_SCHEDULE:
 		boss_times.append(float(conf["time"]))
-	_ok(boss_times == [180.0, 360.0, 600.0] and float(GameData.FINAL_BOSS_TIME) == 660.0,
-		"三位 Boss 排期为 180/360/600 秒，终局判定线 660 秒")
-	var elite_ok: bool = GameData.ELITE_SCHEDULE.size() == 3
+	_ok(float(GameData.RUN_DURATION) == 1800.0 and boss_times == [420.0, 960.0, 1620.0] and float(GameData.FINAL_BOSS_TIME) == 1620.0,
+		"整局 1800 秒；三位 Boss 排期为 420/960/1620 秒，终局判定线 1620 秒")
+	var elite_ok: bool = GameData.ELITE_SCHEDULE.size() == 6
 	var prev_t: float = -1.0
 	for conf2 in GameData.ELITE_SCHEDULE:
 		if float(conf2["time"]) <= prev_t or not GameData.ENEMIES.has(str(conf2["kind"])):
 			elite_ok = false
 		prev_t = float(conf2["time"])
-	_ok(elite_ok, "精英排期 90/280/470 秒且兵种均存在于 ENEMIES")
-	var tide_ok: bool = GameData.TIDES.size() >= 4
+	_ok(elite_ok, "精英排期 120–1470 秒共 6 次且兵种均存在于 ENEMIES")
+	var tide_ok: bool = GameData.TIDES.size() >= 8
 	prev_t = -1.0
 	for conf3 in GameData.TIDES:
 		if float(conf3["time"]) <= prev_t or float(conf3["time"]) >= GameData.RUN_DURATION:
 			tide_ok = false
 		prev_t = float(conf3["time"])
-	_ok(tide_ok, "血潮事件按时间递增且都落在 12 分钟局内")
+	_ok(tide_ok, "血潮事件按时间递增且都落在 30 分钟局内")
+	# 后期远程怪（寒符）占比显著下调；河流只能走桥。
+	var late_weights: Dictionary = GameData.stage_enemy_weights("bamboo_night", "dawn", 1750.0)
+	var late_total: float = 0.0
+	for wk in late_weights.keys():
+		late_total += float(late_weights[wk])
+	_ok(late_total > 0.99 and late_total < 1.01 and float(late_weights.get("hexer", 0.0)) <= 0.06 and float(late_weights.get("iron_monk", 0.0)) >= 0.38,
+		"收命阶段远程寒符权重 ≤0.06、铁甲为主（权重和 %.2f）" % late_total)
+	var bridge_ok: bool = GameData.BRIDGE_SPACING > 0.0 and GameData.BRIDGE_WALK_HALF_WIDTH < GameData.BRIDGE_HALF_LENGTH
+	for by in GameData.bridges_in_range(-2000.0, 2000.0):
+		var rx: float = GameData.river_x(by)
+		if not GameData.is_on_bridge(Vector2(rx, by)) or not GameData.is_on_bridge(Vector2(rx + 100.0, by)) or not GameData.is_on_bridge(Vector2(rx - 100.0, by)):
+			bridge_ok = false
+		if GameData.is_on_bridge(Vector2(rx, by + 80.0)):
+			bridge_ok = false
+	_ok(bridge_ok, "桥梁走廊连通河两岸，且桥外河面不可通行")
 	var iron: Dictionary = GameData.ENEMIES.get("iron_monk", {})
 	var hexer: Dictionary = GameData.ENEMIES.get("hexer", {})
 	_ok(float(iron.get("armor", 0.0)) > 0.0, "铁甲护院带护甲减伤（armor=%s）" % str(iron.get("armor", 0.0)))

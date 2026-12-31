@@ -3,10 +3,51 @@ extends RefCounted
 ## Static design data for 《孤刃长夜》. Keeping numbers and copy in one place
 ## makes balance passes and future data-driven content easy to add.
 
-const RUN_DURATION := 720.0
-const FINAL_BOSS_TIME := 660.0
+const RUN_DURATION := 1800.0
+const FINAL_BOSS_TIME := 1620.0
 const CAMERA_ZOOM := 1.5
 const GROUND_TILE := 64.0
+
+# ------------------------------------------------------- bamboo-night river
+## 第一张地图的河流 / 木桥几何：场景绘制、实体通行与地图标记共用这一份定义。
+const RIVER_BASE_X := 430.0
+## 水面碰撞半宽：主角 / 敌人脚底中心到河心线的禁入距离（再叠加自身半径）。
+const RIVER_SOLID_HALF := 58.0
+## 河面着色器水面半宽与两岸外缘半宽（RiverLayer / 地图标记 / 地物避让共用）。
+const RIVER_WATER_HALF := 62.0
+const RIVER_VISUAL_HALF := 124.0
+## 主桥位于官道与河心线的交点附近；其余木桥沿河每隔 BRIDGE_SPACING 建一座。
+const BRIDGE_ANCHOR_Y := 92.9
+const BRIDGE_SPACING := 640.0
+const BRIDGE_HALF_LENGTH := 150.0
+const BRIDGE_DRAW_HALF_HEIGHT := 40.0
+const BRIDGE_WALK_HALF_WIDTH := 22.0
+
+
+static func river_x(y: float) -> float:
+	return RIVER_BASE_X + sin(y / 220.0) * 70.0 + sin(y / 85.0 + 0.7) * 16.0
+
+
+static func nearest_bridge_y(y: float) -> float:
+	return BRIDGE_ANCHOR_Y + roundf((y - BRIDGE_ANCHOR_Y) / BRIDGE_SPACING) * BRIDGE_SPACING
+
+
+static func bridges_in_range(y0: float, y1: float) -> Array[float]:
+	var out: Array[float] = []
+	var k: int = int(floor((y0 - BRIDGE_ANCHOR_Y) / BRIDGE_SPACING)) - 1
+	while true:
+		var by: float = BRIDGE_ANCHOR_Y + float(k) * BRIDGE_SPACING
+		if by > y1:
+			break
+		if by >= y0:
+			out.append(by)
+		k += 1
+	return out
+
+
+static func is_on_bridge(pos: Vector2) -> bool:
+	var by: float = nearest_bridge_y(pos.y)
+	return absf(pos.y - by) <= BRIDGE_WALK_HALF_WIDTH and absf(pos.x - river_x(by)) <= BRIDGE_HALF_LENGTH
 
 const PLAYER_START_HP := 100.0
 const PLAYER_BASE_SPEED := 145.0
@@ -411,7 +452,7 @@ const ENEMIES := {
 			{"id": "shadow_dash", "type": "dash", "anim": "dash", "windup": 0.78, "length": 330.0, "width": 76.0, "dash_time": 0.4, "dash_mult": 5.0, "damage_mult": 1.2, "cd": 1.25, "weight": 2.2, "min_range": 70.0, "max_range": 460.0},
 			{"id": "twin_slash", "type": "cone", "anim": "slash", "windup": 0.6, "half_angle": 58.0, "length": 165.0, "damage_mult": 1.1, "cd": 0.85, "weight": 3.0, "min_range": 0.0, "max_range": 175.0},
 			{"id": "whirl_blades", "type": "self_aoe", "anim": "spin", "windup": 0.9, "radius": 150.0, "damage_mult": 1.2, "cd": 2.0, "weight": 2.0, "min_range": 0.0, "max_range": 195.0},
-			{"id": "blade_wave", "type": "fan", "anim": "cast", "windup": 0.62, "count": 5, "spread": 56.0, "speed": 190.0, "damage_mult": 0.85, "cd": 1.6, "weight": 2.4, "min_range": 130.0, "max_range": 460.0},
+			{"id": "blade_wave", "type": "fan", "anim": "cast", "windup": 0.62, "count": 4, "spread": 56.0, "speed": 190.0, "damage_mult": 0.85, "cd": 1.6, "weight": 2.4, "min_range": 130.0, "max_range": 460.0},
 			{"id": "blood_rush", "type": "zones", "anim": "slam", "windup": 0.55, "zones": [
 				{"offset": Vector2(0, 0), "radius": 82.0, "delay": 0.55},
 				{"offset": Vector2(-118, 36), "radius": 82.0, "delay": 0.85},
@@ -437,7 +478,7 @@ const ENEMIES := {
 		],
 		"preferred": 195.0, "kite": true, "retreat_mult": 0.85, "opener_delay": 1.3, "telegraph_color": Color("#c58cff"),
 		"moves": [
-			{"id": "talisman_fan", "type": "fan", "anim": "cast", "windup": 0.68, "count": 5, "spread": 58.0, "speed": 178.0, "damage_mult": 0.85, "cd": 1.6, "weight": 2.6, "min_range": 110.0, "max_range": 480.0},
+			{"id": "talisman_fan", "type": "fan", "anim": "cast", "windup": 0.68, "count": 4, "spread": 58.0, "speed": 178.0, "damage_mult": 0.85, "cd": 1.6, "weight": 2.6, "min_range": 110.0, "max_range": 480.0},
 			{"id": "curse_bloom", "type": "circle", "anim": "cast", "windup": 0.95, "radius": 96.0, "damage_mult": 1.3, "cd": 1.4, "weight": 2.2, "min_range": 0.0, "max_range": 480.0},
 			{"id": "blood_cocoon", "type": "self_aoe", "anim": "spin", "windup": 0.92, "radius": 165.0, "damage_mult": 1.15, "cd": 2.2, "weight": 2.0, "min_range": 0.0, "max_range": 210.0},
 			{"id": "soul_palm", "type": "cone", "anim": "slash", "windup": 0.58, "half_angle": 50.0, "length": 152.0, "damage_mult": 1.1, "cd": 0.8, "weight": 1.9, "min_range": 0.0, "max_range": 165.0},
@@ -478,7 +519,7 @@ const ENEMIES := {
 				{"offset": Vector2(0, 130), "radius": 86.0, "delay": 1.15},
 				{"offset": Vector2(0, -130), "radius": 86.0, "delay": 1.15},
 			], "damage_mult": 1.1, "cd": 3.0, "weight": 1.9, "min_range": 100.0, "max_range": 520.0},
-			{"id": "blade_storm", "type": "ring_shot", "anim": "cast", "windup": 0.88, "warn_radius": 64.0, "count": 10, "speed": 185.0, "damage_mult": 0.9, "cd": 2.6, "weight": 1.6, "min_range": 0.0, "max_range": 420.0, "execution_only": true},
+			{"id": "blade_storm", "type": "ring_shot", "anim": "cast", "windup": 0.88, "warn_radius": 64.0, "count": 8, "speed": 185.0, "damage_mult": 0.9, "cd": 2.6, "weight": 1.6, "min_range": 0.0, "max_range": 420.0, "execution_only": true},
 		],
 	},
 	# ---- 第二关「赤炉机坊」敌人：未来机械工厂里的机兵、人造人与机械首领（独立美术）。
@@ -560,7 +601,7 @@ const ENEMIES := {
 		],
 		"preferred": 185.0, "kite": true, "retreat_mult": 0.82, "opener_delay": 1.3, "telegraph_color": Color("#7fd0ff"),
 		"moves": [
-			{"id": "arc_volley", "type": "fan", "anim": "cast", "windup": 0.66, "count": 5, "spread": 60.0, "speed": 180.0, "damage_mult": 0.85, "cd": 1.6, "weight": 2.5, "min_range": 110.0, "max_range": 480.0},
+			{"id": "arc_volley", "type": "fan", "anim": "cast", "windup": 0.66, "count": 4, "spread": 60.0, "speed": 180.0, "damage_mult": 0.85, "cd": 1.6, "weight": 2.5, "min_range": 110.0, "max_range": 480.0},
 			{"id": "thunder_field", "type": "zones", "anim": "slam", "windup": 0.76, "zones": [
 				{"offset": Vector2(0, 0), "radius": 88.0, "delay": 0.55, "damage_mult": 1.05},
 				{"offset": Vector2(142, 58), "radius": 82.0, "delay": 0.82},
@@ -601,55 +642,64 @@ const ENEMIES := {
 				{"offset": Vector2(0, -132), "radius": 86.0, "delay": 1.35},
 				{"offset": Vector2(112, 112), "radius": 80.0, "delay": 1.55},
 			], "damage_mult": 1.1, "cd": 3.0, "weight": 1.9, "min_range": 100.0, "max_range": 520.0},
-			{"id": "golden_wheel", "type": "ring_shot", "anim": "cast", "windup": 0.9, "warn_radius": 64.0, "count": 12, "speed": 180.0, "damage_mult": 0.9, "cd": 2.5, "weight": 1.7, "min_range": 0.0, "max_range": 440.0, "execution_only": true},
+			{"id": "golden_wheel", "type": "ring_shot", "anim": "cast", "windup": 0.9, "warn_radius": 64.0, "count": 8, "speed": 180.0, "damage_mult": 0.9, "cd": 2.5, "weight": 1.7, "min_range": 0.0, "max_range": 440.0, "execution_only": true},
 		],
 	},
 }
 
 ## Boss schedule. The last entry must be the final boss.
 const BOSS_SCHEDULE := [
-	{"time": 180.0, "kind": "boss_guardian", "name": "血衣护法", "hp": 1150.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 6},
-	{"time": 360.0, "kind": "boss_elder", "name": "血衣长老", "hp": 3000.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 10},
-	{"time": 600.0, "kind": "boss_lord", "name": "血衣宗主", "hp": 8400.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 16},
+	{"time": 420.0, "kind": "boss_guardian", "name": "血衣护法", "hp": 2400.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 6},
+	{"time": 960.0, "kind": "boss_elder", "name": "血衣长老", "hp": 10000.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 10},
+	{"time": 1620.0, "kind": "boss_lord", "name": "血衣宗主", "hp": 42000.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 16},
 ]
 
 # ---------------------------------------------------------- difficulty curve
-## 12 分钟一局的五段式难度曲线（参考类幸存者节奏）：
+## 30 分钟一局的五段式难度曲线（参考类幸存者节奏）：
 ## 暮色=教学缓冲；血潮=爬坡最吃力的阶段；剑意=神兵成型爽感期；宗主=高潮；收命=终局压测。
 const PHASES := [
-	{"id": "dusk", "name": "暮色初临", "start": 0.0, "end": 120.0},
-	{"id": "climb", "name": "血潮渐起", "start": 120.0, "end": 360.0},
-	{"id": "surge", "name": "剑意冲霄", "start": 360.0, "end": 600.0},
-	{"id": "peak", "name": "宗主临世", "start": 600.0, "end": 660.0},
-	{"id": "dawn", "name": "血月收命", "start": 660.0, "end": 720.0},
+	{"id": "dusk", "name": "暮色初临", "start": 0.0, "end": 300.0},
+	{"id": "climb", "name": "血潮渐起", "start": 300.0, "end": 960.0},
+	{"id": "surge", "name": "剑意冲霄", "start": 960.0, "end": 1620.0},
+	{"id": "peak", "name": "宗主临世", "start": 1620.0, "end": 1740.0},
+	{"id": "dawn", "name": "血月收命", "start": 1740.0, "end": 1800.0},
 ]
 
 ## 精英表：兵种 / 显示名 / 相对同时段普通怪的总血量倍率。
 const ELITE_SCHEDULE := [
-	{"time": 90.0, "kind": "blade_dancer", "name": "血刃舞姬", "hp": 13.0},
-	{"time": 280.0, "kind": "iron_monk", "name": "铁甲护院", "hp": 15.0},
-	{"time": 470.0, "kind": "hexer", "name": "寒符法师", "hp": 16.0},
+	{"time": 120.0, "kind": "blade_dancer", "name": "血刃舞姬", "hp": 13.0},
+	{"time": 390.0, "kind": "iron_monk", "name": "铁甲护院", "hp": 15.0},
+	{"time": 660.0, "kind": "blade_dancer", "name": "血刃舞姬", "hp": 15.0},
+	{"time": 930.0, "kind": "iron_monk", "name": "铁甲护院", "hp": 16.0},
+	{"time": 1200.0, "kind": "blade_dancer", "name": "血刃舞姬", "hp": 17.0},
+	{"time": 1470.0, "kind": "iron_monk", "name": "铁甲护院", "hp": 18.0},
 ]
 
 ## 血潮事件：固定时间点从四周环形压入的混编小队。
 const TIDES := [
 	{"time": 150.0, "count": 10},
-	{"time": 330.0, "count": 14},
-	{"time": 450.0, "count": 20},
-	{"time": 570.0, "count": 22},
-	{"time": 660.0, "count": 24},
+	{"time": 330.0, "count": 12},
+	{"time": 510.0, "count": 15},
+	{"time": 690.0, "count": 18},
+	{"time": 870.0, "count": 20},
+	{"time": 1050.0, "count": 22},
+	{"time": 1230.0, "count": 24},
+	{"time": 1410.0, "count": 26},
+	{"time": 1560.0, "count": 28},
+	{"time": 1740.0, "count": 30},
 ]
 
 ## 雾起时段：[开始, 结束]；雾中视野收窄、拾取范围下降。
-const FOG_WINDOWS := [[240.0, 285.0], [510.0, 555.0]]
+const FOG_WINDOWS := [[300.0, 345.0], [660.0, 705.0], [1020.0, 1065.0], [1320.0, 1365.0], [1500.0, 1545.0]]
 
 ## 混编小队模板：满足 min_time <= elapsed < max_time 时按权重抽选。
 const SQUADS := [
-	{"min_time": 120.0, "max_time": 360.0, "weight": 0.55, "comp": ["bandit", "bandit", "assassin"]},
-	{"min_time": 180.0, "max_time": 480.0, "weight": 0.50, "comp": ["bandit", "monk", "assassin"]},
-	{"min_time": 300.0, "max_time": 620.0, "weight": 0.50, "comp": ["iron_monk", "hexer", "assassin"]},
-	{"min_time": 420.0, "max_time": 720.0, "weight": 0.55, "comp": ["monk", "hexer", "bandit"]},
-	{"min_time": 600.0, "max_time": 721.0, "weight": 0.65, "comp": ["iron_monk", "hexer", "monk", "assassin"]},
+	{"min_time": 180.0, "max_time": 720.0, "weight": 0.55, "comp": ["bandit", "bandit", "assassin"]},
+	{"min_time": 360.0, "max_time": 1080.0, "weight": 0.50, "comp": ["bandit", "assassin", "assassin"]},
+	{"min_time": 540.0, "max_time": 1200.0, "weight": 0.50, "comp": ["iron_monk", "assassin", "bandit", "bandit"]},
+	{"min_time": 780.0, "max_time": 1500.0, "weight": 0.55, "comp": ["iron_monk", "assassin", "assassin", "bandit"]},
+	{"min_time": 1080.0, "max_time": 1801.0, "weight": 0.65, "comp": ["iron_monk", "iron_monk", "assassin", "bandit", "bandit"]},
+	{"min_time": 1320.0, "max_time": 1801.0, "weight": 0.60, "comp": ["iron_monk", "assassin", "assassin", "bandit"]},
 ]
 
 ## 每多少重触发一次「破境馈赠」：必出合成牌或高阶兵器/心法。
@@ -658,29 +708,33 @@ const MILESTONE_INTERVAL := 5
 # ------------------------------------------------------- stage 2 (foundry)
 ## 第二关「赤炉机坊」：换一套未来机械工厂的兵种、精英、首领与混编小队。
 const BOSS_SCHEDULE_FOUNDRY := [
-	{"time": 180.0, "kind": "boss_furnace", "name": "熔炉执法者", "hp": 1150.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 6},
-	{"time": 360.0, "kind": "boss_core", "name": "电弧主控", "hp": 3000.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 10},
-	{"time": 600.0, "kind": "boss_overseer", "name": "天工主宰", "hp": 8400.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 16},
+	{"time": 420.0, "kind": "boss_furnace", "name": "熔炉执法者", "hp": 2400.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 6},
+	{"time": 960.0, "kind": "boss_core", "name": "电弧主控", "hp": 10000.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 10},
+	{"time": 1620.0, "kind": "boss_overseer", "name": "天工主宰", "hp": 42000.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 16},
 ]
 const ELITE_SCHEDULE_FOUNDRY := [
-	{"time": 90.0, "kind": "saber_android", "name": "精英·猎杀仿生人", "hp": 13.0},
-	{"time": 280.0, "kind": "bulwark_frame", "name": "精英·镇炉铁傀", "hp": 15.0},
-	{"time": 470.0, "kind": "arc_weaver", "name": "精英·电弧术士", "hp": 16.0},
+	{"time": 120.0, "kind": "saber_android", "name": "精英·猎杀仿生人", "hp": 13.0},
+	{"time": 390.0, "kind": "bulwark_frame", "name": "精英·镇炉铁傀", "hp": 15.0},
+	{"time": 660.0, "kind": "saber_android", "name": "精英·猎杀仿生人", "hp": 15.0},
+	{"time": 930.0, "kind": "bulwark_frame", "name": "精英·镇炉铁傀", "hp": 16.0},
+	{"time": 1200.0, "kind": "saber_android", "name": "精英·猎杀仿生人", "hp": 17.0},
+	{"time": 1470.0, "kind": "bulwark_frame", "name": "精英·镇炉铁傀", "hp": 18.0},
 ]
 const SQUADS_FOUNDRY := [
-	{"min_time": 120.0, "max_time": 360.0, "weight": 0.55, "comp": ["patrol_bot", "patrol_bot", "saber_android"]},
-	{"min_time": 180.0, "max_time": 480.0, "weight": 0.50, "comp": ["patrol_bot", "arc_weaver", "saber_android"]},
-	{"min_time": 300.0, "max_time": 620.0, "weight": 0.50, "comp": ["bulwark_frame", "arc_weaver", "saber_android"]},
-	{"min_time": 420.0, "max_time": 720.0, "weight": 0.55, "comp": ["bulwark_frame", "arc_weaver", "patrol_bot"]},
-	{"min_time": 600.0, "max_time": 721.0, "weight": 0.65, "comp": ["bulwark_frame", "arc_weaver", "patrol_bot", "saber_android"]},
+	{"min_time": 180.0, "max_time": 720.0, "weight": 0.55, "comp": ["patrol_bot", "patrol_bot", "saber_android"]},
+	{"min_time": 360.0, "max_time": 1080.0, "weight": 0.50, "comp": ["patrol_bot", "saber_android", "saber_android"]},
+	{"min_time": 540.0, "max_time": 1200.0, "weight": 0.50, "comp": ["bulwark_frame", "saber_android", "patrol_bot", "patrol_bot"]},
+	{"min_time": 780.0, "max_time": 1500.0, "weight": 0.55, "comp": ["bulwark_frame", "saber_android", "patrol_bot", "patrol_bot"]},
+	{"min_time": 1080.0, "max_time": 1801.0, "weight": 0.65, "comp": ["bulwark_frame", "bulwark_frame", "saber_android", "patrol_bot", "patrol_bot"]},
+	{"min_time": 1320.0, "max_time": 1801.0, "weight": 0.60, "comp": ["bulwark_frame", "saber_android", "saber_android", "patrol_bot"]},
 ]
 const STAGE_ENEMY_WEIGHTS := {
 	"iron_foundry": {
 		"dusk": {"patrol_bot": 1.0},
-		"climb": {"patrol_bot": 0.58, "saber_android": 0.34, "arc_weaver": 0.08},
-		"surge": {"patrol_bot": 0.24, "saber_android": 0.28, "arc_weaver": 0.22, "bulwark_frame": 0.26},
-		"peak": {"patrol_bot": 0.16, "saber_android": 0.26, "arc_weaver": 0.24, "bulwark_frame": 0.34},
-		"dawn": {"patrol_bot": 0.12, "saber_android": 0.24, "arc_weaver": 0.26, "bulwark_frame": 0.38},
+		"climb": {"patrol_bot": 0.56, "saber_android": 0.30, "arc_weaver": 0.03, "bulwark_frame": 0.11},
+		"surge": {"patrol_bot": 0.26, "saber_android": 0.30, "arc_weaver": 0.06, "bulwark_frame": 0.38},
+		"peak": {"patrol_bot": 0.20, "saber_android": 0.30, "arc_weaver": 0.06, "bulwark_frame": 0.44},
+		"dawn": {"patrol_bot": 0.18, "saber_android": 0.30, "arc_weaver": 0.06, "bulwark_frame": 0.46},
 	},
 }
 
@@ -736,16 +790,14 @@ static func stage_enemy_weights(id: String, phase_id: String, elapsed: float = 0
 		"dusk":
 			return {"bandit": 1.0}
 		"climb":
-			var t: float = clampf((elapsed - 120.0) / 240.0, 0.0, 1.0)
-			var hex_w: float = clampf((t - 0.45) / 0.55, 0.0, 1.0) * 0.18
-			var iron_w: float = clampf((t - 0.70) / 0.30, 0.0, 1.0) * 0.12
-			return {"bandit": lerpf(0.68, 0.44, t), "assassin": lerpf(0.14, 0.28, t), "monk": lerpf(0.10, 0.22, t), "hexer": hex_w, "iron_monk": iron_w}
+			var t: float = clampf((elapsed - 300.0) / 660.0, 0.0, 1.0)
+			return {"bandit": lerpf(0.70, 0.48, t), "assassin": lerpf(0.20, 0.28, t), "monk": lerpf(0.08, 0.07, t), "iron_monk": lerpf(0.02, 0.12, t), "hexer": lerpf(0.0, 0.05, t)}
 		"surge":
-			return {"bandit": 0.24, "assassin": 0.22, "monk": 0.16, "iron_monk": 0.17, "hexer": 0.21}
+			return {"bandit": 0.28, "assassin": 0.26, "monk": 0.06, "iron_monk": 0.34, "hexer": 0.06}
 		"peak":
-			return {"bandit": 0.16, "assassin": 0.22, "monk": 0.16, "iron_monk": 0.22, "hexer": 0.24}
+			return {"bandit": 0.22, "assassin": 0.26, "monk": 0.05, "iron_monk": 0.40, "hexer": 0.07}
 		"dawn":
-			return {"bandit": 0.14, "assassin": 0.22, "monk": 0.16, "iron_monk": 0.22, "hexer": 0.26}
+			return {"bandit": 0.20, "assassin": 0.28, "monk": 0.05, "iron_monk": 0.41, "hexer": 0.06}
 	return {"bandit": 1.0}
 
 static func relic_cfg(id: String) -> Dictionary:

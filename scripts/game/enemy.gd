@@ -92,7 +92,7 @@ func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: floa
 		max_hp = float(boss_conf["hp"])
 		speed = float(boss_conf["speed"])
 		# Boss 的基础伤害随出场时间抬升（最多 ×2.2）：后期 Boss 不能只是血厚的木桩。
-		var boss_dmg_scale: float = 1.0 + clampf(game.elapsed / 600.0, 0.0, 1.5) * 0.8
+		var boss_dmg_scale: float = 1.0 + clampf(game.elapsed / 1500.0, 0.0, 1.5) * 0.8
 		damage = float(boss_conf["damage"]) * boss_dmg_scale
 		_projectile_damage *= boss_dmg_scale
 		xp_value = int(cfg.get("xp", 35))
@@ -107,7 +107,7 @@ func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: floa
 		damage = float(cfg["damage"]) * dmg_mult
 		ranged_damage = float(cfg.get("projectile_damage", 10.0)) * dmg_mult
 		radius = float(cfg["radius"])
-		armor = float(cfg.get("armor", 0.0)) * (1.0 + game.elapsed / 420.0)
+		armor = float(cfg.get("armor", 0.0)) * (1.0 + clampf(game.elapsed / 1050.0, 0.0, 1.8))
 		if bool(cfg.get("ranged", false)):
 			_cast_cd = game.rng.randf_range(0.6, 2.2)
 		if elite:
@@ -419,7 +419,7 @@ func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
 		_summoned = true
 		if game.has_method("summon_boss_adds"):
 			game.summon_boss_adds(global_position, is_final_boss)
-	# 血月收命阶段（FINAL_BOSS_TIME=660s 起）终局 Boss 狂暴；若拖到 720s 仍未击杀则直接落败。
+	# 血月收命阶段（FINAL_BOSS_TIME=1620s 起）终局 Boss 狂暴；若拖到 1800s 仍未击杀则直接落败。
 	if is_final_boss and not _enraged and game.elapsed >= GameData.FINAL_BOSS_TIME:
 		_enraged = true
 		speed *= 1.25

@@ -49,9 +49,10 @@
   │   ├── 20261230-2148/          # 保留用于回滚：12 分钟长局 / 进化与幸运 / 局外成长 / 三 Boss 独立素材
 │   ├── 20261231-1311/          # 保留用于回滚：平衡性调整 + 五段式难度曲线 + 手机触屏 / 横屏适配
 │   ├── 20261231-1747/          # 保留用于回滚：国风×EDM 配乐（古筝/古琴/竹笛 + 128 BPM 鼓组）
-│   ├── 20261231-2211/          # 当前生效：战斗性能优化 + Web 配乐/音效修复
+│   ├── 20261231-2211/          # 保留用于回滚：战斗性能优化 + Web 配乐/音效修复
+│   ├── 20261231-2314/          # 当前生效：30 分钟长局 / 远程怪与弹幕上限 / AI 茅草屋 / AI 木桥 / 动态河流
 │   └── <新时间戳>/              # 后续版本，每次新建一个目录
-└── roguelike -> releases/20261231-2211   # 生效版本（符号链接）
+└── roguelike -> releases/20261231-2314   # 生效版本（符号链接）
   ```
 
   Nginx 的 `root` 是 `/www/wwwroot/roguelike-site`，所以 URL `/roguelike/` 实际映射到 `roguelike-site/roguelike/`。切换版本只需原子替换符号链接，不替换整个目录，旧版本保留用于回滚。
@@ -233,3 +234,11 @@ python3 -m http.server 8765 -d build/web
 - 线上校验（`https://wujiansy.top/roguelike/`）：`/roguelike` 301 → `/roguelike/`；HTML 200 + `Cache-Control: no-cache`；WASM `application/wasm` + `gzip` + `Vary: Accept-Encoding`；PCK `gzip` 生效。9 个文件下载后 SHA-256 与本机发布文件夹全部一致：`index.pck` = `4d05be46…`、`index.html` = `7e4f6a8f…`、`index.js` = `c430d0e8…`、`index.wasm` = `ff9a6dd1…`。原站点 `/` 200、`/blog/` 200、`/api/` 保持 404 JSON。
 - 浏览器实测（无头 Chrome，桌面 1280×800，`--mute-audio`，禁用缓存冷加载约 93.5 秒）：宿主页 `host-mode game-ready`，iframe canvas 1258×702；点击前 `AudioContext` 为 `suspended`、主输出 RMS 为 0；真实鼠标点击后 `AudioContext` 变为 `running`，幕门淡出显示主菜单，之后约 5.5 秒内三个采样窗平均 RMS 为 `0.057 / 0.051 / 0.053`、最大 RMS `0.072 / 0.073 / 0.075`、峰值 `0.27–0.30`，控制台异常 0。探针浏览器已关闭，无残留进程。
 - 回滚到上一线上版本：`ln -sfn releases/20261231-1747 /www/wwwroot/roguelike-site/roguelike.next && mv -Tf /www/wwwroot/roguelike-site/roguelike.next /www/wwwroot/roguelike-site/roguelike`（无需 reload Nginx）。
+
+## 12. 线上发布记录（2026-12-31 23:15，版本 `20261231-2314`）
+
+- 包含：30 分钟长局与五阶段波次 / 血潮 / 雾起 / 精英 / Boss 重排（Boss 07:00 / 16:00 / 27:00，30:00 判定）；后期远程怪权重压低、敌方弹幕上限 `min(24, 10 + floor(elapsed/125))`；竹影血夜 AI 像素茅草屋三套暖窗配色 + 整栋实体箱体碰撞；AI 青石木桥 + 程序化动态河面与河岸，河流不可涉水、仅桥可通行（沿河每 640 像素一座），刷怪点对齐玩家所在河岸；加载壳文案同步为「三十分钟长夜」与资源大小；新增 `tests/test_environment_features.gd` 27/0 及相应文档。
+- 发布：Godot 4.8.stable 本地导出到 `build/web/`，9 个文件、52,332,725 字节（无 `*.import`）；`tar -C build/web -czf` 产包 29,279,420 字节（SHA-256 `fcb0f88b…`），连同 `sha256` 清单上传服务器 `/tmp/`。解压至 `/www/wwwroot/roguelike-site/releases/20261231-2314`，`sha256sum -c` 9 个文件全部 OK，`chmod -R a+rX` 后原子切换符号链接。Nginx 配置未改动。
+- 线上校验（`https://wujiansy.top/roguelike/`）：`/roguelike` 301 → `/roguelike/`；HTML 200 + `Cache-Control: no-cache`；WASM `application/wasm` + `gzip` + `Vary: Accept-Encoding`；PCK `gzip` 生效。9 个文件下载后 SHA-256 与本机发布文件夹全部一致：`index.pck` = `80d1c133…`、`index.html` = `f9546cd2…`、`index.js` = `c430d0e8…`、`index.wasm` = `ff9a6dd1…`；线上 HTML 已包含「三十分钟长夜」新文案。原站点 `/` 200、`/blog/` 200、`/api/` 保持 404。
+- 浏览器实测（无头 Chrome，桌面 1280×800，SwiftShader，`--mute-audio`，冷加载约 95.8 秒）：宿主页 `host-mode game-ready`，iframe canvas 1258×702；真实鼠标点击后加载遮罩移除、进入主菜单；再按 Enter 进入对局，截图确认顶部倒计时为 `29:58`，场景中可见 AI 屋舍、青蓝动态河面、青石木桥与河岸；控制台无脚本异常或资源加载错误（仅有 `allowfullscreen` 属性提示与 SwiftShader `ReadPixels` 性能警告）。探针浏览器已关闭。
+- 回滚到上一线上版本：`ln -sfn releases/20261231-2211 /www/wwwroot/roguelike-site/roguelike.next && mv -Tf /www/wwwroot/roguelike-site/roguelike.next /www/wwwroot/roguelike-site/roguelike`（无需 reload Nginx）。

@@ -8,7 +8,7 @@ const VIEW_W := 1280.0
 const VIEW_H := 720.0
 const MAX_ENEMIES := 180
 const WAVE_GROUP_MULT := 1.3
-const MAX_ENEMY_PROJECTILES := 70
+const MAX_ENEMY_PROJECTILES := 24
 const BOSS_HUD_OFFSET := 445.0
 const ULT_MAX := 100.0
 const ULT_PASSIVE_GAIN := 0.9
@@ -333,8 +333,9 @@ func register_obstacle(kind: String, pos: Vector2, params: Dictionary = {}) -> O
 		pass
 	elif ob.alive and ob.solid:
 		_grid_insert_obstacle(ob)
-		if ob.radius > _ob_max_radius:
-			_ob_max_radius = ob.radius
+		var extent: float = _ob_extent(ob)
+		if extent > _ob_max_radius:
+			_ob_max_radius = extent
 	return ob
 
 
@@ -350,14 +351,38 @@ func _spawn_stage_stele() -> void:
 	})
 
 
+func _ob_extent(ob: Obstacle) -> float:
+	if ob.box_half.x > 0.0 and ob.box_half.y > 0.0:
+		return maxf(ob.box_half.x + absf(ob.box_offset.x), ob.box_half.y + absf(ob.box_offset.y))
+	return ob.radius
+
+
+func _ob_box_rect(ob: Obstacle) -> Rect2:
+	var c: Vector2 = ob.global_position + ob.box_offset
+	return Rect2(c - ob.box_half, ob.box_half * 2.0)
+
+
+## 障碍按真实包围盒（圆形障碍为外接正方形、房屋等箱体障碍为矩形）登记到覆盖的格子。
+## 查询方只需按自己的形状范围取格即可命中的所有相交障碍，无需再加最大障碍半径。
 func _grid_insert_obstacle(ob: Obstacle) -> void:
 	var inv: float = 1.0 / OB_GRID_CELL
 	var p: Vector2 = ob.global_position
-	var r: float = ob.radius
-	var x0: int = int(floor((p.x - r) * inv))
-	var x1: int = int(floor((p.x + r) * inv))
-	var y0: int = int(floor((p.y - r) * inv))
-	var y1: int = int(floor((p.y + r) * inv))
+	var x0: int
+	var x1: int
+	var y0: int
+	var y1: int
+	if ob.box_half.x > 0.0 and ob.box_half.y > 0.0:
+		var rect: Rect2 = _ob_box_rect(ob)
+		x0 = int(floor(rect.position.x * inv))
+		x1 = int(floor(rect.end.x * inv))
+		y0 = int(floor(rect.position.y * inv))
+		y1 = int(floor(rect.end.y * inv))
+	else:
+		var r: float = ob.radius
+		x0 = int(floor((p.x - r) * inv))
+		x1 = int(floor((p.x + r) * inv))
+		y0 = int(floor((p.y - r) * inv))
+		y1 = int(floor((p.y + r) * inv))
 	for cy in range(y0, y1 + 1):
 		for cx in range(x0, x1 + 1):
 			var k := Vector2i(cx, cy)
@@ -378,23 +403,25 @@ func _rebuild_obstacle_grid() -> void:
 		if not is_instance_valid(ob) or not ob.alive or not ob.solid:
 			continue
 		_grid_insert_obstacle(ob)
-		if ob.radius > max_r:
-			max_r = ob.radius
+		var extent: float = _ob_extent(ob)
+		if extent > max_r:
+			max_r = extent
 	_ob_max_radius = max_r
 
 
-## 把实体位置推出所有实体障碍的碰撞圆（主角与敌人都调用）。
+## 把实体位置推出所有实体障碍的碰撞体（主角与敌人都调用）。
+## 圆形障碍按圆-圆推出，房屋等箱体障碍按圆-矩形推出；随后再处理第一张地图的河流禁行区。
 func resolve_entity_collision(pos: Vector2, radius: float) -> Vector2:
 	if _ob_grid_dirty:
 		_rebuild_obstacle_grid()
 	var result: Vector2 = pos
 	var inv: float = 1.0 / OB_GRID_CELL
-	# 查询范围预留「实体半径 + 最大障碍半径」：推出后的落点也在候选集内。
-	var reach: float = radius + _ob_max_radius
-	var x0: int = int(floor((pos.x - reach) * inv))
-	var x1: int = int(floor((pos.x + reach) * inv))
-	var y0: int = int(floor((pos.y - reach) * inv))
-	var y1: int = int(floor((pos.y + reach) * inv))
+	# 障碍已按真实包围盒入格：查询格只需覆盖实体自身范围并向外预留一格。
+	var reach: float = radius + OB_GRID_CELL
+	var x0: int = int(floor((result.x - reach) * inv))
+	var x1: int = int(floor((result.x + reach) * inv))
+	var y0: int = int(floor((result.y - reach) * inv))
+	var y1: int = int(floor((result.y + reach) * inv))
 	var grid: Dictionary = _ob_grid
 	for cy in range(y0, y1 + 1):
 		for cx in range(x0, x1 + 1):
@@ -403,6 +430,34 @@ func resolve_entity_collision(pos: Vector2, radius: float) -> Vector2:
 				continue
 			for ob in bucket:
 				if not is_instance_valid(ob) or not ob.alive or not ob.solid:
+					continue
+				if ob.box_half.x > 0.0 and ob.box_half.y > 0.0:
+					var rect: Rect2 = _ob_box_rect(ob)
+					var closest := Vector2(
+						clampf(result.x, rect.position.x, rect.end.x),
+						clampf(result.y, rect.position.y, rect.end.y)
+					)
+					var diff_box: Vector2 = result - closest
+					var d2_box: float = diff_box.length_squared()
+					if d2_box >= radius * radius and d2_box > 0.0000001:
+						continue
+					if d2_box > 0.000001:
+						result = closest + diff_box / sqrt(d2_box) * radius
+					else:
+						# 实体中心已落入箱体内部（传送/出生点）：推向最近的一面。
+						var dl: float = result.x - rect.position.x
+						var dr: float = rect.end.x - result.x
+						var dt: float = result.y - rect.position.y
+						var db: float = rect.end.y - result.y
+						var nearest: float = minf(minf(dl, dr), minf(dt, db))
+						if nearest == dl:
+							result.x = rect.position.x - radius
+						elif nearest == dr:
+							result.x = rect.end.x + radius
+						elif nearest == dt:
+							result.y = rect.position.y - radius
+						else:
+							result.y = rect.end.y + radius
 					continue
 				var diff: Vector2 = result - ob.global_position
 				var min_d: float = radius + ob.radius
@@ -413,14 +468,50 @@ func resolve_entity_collision(pos: Vector2, radius: float) -> Vector2:
 					var d: float = sqrt(maxf(d2, 0.000001))
 					var n: Vector2 = diff / d if d > 0.001 else Vector2.RIGHT
 					result = ob.global_position + n * min_d
+	if stage_id == "bamboo_night":
+		result = _resolve_river_collision(result, radius)
 	return result
+
+
+## 第一张地图的河流：河面不可通行，只有木桥桥面（横跨河道的走廊）可以通过。
+## 若实体的新位置在水面禁行带内且不在桥上，推回最近的岸；若只是从桥侧滑出桥面一点，则夹回桥缘。
+func _resolve_river_collision(pos: Vector2, radius: float) -> Vector2:
+	var margin: float = GameData.RIVER_SOLID_HALF + radius
+	var delta: float = pos.x - GameData.river_x(pos.y)
+	if absf(delta) >= margin:
+		return pos
+	var by: float = GameData.nearest_bridge_y(pos.y)
+	var dy: float = pos.y - by
+	if absf(dy) <= GameData.BRIDGE_WALK_HALF_WIDTH:
+		return pos
+	if absf(dy) <= GameData.BRIDGE_WALK_HALF_WIDTH + 12.0 + radius * 0.5:
+		pos.y = by + signf(dy) * GameData.BRIDGE_WALK_HALF_WIDTH
+		return pos
+	pos.x = GameData.river_x(pos.y) + (margin if delta >= 0.0 else -margin)
+	return pos
+
+
+## 确保在河对岸生成的敌人/Boss 改到玩家所在一侧，避免它们隔着河永远够不到玩家。
+func _align_spawn_to_player_side(pos: Vector2) -> Vector2:
+	if stage_id != "bamboo_night" or player == null:
+		return pos
+	var pd: float = player.global_position.x - GameData.river_x(player.global_position.y)
+	if absf(pd) <= GameData.RIVER_SOLID_HALF:
+		return pos
+	var sd: float = pos.x - GameData.river_x(pos.y)
+	var gap: float = GameData.RIVER_SOLID_HALF + 2.0
+	if pd > 0.0 and sd < gap:
+		pos.x = GameData.river_x(pos.y) + maxf(absf(sd), gap)
+	elif pd < 0.0 and sd > -gap:
+		pos.x = GameData.river_x(pos.y) - maxf(absf(sd), gap)
+	return pos
 
 
 func is_point_blocked(pos: Vector2) -> bool:
 	if _ob_grid_dirty:
 		_rebuild_obstacle_grid()
 	var inv: float = 1.0 / OB_GRID_CELL
-	var reach: float = _ob_max_radius
+	var reach: float = OB_GRID_CELL
 	var x0: int = int(floor((pos.x - reach) * inv))
 	var x1: int = int(floor((pos.x + reach) * inv))
 	var y0: int = int(floor((pos.y - reach) * inv))
@@ -434,6 +525,10 @@ func is_point_blocked(pos: Vector2) -> bool:
 			for ob in bucket:
 				if not is_instance_valid(ob) or not ob.alive or not ob.solid:
 					continue
+				if ob.box_half.x > 0.0 and ob.box_half.y > 0.0:
+					if _ob_box_rect(ob).has_point(pos):
+						return true
+					continue
 				if pos.distance_squared_to(ob.global_position) < ob.radius * ob.radius:
 					return true
 	return false
@@ -443,7 +538,7 @@ func is_spot_free(pos: Vector2, clearance: float = 40.0) -> bool:
 	if _ob_grid_dirty:
 		_rebuild_obstacle_grid()
 	var inv: float = 1.0 / OB_GRID_CELL
-	var reach: float = clearance + _ob_max_radius
+	var reach: float = clearance + OB_GRID_CELL
 	var x0: int = int(floor((pos.x - reach) * inv))
 	var x1: int = int(floor((pos.x + reach) * inv))
 	var y0: int = int(floor((pos.y - reach) * inv))
@@ -456,6 +551,12 @@ func is_spot_free(pos: Vector2, clearance: float = 40.0) -> bool:
 				continue
 			for ob in bucket:
 				if not is_instance_valid(ob) or not ob.alive:
+					continue
+				if ob.box_half.x > 0.0 and ob.box_half.y > 0.0:
+					var rect: Rect2 = _ob_box_rect(ob)
+					var closest := Vector2(clampf(pos.x, rect.position.x, rect.end.x), clampf(pos.y, rect.position.y, rect.end.y))
+					if pos.distance_squared_to(closest) < clearance * clearance:
+						return false
 					continue
 				var d: float = ob.radius + clearance
 				if pos.distance_squared_to(ob.global_position) < d * d:
@@ -472,8 +573,7 @@ func block_projectile_at(from: Vector2, to: Vector2, radius: float, damage: floa
 	var seg: Vector2 = to - from
 	var len2: float = seg.length_squared()
 	var inv: float = 1.0 / OB_GRID_CELL
-	# 候选障碍圆心必落在「线段 AABB 外扩 直径的一半 + 最大障碍半径」范围内。
-	var reach: float = radius * 0.5 + _ob_max_radius
+	var reach: float = radius * 0.5 + OB_GRID_CELL
 	var x0: int = int(floor((minf(from.x, to.x) - reach) * inv))
 	var x1: int = int(floor((maxf(from.x, to.x) + reach) * inv))
 	var y0: int = int(floor((minf(from.y, to.y) - reach) * inv))
@@ -487,6 +587,15 @@ func block_projectile_at(from: Vector2, to: Vector2, radius: float, damage: floa
 			for ob in bucket:
 				if not is_instance_valid(ob) or not ob.alive or not ob.solid:
 					continue
+				if ob.box_half.x > 0.0 and ob.box_half.y > 0.0:
+					var rect: Rect2 = _ob_box_rect(ob)
+					var c: Vector2 = rect.get_center()
+					var half: Vector2 = ob.box_half + Vector2(radius * 0.5, radius * 0.5)
+					if _segment_hits_box(from, to, c, half):
+						if damage > 0.0 and team == "player" and ob.destructible:
+							ob.take_damage(damage)
+						return true
+					continue
 				var t: float = 0.0 if len2 < 0.0001 else clampf((ob.global_position - from).dot(seg) / len2, 0.0, 1.0)
 				var closest: Vector2 = from + seg * t
 				var rr: float = ob.radius + radius * 0.5
@@ -495,6 +604,44 @@ func block_projectile_at(from: Vector2, to: Vector2, radius: float, damage: floa
 						ob.take_damage(damage)
 					return true
 	return false
+
+
+func _segment_hits_box(from: Vector2, to: Vector2, center: Vector2, half: Vector2) -> bool:
+	var rel: Vector2 = from - center
+	var d: Vector2 = to - from
+	var tmin: float = 0.0
+	var tmax: float = 1.0
+	if absf(d.x) < 0.000001:
+		if rel.x < -half.x or rel.x > half.x:
+			return false
+	else:
+		var invx: float = 1.0 / d.x
+		var tx1: float = (-half.x - rel.x) * invx
+		var tx2: float = (half.x - rel.x) * invx
+		if tx1 > tx2:
+			var tmp: float = tx1
+			tx1 = tx2
+			tx2 = tmp
+		tmin = maxf(tmin, tx1)
+		tmax = minf(tmax, tx2)
+		if tmin > tmax:
+			return false
+	if absf(d.y) < 0.000001:
+		if rel.y < -half.y or rel.y > half.y:
+			return false
+	else:
+		var invy: float = 1.0 / d.y
+		var ty1: float = (-half.y - rel.y) * invy
+		var ty2: float = (half.y - rel.y) * invy
+		if ty1 > ty2:
+			var tmpy: float = ty1
+			ty1 = ty2
+			ty2 = tmpy
+		tmin = maxf(tmin, ty1)
+		tmax = minf(tmax, ty2)
+		if tmin > tmax:
+			return false
+	return true
 
 
 ## 镇岳锤重击：范围伤害 + 击退，并震碎范围内的可破坏物。
@@ -871,7 +1018,7 @@ func _phase_id() -> String:
 
 
 func _update_spawning(delta: float) -> void:
-	# 精英按固定时间点切入：血刃舞姬（90s）/ 铁甲护院（280s）/ 寒符法师（470s）。
+	# 精英按固定时间点切入（30 分钟长局：2 分钟起每约 4.5 分钟一位，全部为近战精英）。
 	var elite_schedule: Array = GameData.stage_elites(stage_id)
 	while _elite_index < elite_schedule.size() and elapsed >= float(elite_schedule[_elite_index]["time"]):
 		var conf: Dictionary = elite_schedule[_elite_index]
@@ -892,18 +1039,20 @@ func _update_spawning(delta: float) -> void:
 
 func _spawn_interval() -> float:
 	# 五段式曲线：暮色（教学缓冲）→ 血潮（爬坡最紧）→ 剑意（成型爽感）→ 宗主（高潮）→ 收命（终局压测）。
+	var ph: Dictionary = GameData.phase_for(elapsed)
+	var ph_t: float = clampf((elapsed - float(ph["start"])) / maxf(1.0, float(ph["end"]) - float(ph["start"])), 0.0, 1.0)
 	var base: float = 0.95
-	match _phase_id():
+	match str(ph["id"]):
 		"dusk":
-			base = lerpf(0.95, 0.78, clampf(elapsed / 120.0, 0.0, 1.0))
+			base = lerpf(0.95, 0.80, ph_t)
 		"climb":
-			base = lerpf(0.76, 0.44, clampf((elapsed - 120.0) / 240.0, 0.0, 1.0))
+			base = lerpf(0.82, 0.48, ph_t)
 		"surge":
-			base = lerpf(0.46, 0.36, clampf((elapsed - 360.0) / 240.0, 0.0, 1.0))
+			base = lerpf(0.50, 0.38, ph_t)
 		"peak":
-			base = 0.33
+			base = 0.36
 		"dawn":
-			base = lerpf(0.33, 0.27, clampf((elapsed - 660.0) / 60.0, 0.0, 1.0))
+			base = lerpf(0.36, 0.30, ph_t)
 	if _boss != null:
 		base *= 1.06
 	if _curse_timer > 0.0:
@@ -915,25 +1064,26 @@ func _spawn_interval() -> float:
 
 
 func _spawn_wave() -> void:
-	# 12 分钟长局：暮色只出零散山匪；血潮起按小队混编；剑意之后重甲与寒符加入，收命阶段最密。
+	# 30 分钟长局：暮色只出零散山匪；血潮起按小队混编；剑意之后重甲渐多；
+	# 寒符 / 电弧等远程散兵全程压制在个位数权重，避免满屏弹幕。
 	var pid: String = _phase_id()
 	var progress: float = clampf(elapsed / GameData.RUN_DURATION, 0.0, 1.0)
 	var group: int = 1
 	var squad_chance: float = 0.0
 	match pid:
 		"dusk":
-			group = 1 + (1 if elapsed > 70.0 and rng.randf() < 0.35 else 0)
+			group = 1 + (1 if elapsed > 170.0 and rng.randf() < 0.35 else 0)
 		"climb":
-			group = 2 + int(floor((elapsed - 120.0) / 60.0))
+			group = 2 + int(floor((elapsed - 300.0) / 120.0))
 			squad_chance = 0.28 + 0.12 * progress
 		"surge":
-			group = 5 + int(floor((elapsed - 360.0) / 90.0))
+			group = 5 + int(floor((elapsed - 960.0) / 240.0))
 			squad_chance = 0.42
 		"peak":
 			group = 7
 			squad_chance = 0.52
 		"dawn":
-			group = 7 + (1 if elapsed > 695.0 else 0)
+			group = 7 + (1 if elapsed > 1760.0 else 0)
 			squad_chance = 0.56
 	# 镜头拉远后一屏可见范围更大：单波怪量同比例上调，保持甚至加强怪潮的压迫感。
 	group = int(ceil(float(group) * WAVE_GROUP_MULT))
@@ -984,7 +1134,7 @@ func _spawn_squad(group: int) -> void:
 
 func _pick_enemy_kind() -> String:
 	# 兵种池随阶段解锁：暮色仅山匪；血潮加入疾影刺客与邪教武僧；
-	# 剑意起加入铁甲护院（高甲）与寒符弟子（迟滞）；收命阶段重甲/寒符占比最高。
+	# 剑意起以铁甲护院为主；寒符弟子只是低概率点缀，弹幕压力大幅降低。
 	# 第二关（iron_foundry）由 GameData.STAGE_ENEMY_WEIGHTS 提供未来机兵权重。
 	var weights: Dictionary = GameData.stage_enemy_weights(stage_id, _phase_id(), elapsed).duplicate()
 	if weights.is_empty():
@@ -1010,9 +1160,12 @@ func _spawn_enemy(kind: String, pos: Vector2, hp_scale: float = 1.0, elite: bool
 		"surge": phase_mult = 1.0
 		"peak": phase_mult = 1.12
 		"dawn": phase_mult = 1.25
-	var hp_mult: float = (1.0 + elapsed / 84.0) * hp_scale * phase_mult
-	var dmg_mult: float = (1.0 + elapsed / 270.0) * (1.0 + (phase_mult - 1.0) * 0.6)
-	pos = resolve_entity_collision(pos, 15.0)
+	# 30 分钟长局：个体成长曲线拉长，避免后期纯靠数值堆叠把合成流派压死。
+	var hp_mult: float = (1.0 + elapsed / 195.0) * hp_scale * phase_mult
+	var dmg_mult: float = (1.0 + elapsed / 660.0) * (1.0 + (phase_mult - 1.0) * 0.6)
+	var spawn_radius: float = float(GameData.ENEMIES.get(kind, {}).get("radius", 15.0))
+	pos = _align_spawn_to_player_side(pos)
+	pos = resolve_entity_collision(pos, spawn_radius)
 	var e := Enemy.new()
 	e.setup(self, kind, hp_mult, dmg_mult, {}, elite)
 	e.position = pos
@@ -1094,6 +1247,8 @@ func is_fog_active() -> bool:
 func _spawn_boss(conf: Dictionary) -> void:
 	var ang: float = -PI / 2.0 + rng.randf_range(-0.35, 0.35)
 	var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * BOSS_HUD_OFFSET
+	pos = _align_spawn_to_player_side(pos)
+	pos = resolve_entity_collision(pos, 40.0)
 	var boss := Enemy.new()
 	boss.setup(self, str(conf.get("kind", "boss_guardian")), 1.0, 1.0, conf)
 	boss.position = pos
@@ -1350,7 +1505,10 @@ func _separate_enemies() -> void:
 			continue
 		var node: Enemy = nodes[i]
 		if is_instance_valid(node) and node.alive:
-			node.global_position = Vector2(px[i], py[i])
+			var separated := Vector2(px[i], py[i])
+			if stage_id == "bamboo_night":
+				separated = _resolve_river_collision(separated, node.radius)
+			node.global_position = separated
 
 
 func _prune_lists() -> void:
@@ -1388,7 +1546,7 @@ func spawn_enemy_projectile(pos: Vector2, dir: Vector2, params: Dictionary) -> v
 	for pr in projectiles:
 		if is_instance_valid(pr) and pr.alive and pr.team == "enemy":
 			active_enemy_shots += 1
-	if active_enemy_shots >= MAX_ENEMY_PROJECTILES:
+	if active_enemy_shots >= _enemy_projectile_cap():
 		return
 	AudioDirector.play_sfx("enemy_cast", -4.0)
 	_add_projectile("enemy_slash", "enemy", pos, dir, {
@@ -1400,6 +1558,11 @@ func spawn_enemy_projectile(pos: Vector2, dir: Vector2, params: Dictionary) -> v
 		"scale": float(params.get("scale", 1.0)),
 		"tint": params.get("tint", Color("#ff9a85")),
 	})
+
+
+## 敌方弹幕总上限随进度从 10 缓升到 24：即便后期有零散远程怪齐射也不会叠成弹幕海。
+func _enemy_projectile_cap() -> int:
+	return clampi(10 + int(elapsed / 90.0), 10, MAX_ENEMY_PROJECTILES)
 
 
 func _add_projectile(kind: String, team: String, pos: Vector2, dir: Vector2, params: Dictionary) -> void:
