@@ -1,6 +1,6 @@
 # 测试与验证说明
 
-工程使用 Godot 4.8（GDScript，GL Compatibility）。本轮所有结果均在 **Windows 桌面、Godot 4.8.stable、1280×720** 下取得（2026-12-30）。整局模拟与大部分无窗口测试在约 2–4 分钟内完成；全部脚本不依赖第三方测试框架。
+工程使用 Godot 4.8（GDScript，GL Compatibility）。初版所有结果均在 **Windows 桌面、Godot 4.8.stable、1280×720** 下取得（2026-12-30）；2026-12-31 平衡性调整后，无窗口测试与整局模拟在 **macOS、Godot 4.8.stable、headless** 下重跑（见各节当前结果）。整局模拟与大部分无窗口测试在约 2–4 分钟内完成；全部脚本不依赖第三方测试框架。
 
 > **重要：先隔离存档再跑测试。** 任何真实对局流程（`_finish_run` → `MetaProgression.record_run`）都会写入存档，GUI 测试还会写音量设置。请始终把 `MINGYUE_SAVE_PATH` / `MINGYUE_SETTINGS_PATH` / `MINGYUE_QA_OUT` 指向一次性临时目录；不要指向 `user://mingyue_progress.cfg`。`gui_smoke.gd` 与 `menu_meta_flow.gd` 在缺少隔离变量时会直接拒绝运行；`sim_full_run.gd` 不会自动拒绝，必须由你传入隔离路径。
 
@@ -21,16 +21,16 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 
 ## 1. 脚本一览与当前结果
 
-| 脚本 | 类型 | 当前结果（2026-12-30 重跑） |
+| 脚本 | 类型 | 当前结果（2026-12-31 平衡性调整后重跑） |
 | :--- | :--- | :--- |
-| `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **33 PASS / 0 FAIL**，退出码 0 |
-| `tests/test_meta_progression.gd` | 局外逻辑 + 存档读写，headless | **49 PASS / 0 FAIL**，退出码 0 |
-| `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0 |
-| `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0 |
-| `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | **SIM_EXIT=0**：顺畅通关并断言灵钱入账 |
-| `tests/gui_smoke.gd` | 真实窗口鼠标 / 键盘 GUI 流程 | `FLOW_FAILURES=0`，退出码 0，6 张流程截图 |
-| `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 修行阁 / 侠客录流程 | **189 PASS / 0 FAIL**，退出码 0，14 张截图 |
-| `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/` |
+| `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **45 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/test_meta_progression.gd` | 局外逻辑 + 存档读写，headless | **49 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 重跑） |
+| `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | **SIM_EXIT=0**（2026-12-31 难度曲线重做后重跑）：720.02s 通关、kills=8597、level=42、coins=549，并断言灵钱入账 |
+| `tests/gui_smoke.gd` | 真实窗口鼠标 / 键盘 GUI 流程 | `FLOW_FAILURES=0`，退出码 0，6 张流程截图（2026-12-31 重跑） |
+| `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 修行阁 / 侠客录流程 | **188 PASS / 0 FAIL**，退出码 0，14 张截图（2026-12-31 重跑） |
+| `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/`（2026-12-31 重跑） |
 | `tests/capture_showcase.gd` | 旧版 README 展示截图采集（可选） | 本轮未重新运行；以 `visual_capture` + `gui_smoke` + `menu_meta_flow` 为最新截图来源 |
 | `tools/art/verify_art.py` | 美术覆盖校验（Python + Pillow） | 无 `ai_generated/` 覆盖目录时退出码 0 |
 
@@ -40,7 +40,7 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 & $godot --headless --path . --script tests/test_progression_fusion.gd
 ```
 
-覆盖：`xp_needed` 四次曲线严格递增、`add_xp` 前快后慢的升级次数、境界淬体（最大气血 / 移速 / 伤害）、20 兵器与 10 心法的顺序与数量、10 组合成关系唯一且材料正确、`evolution_chance`（幸运 5→42.5%、45→95%、65 封顶 95%）、材料齐备时合成牌必占栏位且高幸运更容易出现、高幸运对可合成新兵器与催化心法的权重倾斜、精英参数（`hp_mult/6.5` 与 `elite` 不双乘）、三位 Boss 各自的 `frames` 目录 / 招式模式 / 时间表、20 枚兵器图标与 31 张升级卡图实际存在、绯月剑姬 6 帧与磁铁 2 帧存在。失败时打印 `FAIL ...` 并以非 0 退出。
+覆盖：五段阶段与雾起 / 血潮 / 精英 / Boss 时间点、`xp_needed` 四次曲线严格递增、`add_xp` 前快后慢的升级次数、境界淬体（最大气血 / 移速 / 伤害）、20 兵器与 10 心法的顺序与数量、10 组合成关系唯一且材料正确、`evolution_chance`（幸运 5→42.5%、45→95%、65 封顶 95%）、材料齐备时合成牌必占栏位且高幸运更容易出现、高幸运对可合成新兵器与催化心法的权重倾斜、破境馈赠必出合成牌或高阶牌、精英参数（`hp_mult/6.5` 与 `elite` 不双乘）、三位 Boss 各自的 `frames` 目录 / 招式模式 / 时间表、20 枚兵器图标与 31 张升级卡图实际存在、绯月剑姬 6 帧与磁铁 2 帧存在。失败时打印 `FAIL ...` 并以非 0 退出。
 
 ### `test_meta_progression.gd` —— 局外成长回归
 
@@ -72,13 +72,13 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 & $godot --headless --path . --fixed-fps 60 --script tests/sim_full_run.gd
 ```
 
-**必须**通过 `MINGYUE_SAVE_PATH` 指向临时档（脚本不会替你保护真实存档）；`MINGYUE_SEED` 未设置时使用种子 1。以 60 FPS 固定步长 + 3 倍速运行到结算，不渲染。本轮结果（seed 1）：
+**必须**通过 `MINGYUE_SAVE_PATH` 指向临时档（脚本不会替你保护真实存档）；`MINGYUE_SEED` 未设置时使用种子 1。以 60 FPS 固定步长 + 3 倍速运行到结算，不渲染。2026-12-31 平衡性调整后结果（seed 1，macOS headless）：
 
 ```text
-COINS_PERSISTED=true run_coins=5413 total_coins=5413
-RESULT state=3 victory=true elapsed=720.02 kills=5204 coins=5413 level=37
-weapons={ "bamboo_swords": 5, "venom_abyss": 1, "flame_talisman": 2, "moon_eclipse": 1, "thunder_punish": 1 }
-passives={ "iron_robe": 3, "light_step": 3, "breath": 3, "keen_eye": 3 }
+COINS_PERSISTED=true run_coins=549 total_coins=549
+RESULT state=3 victory=true elapsed=720.02 kills=8597 coins=549 level=42
+weapons={ "moon_eclipse": 1, "money_storm": 1, "thunder_seal": 5, "pear_storm": 1, "bamboo_swords": 3, "gourd_venom": 4 }
+passives={ "swift_blade": 3, "gilded_luck": 3, "keen_eye": 3, "iron_robe": 1, "breath": 2, "light_step": 2 }
 SIM_EXIT=0
 ```
 
@@ -98,7 +98,7 @@ SIM_EXIT=0
 & $godot --path . --resolution 1280x720 --script tests/menu_meta_flow.gd
 ```
 
-必须提供隔离的 `MINGYUE_SAVE_PATH`；`MINGYUE_SETTINGS_PATH` 与 `MINGYUE_QA_OUT` 用于隔离设置与截图，否则脚本会拒绝或写入 `user://qa`（建议全部显式给）。覆盖：空档主菜单布局与统计、修行阁初始仅孤月斩 / 灵钱不足态、注资后参悟赤霄敕并自动装备、确认扣款 / 按钮文案 / 数值变化、淬炼三条线（扣款 / 升级 / 满级显示）、满级再点无扣款、余额不足提示、侠客录初始锁定态、注资 180 后解锁绯月剑姬并自动切换 / 返回主菜单显示当前侠客、重载场景与重载 `MetaProgression.load_progress` 后金币 / 已购大招 / 淬炼等级 / 已选侠客 / 当前大招全部保留、设置兼容（旧配置不崩）、1280×720 版式边界、焦点圈定与 ESC 关闭。共 **189 PASS / 0 FAIL**；14 张截图（`01_menu_fresh`、`03_study_poor`、`04_study_rich`、`05_study_upgraded`、`06_study_bought`、`07_study_equipped`、`08_study_maxed`、`09_roster_poor`、`10_roster_rich`、`11_roster_unlocked`、`12_menu_after`、`13_menu_reloaded`、`14_study_insufficient_notice`）。`10_roster_rich.png` 的名称已修复为「桃花飞旋镖」。
+必须提供隔离的 `MINGYUE_SAVE_PATH`；`MINGYUE_SETTINGS_PATH` 与 `MINGYUE_QA_OUT` 用于隔离设置与截图，否则脚本会拒绝或写入 `user://qa`（建议全部显式给）。覆盖：空档主菜单布局与统计、修行阁初始仅孤月斩 / 灵钱不足态、注资后参悟赤霄敕并自动装备、确认扣款 / 按钮文案 / 数值变化、淬炼三条线（扣款 / 升级 / 满级显示）、满级再点无扣款、余额不足提示、侠客录初始锁定态、注资 180 后解锁绯月剑姬并自动切换、返回主菜单后只保留灵钱（不再显示已装备侠客 / 大招）、重载场景与重载 `MetaProgression.load_progress` 后金币 / 已购大招 / 淬炼等级 / 已选侠客 / 当前大招全部保留、设置兼容（旧配置不崩）、1280×720 版式边界、焦点圈定与 ESC 关闭。共 **188 PASS / 0 FAIL**（2026-12-31 按新大招数值更新断言后在 macOS 真实窗口重跑通过）；14 张截图（`01_menu_fresh`、`03_study_poor`、`04_study_rich`、`05_study_upgraded`、`06_study_bought`、`07_study_equipped`、`08_study_maxed`、`09_roster_poor`、`10_roster_rich`、`11_roster_unlocked`、`12_menu_after`、`13_menu_reloaded`、`14_study_insufficient_notice`）。`10_roster_rich.png` 的名称已修复为「桃花飞旋镖」。
 
 ### `visual_capture.gd` —— 对局视觉采集
 

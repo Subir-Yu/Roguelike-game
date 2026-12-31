@@ -16,6 +16,7 @@ var _bob_phase: float = 0.0
 var _magnetized: bool = false
 var _sprite: AnimatedSprite2D
 var _glow: Sprite2D
+var _chest_root: Node2D = null
 
 
 func setup(game_ref: Node, type_id: String, start_pos: Vector2, params: Dictionary = {}) -> void:
@@ -35,6 +36,9 @@ func setup(game_ref: Node, type_id: String, start_pos: Vector2, params: Dictiona
 func _build_visual() -> void:
 	_glow = Sprite2D.new()
 	_glow.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
+	if pickup_type == "chest":
+		_build_chest_visual()
+		return
 	var glow_color := Color(0.45, 0.72, 1.0, 0.5)
 	var anims: Array = []
 	var base_dir := "res://assets/art/pickups/qi_orb/steel"
@@ -74,6 +78,41 @@ func _build_visual() -> void:
 	_sprite.play("bob")
 
 
+## 天工匣：无专属美术，用程序绘制的金漆木匣（红绸 + 金锁 + 铜角）。
+func _build_chest_visual() -> void:
+	_glow.modulate = Color(1.0, 0.78, 0.35, 0.78)
+	_glow.scale = Vector2(0.86, 0.86)
+	_glow.position = Vector2(0, -12)
+	add_child(_glow)
+	_chest_root = Node2D.new()
+	_chest_root.position = Vector2(0, -12)
+	add_child(_chest_root)
+	var shadow := Polygon2D.new()
+	shadow.polygon = PackedVector2Array([Vector2(-20, 15), Vector2(20, 15), Vector2(15, 20), Vector2(-15, 20)])
+	shadow.color = Color(0, 0, 0, 0.42)
+	_chest_root.add_child(shadow)
+	var body := Polygon2D.new()
+	body.polygon = PackedVector2Array([Vector2(-18, -3), Vector2(18, -3), Vector2(18, 15), Vector2(-18, 15)])
+	body.color = Color("#b8793a")
+	_chest_root.add_child(body)
+	var lid := Polygon2D.new()
+	lid.polygon = PackedVector2Array([Vector2(-19, -4), Vector2(-14, -14), Vector2(14, -14), Vector2(19, -4)])
+	lid.color = Color("#e0a94e")
+	_chest_root.add_child(lid)
+	var trim := Polygon2D.new()
+	trim.polygon = PackedVector2Array([Vector2(-18, 4), Vector2(18, 4), Vector2(18, 7), Vector2(-18, 7)])
+	trim.color = Color("#7a3a1c")
+	_chest_root.add_child(trim)
+	var lock := Polygon2D.new()
+	lock.polygon = PackedVector2Array([Vector2(-4, 1), Vector2(4, 1), Vector2(4, 10), Vector2(-4, 10)])
+	lock.color = Color("#ffe08a")
+	_chest_root.add_child(lock)
+	var gem := Polygon2D.new()
+	gem.polygon = PackedVector2Array([Vector2(0, -12), Vector2(5, -7), Vector2(0, -2), Vector2(-5, -7)])
+	gem.color = Color("#9fe4ff")
+	_chest_root.add_child(gem)
+
+
 func _process(delta: float) -> void:
 	if not alive or game == null or game.state != game.State.RUNNING:
 		return
@@ -90,13 +129,28 @@ func _process(delta: float) -> void:
 	var dist: float = to_player.length()
 	var is_heal: bool = pickup_type == "heal"
 	var is_magnet: bool = pickup_type == "magnet"
+	var is_chest: bool = pickup_type == "chest"
 
-	if is_heal:
-		# Healing gourds are only consumed when the swordsman is hurt.
-		if player.hp < player.max_hp() - 0.5:
+	if is_chest:
+		# 天工匣：靠近后缓缓吸来；久置战场会自动归主，避免漏拿。
+		if not _magnetized and (dist <= player.pickup_radius() * 0.85 or _age >= 14.0):
+			_magnetized = true
+		if _magnetized:
+			if dist <= 24.0:
+				_collect()
+				return
+			var chest_desired: Vector2 = to_player / maxf(dist, 0.001) * (300.0 + float(player.level) * 5.0)
+			velocity = velocity.move_toward(chest_desired, 1100.0 * delta)
+	elif is_heal:
+		# 血瓶进入拾取范围后自动吸来；满血时也会被喝掉，不再堆在地图上。
+		if not _magnetized and dist <= player.pickup_radius() * 0.85:
+			_magnetized = true
+		if _magnetized:
 			if dist <= 22.0:
 				_collect()
 				return
+			var heal_desired: Vector2 = to_player / maxf(dist, 0.001) * (360.0 + float(player.level) * 6.0)
+			velocity = velocity.move_toward(heal_desired, 1400.0 * delta)
 	elif is_magnet:
 		if not _magnetized and (dist <= player.pickup_radius() * 1.25 or _age >= 10.0):
 			_magnetized = true
@@ -126,6 +180,8 @@ func _process(delta: float) -> void:
 	velocity = velocity.move_toward(Vector2.ZERO, 220.0 * delta)
 	if _sprite != null:
 		_sprite.position.y = (-11.0 if (is_heal or is_magnet) else 0.0) + sin(_age * 3.2 + _bob_phase) * 1.6
+	if _chest_root != null:
+		_chest_root.position.y = -12.0 + sin(_age * 3.0 + _bob_phase) * 2.0
 
 
 func _collect() -> void:

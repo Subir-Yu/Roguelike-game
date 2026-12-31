@@ -23,6 +23,7 @@ var is_boss: bool = false
 var is_final_boss: bool = false
 var is_elite: bool = false
 var alive: bool = true
+var armor: float = 0.0
 
 var _hit_flash: float = 0.0
 var _contact_cd: float = 0.3
@@ -59,22 +60,29 @@ func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: floa
 	_telegraph_color = cfg.get("telegraph_color", Color(1.0, 0.45, 0.35))
 	_cast_windup = float(cfg.get("cast_windup", 0.5))
 	_projectile_damage = float(cfg.get("projectile_damage", 12.0))
+	_base_modulate = cfg.get("tint", Color.WHITE)
 	if not boss_conf.is_empty():
 		is_boss = true
 		is_final_boss = bool(boss_conf.get("final", false))
 		display_name = str(boss_conf.get("name", "Boss"))
 		max_hp = float(boss_conf["hp"])
 		speed = float(boss_conf["speed"])
-		damage = float(boss_conf["damage"])
+		# Boss 的基础伤害随出场时间抬升（最多 ×2.2）：后期 Boss 不能只是血厚的木桩。
+		var boss_dmg_scale: float = 1.0 + clampf(game.elapsed / 600.0, 0.0, 1.5) * 0.8
+		damage = float(boss_conf["damage"]) * boss_dmg_scale
+		_projectile_damage = float(cfg.get("projectile_damage", 12.0)) * boss_dmg_scale
 		xp_value = int(cfg.get("xp", 35))
 		radius = float(cfg["radius"])
 		body_scale = float(boss_conf.get("scale", 1.0))
 	else:
 		max_hp = float(cfg["hp"]) * hp_mult
-		speed = float(cfg["speed"]) * game.rng.randf_range(0.95, 1.06)
+		# 夜越深妖氛越盛：普通怪的移速随时间缓慢抬升（最多 +55%），配合迟滞符封走位。
+		var speed_mult: float = 1.0 + clampf(game.elapsed / 900.0, 0.0, 0.55)
+		speed = float(cfg["speed"]) * game.rng.randf_range(0.95, 1.06) * speed_mult
 		damage = float(cfg["damage"]) * dmg_mult
 		ranged_damage = float(cfg.get("projectile_damage", 10.0)) * dmg_mult
 		radius = float(cfg["radius"])
+		armor = float(cfg.get("armor", 0.0)) * (1.0 + game.elapsed / 420.0)
 		if bool(cfg.get("ranged", false)):
 			_cast_cd = game.rng.randf_range(0.6, 2.2)
 		if elite:
@@ -83,6 +91,7 @@ func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: floa
 			speed *= 0.92
 			damage *= 1.35
 			ranged_damage *= 1.25
+			armor *= 1.5
 			xp_value = int(round(float(xp_value) * 6.0))
 			radius *= 1.25
 			body_scale *= 1.32
@@ -143,10 +152,14 @@ func center() -> Vector2:
 func take_damage(amount: float, is_crit: bool = false, show_number: bool = true) -> void:
 	if not alive:
 		return
-	hp -= amount
+	# 护甲：每次受击固定减伤，但至少吃下原始伤害的 25%，避免高甲怪对低伤高频兵器完全免疫。
+	var final_amount: float = amount
+	if armor > 0.0:
+		final_amount = maxf(amount * 0.25, amount - armor)
+	hp -= final_amount
 	_hit_flash = 0.08
 	if show_number and game != null and game.has_method("on_enemy_damaged"):
-		game.on_enemy_damaged(self, amount, is_crit)
+		game.on_enemy_damaged(self, final_amount, is_crit)
 	if hp <= 0.0:
 		alive = false
 		if game != null and game.has_method("on_enemy_killed"):
@@ -210,10 +223,14 @@ func _process_caster(delta: float, dir: Vector2, dist: float) -> void:
 	if _cast_cd <= 0.0 and dist <= attack_range + 30.0:
 		_cast_cd = float(cfg["cast_cd"])
 		var aim: Vector2 = (game.player.global_position + Vector2(0, -12) - center()).normalized()
+		var params: Dictionary = {"damage": ranged_damage, "speed": float(cfg["projectile_speed"])}
+		if float(cfg.get("slow_mult", 0.0)) > 0.0:
+			params["slow_mult"] = float(cfg["slow_mult"])
+			params["slow_time"] = float(cfg.get("slow_time", 2.0))
 		game.spawn_enemy_projectile(
 			global_position + Vector2(0, -16) + aim * 14.0,
 			aim,
-			{"damage": ranged_damage, "speed": float(cfg["projectile_speed"])}
+			params
 		)
 
 
@@ -259,7 +276,8 @@ func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
 		_summoned = true
 		if game.has_method("summon_boss_adds"):
 			game.summon_boss_adds(global_position, is_final_boss)
-	if is_final_boss and not _enraged and game.elapsed >= GameData.RUN_DURATION:
+	# 血月收命阶段（FINAL_BOSS_TIME=660s 起）终局 Boss 狂暴；若拖到 720s 仍未击杀则直接落败。
+	if is_final_boss and not _enraged and game.elapsed >= GameData.FINAL_BOSS_TIME:
 		_enraged = true
 		speed *= 1.25
 		damage *= 1.25

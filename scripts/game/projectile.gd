@@ -31,6 +31,8 @@ var _frames: AnimatedSprite2D
 var _body_scale: float = 1.0
 var _extra_scale: float = 1.0
 var _tint: Color = Color.WHITE
+var _slow_mult: float = 0.0
+var _slow_time: float = 0.0
 
 # bamboo sword orbit
 var _orbit: bool = false
@@ -63,6 +65,8 @@ func setup(game_ref: Node, kind_id: String, team_id: String, start_pos: Vector2,
 	spin = float(params.get("spin", 0.0))
 	_extra_scale = float(params.get("scale", 1.0))
 	_tint = params.get("tint", Color.WHITE)
+	_slow_mult = float(params.get("slow_mult", 0.0))
+	_slow_time = float(params.get("slow_time", 0.0))
 	_landing_target = Vector2(params.get("target_pos", start_pos + velocity * 0.8))
 	_drop_radius = float(params.get("drop_radius", 44.0))
 	_drop_duration = float(params.get("drop_duration", 3.0))
@@ -273,6 +277,8 @@ func _collide_player() -> void:
 	var target_pos: Vector2 = player.global_position + Vector2(0, -12)
 	if global_position.distance_to(target_pos) <= hit_radius + 13.0:
 		player.take_damage(damage)
+		if _slow_mult > 0.0 and _slow_time > 0.0 and player.has_method("apply_slow"):
+			player.apply_slow(_slow_mult, _slow_time)
 		_expire()
 
 

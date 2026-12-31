@@ -320,8 +320,6 @@ func _build_ui() -> void:
 	profile_row.add_theme_constant_override("separation", 14)
 	add_child(profile_row)
 	_stat_values["coins"] = _add_stat_chip(profile_row, "金币", str(MetaProgression.coins), C_COIN, "持有金币：击败敌人与通关获得，可在修行阁、侠客录消费", 150.0, 56.0)
-	_stat_values["character"] = _add_stat_chip(profile_row, "当前侠客", "", C_JADE, "当前出战侠客：在侠客录中解锁与切换", 208.0, 56.0)
-	_stat_values["ultimate"] = _add_stat_chip(profile_row, "已装备大招", "", C_GOLD, "已装备大招：进入对局后随能量蓄满施放，可在修行阁购买、装备与淬炼", 226.0, 56.0)
 	_refresh_menu_stats()
 
 	# ---- buttons
@@ -430,15 +428,6 @@ func _refresh_menu_stats() -> void:
 	_set_stat_value("best_time", GameData.format_time(MetaProgression.best_time), C_PAPER)
 	_set_stat_value("best_kills", str(MetaProgression.best_kills), C_PAPER)
 	_set_stat_value("coins", str(MetaProgression.coins), C_COIN)
-	var cid: String = MetaProgression.get_selected_character()
-	var ccfg: Dictionary = GameData.character_cfg(cid)
-	_set_stat_value("character", str(ccfg.get("name", cid)), _cfg_color(ccfg, C_JADE).lightened(0.12))
-	var uid: String = MetaProgression.get_equipped_ultimate()
-	if uid == "":
-		_set_stat_value("ultimate", "未装备", Color("#8d989e"))
-	else:
-		var ucfg: Dictionary = GameData.ultimate_cfg(uid)
-		_set_stat_value("ultimate", str(ucfg.get("name", uid)), _cfg_color(ucfg, C_GOLD).lightened(0.08))
 
 
 func _set_stat_value(key: String, value: String, color: Color) -> void:

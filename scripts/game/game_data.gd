@@ -9,7 +9,7 @@ const CAMERA_ZOOM := 2.0
 const GROUND_TILE := 64.0
 
 const PLAYER_START_HP := 100.0
-const PLAYER_BASE_SPEED := 155.0
+const PLAYER_BASE_SPEED := 145.0
 const PLAYER_START_PICKUP := 88.0
 
 # ------------------------------------------------------------ build rules
@@ -28,7 +28,7 @@ const ULT_RANGE_STEP := 0.15
 const ULT_UPGRADE_BASE_COST := {"charge": 40, "damage": 55, "range": 35}
 const ULT_STAT_ORDER: Array[String] = ["charge", "damage", "range"]
 const ULT_STAT_NAMES := {"charge": "蓄力", "damage": "伤害", "range": "范围"}
-const VICTORY_COIN_BONUS := 60
+const VICTORY_COIN_BONUS := 15
 
 # ------------------------------------------------------------- projectiles
 ## kind -> frame directory; ArtRegistry checks ai_generated/<art key>/<frame>.png first.
@@ -183,7 +183,7 @@ const WEAPONS := {
 		"name": "青竹剑阵", "glyph": "竹", "color": Color("#7fd0a0"), "family": "bamboo_swords", "max_level": 5,
 		"cooldown": [4.2, 4.0, 3.8, 3.6, 3.4],
 		"damage": [18.0, 24.0, 32.0, 42.0, 55.0],
-		"count": [2, 2, 3, 3, 4], "orbit_radius": [70.0, 74.0, 78.0, 82.0, 88.0],
+		"count": [2, 3, 4, 5, 6], "orbit_radius": [70.0, 74.0, 78.0, 82.0, 88.0],
 		"life": [3.2, 3.2, 3.2, 3.2, 3.2], "orbit_speed": [2.2, 2.4, 2.6, 2.8, 3.0],
 		"rehit_cd": 0.55, "hit_radius": 18.0, "range": 440.0, "scale": 0.95, "tint": Color("#9bf0b8"),
 		"intro": "召青竹剑影环绕周身，持续斩击靠近的敌人。",
@@ -192,7 +192,7 @@ const WEAPONS := {
 	"bamboo_domain": {
 		"name": "万竹剑域", "glyph": "域", "color": Color("#b2f2c4"), "family": "bamboo_swords", "max_level": 1,
 		"evolved": true, "base": "bamboo_swords",
-		"cooldown": [2.5], "damage": [82.0], "count": [6], "orbit_radius": [114.0],
+		"cooldown": [2.5], "damage": [82.0], "count": [8], "orbit_radius": [114.0],
 		"life": [3.2], "orbit_speed": [3.5], "rehit_cd": 0.42, "hit_radius": 24.0, "range": 480.0,
 		"scale": 1.25, "tint": Color("#c8ffd8"),
 		"intro": "万竹听令，剑域之中片叶皆兵。",
@@ -271,7 +271,7 @@ const PASSIVES := {
 	"qi_blood": {"name": "养气诀", "glyph": "气", "color": Color("#e2a26b"), "max_level": 5,
 		"desc": "气血上限 +20，并立即恢复 20 点气血。"},
 	"light_step": {"name": "踏月步", "glyph": "步", "color": Color("#a6d7de"), "max_level": 5,
-		"desc": "移动速度 +8%。"},
+		"desc": "移动速度 +5%。"},
 	"iron_robe": {"name": "玄铁护体", "glyph": "甲", "color": Color("#9fb0bb"), "max_level": 5,
 		"desc": "每次受到的伤害 -1。"},
 	"keen_eye": {"name": "剑心通明", "glyph": "心", "color": Color("#f0d58e"), "max_level": 5,
@@ -327,6 +327,27 @@ const ENEMIES := {
 		],
 		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 0.75, "boss": false,
 	},
+	# 中期重甲：高血高甲，靠叠加伤害与破甲兵器应对；护甲随时间线性成长（见 Enemy.setup）。
+	"iron_monk": {
+		"name": "铁甲护院", "hp": 96.0, "speed": 40.0, "damage": 13.0, "radius": 17.0, "xp": 15.0, "scale": 1.18,
+		"frames": "res://assets/art/characters/bandit/frames",
+		"anims": [
+			{"name": "move", "prefix": "walk_", "count": 4, "fps": 6.0, "loop": true},
+		],
+		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 1.0, "boss": false,
+		"armor": 7.0, "tint": Color(0.72, 0.78, 0.9, 1.0),
+	},
+	# 中后期远程控制：符弹命中会迟滞侠客身法，逼迫玩家走位而不是站桩。
+	"hexer": {
+		"name": "寒符弟子", "hp": 46.0, "speed": 50.0, "damage": 10.0, "radius": 15.0, "xp": 13.0, "scale": 1.02,
+		"frames": "res://assets/art/characters/monk/frames",
+		"anims": [
+			{"name": "move", "prefix": "walk_", "count": 4, "fps": 7.0, "loop": true},
+		],
+		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 1.0, "boss": false,
+		"ranged": true, "attack_range": 196.0, "keep_distance": 148.0, "cast_cd": 3.4, "projectile_speed": 142.0, "projectile_damage": 7.0,
+		"slow_mult": 0.62, "slow_time": 2.2, "tint": Color(0.66, 0.82, 1.0, 1.0),
+	},
 	# ---- 三 Boss 分套帧与招式：护法=双刀冲锋；长老=法杖血符弹幕；宗主=大刀冲锋+落地血环
 	"boss_guardian": {
 		"name": "血衣护法", "hp": 820.0, "speed": 54.0, "damage": 16.0, "radius": 27.0, "xp": 48.0, "scale": 1.05,
@@ -341,7 +362,7 @@ const ENEMIES := {
 		"pattern": "dash", "preferred": 96.0, "cast_cd": 4.6, "cast_windup": 0.55, "dash_mult": 5.0, "telegraph_color": Color("#ff8a5c"),
 	},
 	"boss_elder": {
-		"name": "血衣长老", "hp": 1900.0, "speed": 56.0, "damage": 19.0, "radius": 28.0, "xp": 76.0, "scale": 1.20,
+		"name": "血衣长老", "hp": 2200.0, "speed": 56.0, "damage": 19.0, "radius": 28.0, "xp": 76.0, "scale": 1.20,
 		"frames": "res://assets/art/characters/boss_elder/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
@@ -354,7 +375,7 @@ const ENEMIES := {
 		"volley_count": 5, "volley_spread_deg": 54.0, "projectile_speed": 176.0, "projectile_damage": 14.0, "telegraph_color": Color("#c58cff"),
 	},
 	"boss_lord": {
-		"name": "血衣宗主", "hp": 3600.0, "speed": 58.0, "damage": 22.0, "radius": 34.0, "xp": 120.0, "scale": 1.40,
+		"name": "血衣宗主", "hp": 6000.0, "speed": 58.0, "damage": 22.0, "radius": 34.0, "xp": 120.0, "scale": 1.40,
 		"frames": "res://assets/art/characters/boss_lord/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
@@ -370,10 +391,70 @@ const ENEMIES := {
 
 ## Boss schedule. The last entry must be the final boss.
 const BOSS_SCHEDULE := [
-	{"time": 180.0, "kind": "boss_guardian", "name": "血衣护法", "hp": 820.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 25},
-	{"time": 420.0, "kind": "boss_elder", "name": "血衣长老", "hp": 1900.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 40},
-	{"time": 660.0, "kind": "boss_lord", "name": "血衣宗主", "hp": 3600.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 65},
+	{"time": 180.0, "kind": "boss_guardian", "name": "血衣护法", "hp": 820.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 6},
+	{"time": 360.0, "kind": "boss_elder", "name": "血衣长老", "hp": 2200.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 10},
+	{"time": 600.0, "kind": "boss_lord", "name": "血衣宗主", "hp": 6000.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 16},
 ]
+
+# ---------------------------------------------------------- difficulty curve
+## 12 分钟一局的五段式难度曲线（参考类幸存者节奏）：
+## 暮色=教学缓冲；血潮=爬坡最吃力的阶段；剑意=神兵成型爽感期；宗主=高潮；收命=终局压测。
+const PHASES := [
+	{"id": "dusk", "name": "暮色初临", "start": 0.0, "end": 120.0},
+	{"id": "climb", "name": "血潮渐起", "start": 120.0, "end": 360.0},
+	{"id": "surge", "name": "剑意冲霄", "start": 360.0, "end": 600.0},
+	{"id": "peak", "name": "宗主临世", "start": 600.0, "end": 660.0},
+	{"id": "dawn", "name": "血月收命", "start": 660.0, "end": 720.0},
+]
+
+## 精英表：兵种 / 显示名 / 相对同时段普通怪的总血量倍率。
+const ELITE_SCHEDULE := [
+	{"time": 90.0, "kind": "blade_dancer", "name": "血刃舞姬", "hp": 13.0},
+	{"time": 280.0, "kind": "iron_monk", "name": "铁甲护院", "hp": 15.0},
+	{"time": 470.0, "kind": "hexer", "name": "寒符法师", "hp": 16.0},
+]
+
+## 血潮事件：固定时间点从四周环形压入的混编小队。
+const TIDES := [
+	{"time": 150.0, "count": 10},
+	{"time": 330.0, "count": 14},
+	{"time": 450.0, "count": 20},
+	{"time": 570.0, "count": 22},
+	{"time": 660.0, "count": 24},
+]
+
+## 雾起时段：[开始, 结束]；雾中视野收窄、拾取范围下降。
+const FOG_WINDOWS := [[240.0, 285.0], [510.0, 555.0]]
+
+## 混编小队模板：满足 min_time <= elapsed < max_time 时按权重抽选。
+const SQUADS := [
+	{"min_time": 120.0, "max_time": 360.0, "weight": 0.55, "comp": ["bandit", "bandit", "assassin"]},
+	{"min_time": 180.0, "max_time": 480.0, "weight": 0.50, "comp": ["bandit", "monk", "assassin"]},
+	{"min_time": 300.0, "max_time": 620.0, "weight": 0.50, "comp": ["iron_monk", "hexer", "assassin"]},
+	{"min_time": 420.0, "max_time": 720.0, "weight": 0.55, "comp": ["monk", "hexer", "bandit"]},
+	{"min_time": 600.0, "max_time": 721.0, "weight": 0.65, "comp": ["iron_monk", "hexer", "monk", "assassin"]},
+]
+
+## 每多少重触发一次「破境馈赠」：必出合成牌或高阶兵器/心法。
+const MILESTONE_INTERVAL := 5
+
+static func phase_for(elapsed: float) -> Dictionary:
+	for ph in PHASES:
+		if elapsed >= float(ph["start"]) and elapsed < float(ph["end"]):
+			return ph
+	return PHASES[PHASES.size() - 1]
+
+static func phase_index(elapsed: float) -> int:
+	for i in range(PHASES.size()):
+		if elapsed >= float(PHASES[i]["start"]) and elapsed < float(PHASES[i]["end"]):
+			return i
+	return PHASES.size() - 1
+
+static func is_fog_time(elapsed: float) -> bool:
+	for w in FOG_WINDOWS:
+		if elapsed >= float(w[0]) and elapsed < float(w[1]):
+			return true
+	return false
 
 # ------------------------------------------------------------- characters
 ## Selectable heroes. Cosmetic frames plus small stat leans; starting weapon
@@ -383,7 +464,7 @@ const CHARACTERS := {
 	"swordsman": {
 		"name": "孤刃客", "title": "守夜剑客", "glyph": "刃", "color": Color("#9fd9ec"), "price": 0,
 		"desc": "独行守夜的剑客。气血与身法均衡，初始携带明月斩。",
-		"hp": 100.0, "speed": 155.0, "damage_mult": 1.0, "attack_speed_mult": 1.0,
+		"hp": 100.0, "speed": 145.0, "damage_mult": 1.0, "attack_speed_mult": 1.0,
 		"pickup_mult": 1.0, "crit_bonus": 0.0, "luck_bonus": 0.0, "start_weapon": "moon_slash",
 		"frames": "res://assets/art/characters/swordsman/frames", "art_key": "characters/swordsman",
 		"sprite_offset_y": -19.0, "sprite_scale": 1.0,
@@ -395,9 +476,10 @@ const CHARACTERS := {
 	},
 	"blade_dancer": {
 		"name": "绯月剑姬", "title": "飞花剑姬", "glyph": "绯", "color": Color("#ff9ec2"), "price": 180,
-		"desc": "身法轻盈的飞花剑姬。攻速更快、气血清薄，初始携带桃花飞旋镖。",
-		"hp": 82.0, "speed": 172.0, "damage_mult": 1.0, "attack_speed_mult": 1.12,
+		"desc": "身法轻盈的飞花剑姬。攻速更快、气血清薄，初始携带桃花飞旋镖。\n专属技【绯月剑舞】：每 6 秒旋出 10 枚绯月飞花镖，环绕往复穿敌。",
+		"hp": 82.0, "speed": 158.0, "damage_mult": 1.0, "attack_speed_mult": 1.12,
 		"pickup_mult": 1.05, "crit_bonus": 0.05, "luck_bonus": 4.0, "start_weapon": "peach_boomerang",
+		"skill": "petal_dance", "skill_name": "绯月剑舞", "skill_cooldown": 6.0, "skill_count": 10, "skill_damage": 26.0,
 		"frames": "res://assets/art/characters/blade_dancer/frames", "art_key": "characters/blade_dancer",
 		"sprite_offset_y": -19.0, "sprite_scale": 1.0,
 		"anims": [
@@ -416,22 +498,22 @@ const ULTIMATES := {
 	"lone_moon": {
 		"name": "孤月斩", "glyph": "月", "color": Color("#ffe7a8"), "price": 0,
 		"tag": "月华 · 环身爆斩",
-		"desc": "圆月一瞬，斩尽身周所有敌人。",
-		"base_damage": 95.0, "base_radius": 260.0, "pulses": 1, "interval": 1.0, "duration": 0.0,
+		"desc": "圆月一瞬，重创身周之敌。",
+		"base_damage": 70.0, "base_radius": 225.0, "pulses": 1, "interval": 1.0, "duration": 0.0,
 		"vfx": "moon", "sfx": "ultimate_cast",
 	},
 	"sunfire_edict": {
 		"name": "赤霄敕", "glyph": "焚", "color": Color("#ffb057"), "price": 220,
 		"tag": "赤霄 · 焚野连爆",
-		"desc": "赤霄敕令落下，一息半内四度焚尽身周妖氛。",
-		"base_damage": 58.0, "base_radius": 315.0, "pulses": 4, "interval": 0.4, "duration": 1.6,
+		"desc": "赤霄敕令落下，一息之内三度焚灼身周妖氛。",
+		"base_damage": 42.0, "base_radius": 250.0, "pulses": 3, "interval": 0.5, "duration": 1.0,
 		"vfx": "fire", "sfx": "ultimate_sunfire",
 	},
 	"myriad_swords": {
 		"name": "万剑归宗", "glyph": "宗", "color": Color("#a9f4ff"), "price": 320,
 		"tag": "万剑 · 金雨绵延",
-		"desc": "剑意化雨，两息半间万剑轮转，寸草不生。",
-		"base_damage": 34.0, "base_radius": 280.0, "pulses": 10, "interval": 0.25, "duration": 2.5,
+		"desc": "剑意化雨，六轮剑雨倾泻身周。",
+		"base_damage": 24.0, "base_radius": 230.0, "pulses": 6, "interval": 0.3, "duration": 1.5,
 		"vfx": "sword", "sfx": "ultimate_myriad",
 	},
 }
@@ -721,3 +803,78 @@ static func _take_unique(pool: Array, seen: Dictionary, result: Array) -> bool:
 static func format_time(seconds: float) -> String:
 	var total := int(max(0.0, seconds))
 	return "%02d:%02d" % [total / 60, total % 60]
+
+
+## 所有已经满足材料、可立刻合成的神兵（忽略幸运判定）。天工匣开箱与破境馈赠使用。
+static func ready_evolution_choices(weapons: Dictionary, passives: Dictionary) -> Array:
+	var out: Array = []
+	for base_id in WEAPON_ORDER:
+		var base: Dictionary = WEAPONS[base_id]
+		var evo_id: String = str(base.get("evolves_to", ""))
+		if evo_id == "" or weapons.has(evo_id):
+			continue
+		if int(weapons.get(base_id, 0)) < int(base["max_level"]):
+			continue
+		var pid: String = str(base.get("evolve_passive", ""))
+		var req: int = int(base.get("evolve_passive_level", 3))
+		var pl: int = int(passives.get(pid, 0))
+		if pl >= req:
+			out.append(_evolution_choice(base_id, evo_id, pid, pl))
+	return out
+
+
+## 破境馈赠（每 5 重）：必出合成牌，否则优先已持有兵器的升阶与已持有心法。
+## 若全都满级，再退回普通三选一（其中必有调息）。
+static func milestone_choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator, luck: float = BASE_LUCK) -> Array:
+	var result: Array = []
+	var seen: Dictionary = {}
+	var evos: Array = ready_evolution_choices(weapons, passives)
+	_shuffle(evos, rng)
+	for c in evos:
+		if result.size() >= 3:
+			break
+		var key: String = "weapon:%s" % str(c["id"])
+		seen[key] = true
+		result.append(c)
+	# 已持有兵器的升阶优先（含尚未进化的基础兵器）
+	var weapon_opts: Array = []
+	for base_id in WEAPON_ORDER:
+		var w: Dictionary = WEAPONS[base_id]
+		var evo_id: String = str(w.get("evolves_to", ""))
+		if evo_id != "" and weapons.has(evo_id):
+			continue
+		var wl: int = int(weapons.get(base_id, 0))
+		if wl > 0 and wl < int(w["max_level"]):
+			for _k in range(2):
+				weapon_opts.append(_weapon_choice(base_id, wl + 1))
+	_shuffle(weapon_opts, rng)
+	while result.size() < 3:
+		if not _take_unique(weapon_opts, seen, result):
+			break
+	# 再补已持有心法
+	var passive_opts: Array = []
+	for pid in PASSIVE_ORDER:
+		var p: Dictionary = PASSIVES[pid]
+		var pl: int = int(passives.get(pid, 0))
+		if pl > 0 and pl < int(p["max_level"]):
+			passive_opts.append(_passive_choice(pid, pl + 1))
+	_shuffle(passive_opts, rng)
+	while result.size() < 3:
+		if not _take_unique(passive_opts, seen, result):
+			break
+	# 兜底：普通三选一里补足，避免满配后只剩空位
+	if result.size() < 3:
+		var extra: Array = level_up_choices(weapons, passives, rng, luck)
+		for c in extra:
+			if result.size() >= 3:
+				break
+			var key2: String = "%s:%s" % [str(c.get("kind", "")), str(c.get("id", ""))]
+			if seen.has(key2):
+				continue
+			seen[key2] = true
+			result.append(c)
+	while result.size() < 3:
+		result.append(_rest_choice())
+	for c in result:
+		c["milestone"] = true
+	return result

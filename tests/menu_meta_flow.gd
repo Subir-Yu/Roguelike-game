@@ -362,8 +362,7 @@ func _run() -> void:
 	# ------------------------------------------------------------ fresh profile
 	_check(meta.coins == 0 and meta.get_equipped_ultimate() == "lone_moon" and meta.get_selected_character() == "swordsman", "fresh profile: coins 0, lone_moon equipped, swordsman selected")
 	_check(_chip("coins") == "0", "menu chip 金币 shows 0 (got %s)" % _chip("coins"))
-	_check(_chip("character") == "孤刃客", "menu chip 当前侠客 shows 孤刃客 (got %s)" % _chip("character"))
-	_check(_chip("ultimate") == "孤月斩", "menu chip 已装备大招 shows 孤月斩 (got %s)" % _chip("ultimate"))
+	_check(_chip("character") == "<no chip>" and _chip("ultimate") == "<no chip>", "main menu no longer shows equipped hero/ultimate chips")
 	await _capture("01_menu_fresh")
 	_check_menu_layout("menu_fresh")
 	_check(_find_button(menu, "修行阁") != null, "修行阁 button exists")
@@ -400,7 +399,7 @@ func _run() -> void:
 	_check(_key_btn("study:up:lone_moon:charge").disabled == false and _key_btn("study:up:lone_moon:charge").text == "升级 40", "lone_moon charge upgrade enabled at 40 (got %s)" % _key_btn("study:up:lone_moon:charge").text)
 	_check(_key_btn("study:up:lone_moon:damage").text == "升级 55" and _key_btn("study:up:lone_moon:range").text == "升级 35", "lone_moon damage=55 range=35 upgrade costs shown")
 	_check(_key_btn("study:up:sunfire_edict:charge").disabled and _key_btn("study:up:sunfire_edict:charge").text == "须先参悟", "unowned ultimate upgrades disabled 须先参悟 (got %s)" % _key_btn("study:up:sunfire_edict:charge").text)
-	_check(_stat_text("lone_moon", "charge") == "蓄力速度 ×1.00" and _stat_text("lone_moon", "damage") == "每段伤害 95" and _stat_text("lone_moon", "range") == "作用半径 260", "base stat texts rendered (%s | %s | %s)" % [_stat_text("lone_moon", "charge"), _stat_text("lone_moon", "damage"), _stat_text("lone_moon", "range")])
+	_check(_stat_text("lone_moon", "charge") == "蓄力速度 ×1.00" and _stat_text("lone_moon", "damage") == "每段伤害 70" and _stat_text("lone_moon", "range") == "作用半径 225", "base stat texts rendered (%s | %s | %s)" % [_stat_text("lone_moon", "charge"), _stat_text("lone_moon", "damage"), _stat_text("lone_moon", "range")])
 	_check(_pips_filled("lone_moon", "charge") == 0, "pips start empty (filled=%d)" % _pips_filled("lone_moon", "charge"))
 	_check(_focus_owner_key() == "study:up:lone_moon:charge", "initial focus lands on first enabled action (got %s)" % _focus_owner_key())
 	await _capture("03_study_poor")
@@ -467,12 +466,12 @@ func _run() -> void:
 		reached = _focus_owner_key() == "study:up:lone_moon:damage"
 	_check(reached, "Tab reaches lone_moon 伤害 upgrade (focus=%s)" % _focus_owner_key())
 
-	# upgrade lone_moon damage: 520 - 55 = 465, level 1, "每段伤害 124"
+	# upgrade lone_moon damage: 520 - 55 = 465, level 1, "每段伤害 91"
 	await _press_key(KEY_ENTER)
 	await _wait(0.25)
 	_check(meta.coins == 465, "damage upgrade costs 55 coins (coins=%d)" % meta.coins)
 	_check(meta.ultimate_upgrade_level("lone_moon", "damage") == 1, "lone_moon damage level = 1")
-	_check(_stat_text("lone_moon", "damage") == "每段伤害 124", "damage text 每段伤害 124 (got %s)" % _stat_text("lone_moon", "damage"))
+	_check(_stat_text("lone_moon", "damage") == "每段伤害 91", "damage text 每段伤害 91 (got %s)" % _stat_text("lone_moon", "damage"))
 	_check(_pips_filled("lone_moon", "damage") == 1, "one damage pip lit (got %d)" % _pips_filled("lone_moon", "damage"))
 	_check(_coin_pill_text() == "金币  465", "coin pill updates to 465 after upgrade (got %s)" % _coin_pill_text())
 	_check(_notice().contains("伤害") and _notice().contains("1/4") and _notice().contains("55"), "upgrade notice mentions 伤害 1/4 55 (got: %s)" % _notice())
@@ -485,7 +484,7 @@ func _run() -> void:
 	_check(_stat_text("lone_moon", "charge") == "蓄力速度 ×1.25", "charge text ×1.25 (got %s)" % _stat_text("lone_moon", "charge"))
 	await _click_btn("study:up:lone_moon:range")
 	_check(meta.coins == 390 and meta.ultimate_upgrade_level("lone_moon", "range") == 1, "range upgrade costs 35 (coins=%d level=%d)" % [meta.coins, meta.ultimate_upgrade_level("lone_moon", "range")])
-	_check(_stat_text("lone_moon", "range") == "作用半径 299", "range text 299 (got %s)" % _stat_text("lone_moon", "range"))
+	_check(_stat_text("lone_moon", "range") == "作用半径 259", "range text 259 (got %s)" % _stat_text("lone_moon", "range"))
 	_check(_focus_owner_key() == "study:up:lone_moon:range", "focus on range upgrade after rebuild (got %s)" % _focus_owner_key())
 	_check(_notice().contains("范围") and _notice().contains("35"), "range upgrade notice (got: %s)" % _notice())
 	await _capture("05_study_upgraded")
@@ -499,27 +498,27 @@ func _run() -> void:
 	act_lone = _key_btn("study:act:lone_moon")
 	_check(act_sun.disabled == false and act_sun.text.replace(" ", "") == "装备此招", "sunfire CTA becomes 装 备 此 招 (got %s)" % act_sun.text)
 	_check(act_lone.disabled and act_lone.text.replace(" ", "") == "已装备", "lone_moon CTA stays 已 装 备 (got %s)" % act_lone.text)
-	_check(_stat_text("sunfire_edict", "charge") == "蓄力速度 ×1.00" and _stat_text("sunfire_edict", "damage") == "每段伤害 58" and _stat_text("sunfire_edict", "range") == "作用半径 315", "sunfire base stats (%s | %s | %s)" % [_stat_text("sunfire_edict", "charge"), _stat_text("sunfire_edict", "damage"), _stat_text("sunfire_edict", "range")])
+	_check(_stat_text("sunfire_edict", "charge") == "蓄力速度 ×1.00" and _stat_text("sunfire_edict", "damage") == "每段伤害 42" and _stat_text("sunfire_edict", "range") == "作用半径 250", "sunfire base stats (%s | %s | %s)" % [_stat_text("sunfire_edict", "charge"), _stat_text("sunfire_edict", "damage"), _stat_text("sunfire_edict", "range")])
 	_check(_key_btn("study:up:sunfire_edict:charge").disabled == false and _key_btn("study:up:sunfire_edict:charge").text == "升级 40", "sunfire charge upgrade now enabled at 40 (got %s)" % _key_btn("study:up:sunfire_edict:charge").text)
 	_check(_key_btn("study:up:sunfire_edict:range").text == "升级 35", "sunfire range upgrade cost 35")
 	_check(_notice().contains("已参悟") and _notice().contains("220") and _notice().contains("赤霄敕"), "buy notice mentions 赤霄敕 220 (got: %s)" % _notice())
-	_check(_chip("ultimate") == "孤月斩", "menu ultimate chip still 孤月斩 before equipping (got %s)" % _chip("ultimate"))
+	_check(_chip("ultimate") == "<no chip>" and meta.get_equipped_ultimate() == "lone_moon", "equipped ultimate stays in overlay only before equipping")
 	await _capture("06_study_bought")
 
 	# equip sunfire
 	await _click_btn("study:act:sunfire_edict")
 	_check(meta.get_equipped_ultimate() == "sunfire_edict", "equip_ultimate switched to sunfire_edict")
 	_check(meta.coins == 170, "equipping is free (coins=%d)" % meta.coins)
-	_check(_chip("ultimate") == "赤霄敕", "menu ultimate chip now 赤霄敕 (got %s)" % _chip("ultimate"))
+	_check(_chip("ultimate") == "<no chip>" and meta.get_equipped_ultimate() == "sunfire_edict", "equip updates state, main menu keeps no ultimate chip")
 	_check(_key_btn("study:act:sunfire_edict").disabled and _key_btn("study:act:sunfire_edict").text.replace(" ", "") == "已装备", "sunfire CTA now 已 装 备 disabled")
 	_check(_key_btn("study:act:lone_moon").disabled == false and _key_btn("study:act:lone_moon").text.replace(" ", "") == "装备此招", "lone_moon CTA now 装 备 此 招")
 	_check(_notice().contains("已装备") and _notice().contains("赤霄敕"), "equip notice (got: %s)" % _notice())
 	await _capture("07_study_equipped")
 	# switch back and forth once
 	await _click_btn("study:act:lone_moon")
-	_check(meta.get_equipped_ultimate() == "lone_moon" and _chip("ultimate") == "孤月斩", "can equip lone_moon again")
+	_check(meta.get_equipped_ultimate() == "lone_moon" and _chip("ultimate") == "<no chip>", "can equip lone_moon again")
 	await _click_btn("study:act:sunfire_edict")
-	_check(meta.get_equipped_ultimate() == "sunfire_edict" and _chip("ultimate") == "赤霄敕", "and back to sunfire_edict")
+	_check(meta.get_equipped_ultimate() == "sunfire_edict" and _chip("ultimate") == "<no chip>", "and back to sunfire_edict")
 
 	# ------------------------------------------------------------ study: max level clamp
 	await _press_key(KEY_ESCAPE)
@@ -655,7 +654,7 @@ func _run() -> void:
 	_check(meta.has_character("blade_dancer") and meta.get_selected_character() == "blade_dancer", "unlock buys blade_dancer and selects her")
 	_check(meta.coins == 320, "unlock costs 180 (coins=%d)" % meta.coins)
 	_check(_notice().contains("已解锁") and _notice().contains("绯月剑姬") and _notice().contains("180"), "unlock notice (got: %s)" % _notice())
-	_check(_chip("character") == "绯月剑姬" and _chip("coins") == "320", "menu chips updated after unlock (character=%s coins=%s)" % [_chip("character"), _chip("coins")])
+	_check(_chip("coins") == "320" and _chip("character") == "<no chip>", "menu coins chip updated after unlock, no hero chip (coins=%s)" % _chip("coins"))
 	_check(_key_btn("roster:act:blade_dancer").disabled and _key_btn("roster:act:blade_dancer").text.replace(" ", "") == "当前出战", "blade_dancer CTA becomes 当 前 出 战 disabled")
 	act_sword = _key_btn("roster:act:swordsman")
 	_check(act_sword.disabled == false and act_sword.text.replace(" ", "") == "选择出战", "swordsman CTA becomes enabled 选 择 出 战 (got %s)" % act_sword.text)
@@ -673,13 +672,13 @@ func _run() -> void:
 	# select swordsman (owned, not selected)
 	await _click_btn("roster:act:swordsman")
 	_check(meta.get_selected_character() == "swordsman" and meta.coins == 320, "selecting an owned hero is free (selected=%s coins=%d)" % [meta.get_selected_character(), meta.coins])
-	_check(_chip("character") == "孤刃客", "menu character chip follows selection 孤刃客 (got %s)" % _chip("character"))
+	_check(_chip("character") == "<no chip>" and meta.get_selected_character() == "swordsman", "main menu keeps no hero chip after selection")
 	_check(_notice().contains("已选择") and _notice().contains("孤刃客"), "select notice (got: %s)" % _notice())
 	_check(_key_btn("roster:act:swordsman").disabled and _key_btn("roster:act:blade_dancer").disabled == false, "swordsman becomes 当前出战, blade_dancer becomes selectable")
 	_check(_focus_owner_key() == "back", "focus falls back to 返回 when the selected hero's CTA disables (got %s)" % _focus_owner_key())
 	# select blade_dancer again
 	await _click_btn("roster:act:blade_dancer")
-	_check(meta.get_selected_character() == "blade_dancer" and _chip("character") == "绯月剑姬", "blade_dancer selected again (got %s)" % meta.get_selected_character())
+	_check(meta.get_selected_character() == "blade_dancer" and _chip("character") == "<no chip>", "blade_dancer selected again (got %s)" % meta.get_selected_character())
 
 	# close with the real 返回 button
 	await _click_text("返回")
@@ -687,7 +686,7 @@ func _run() -> void:
 	_check(menu._roster_overlay == null, "roster closes from real click on 返回")
 	_check(_focus_owner_key() == "main:roster", "focus returns to 侠客录 after 返回 (got %s)" % _focus_owner_key())
 	_check(menu._fade_rect.mouse_filter == Control.MOUSE_FILTER_IGNORE and menu._fade_rect.color.a == 0.0, "dim layer restored after 返回")
-	_check(_chip("coins") == "320" and _chip("character") == "绯月剑姬" and _chip("ultimate") == "赤霄敕", "menu chips after roster: coins=%s hero=%s ultimate=%s" % [_chip("coins"), _chip("character"), _chip("ultimate")])
+	_check(_chip("coins") == "320" and _chip("character") == "<no chip>" and _chip("ultimate") == "<no chip>", "menu chips after roster: only coins=%s" % _chip("coins"))
 	await _capture("12_menu_after")
 	_check_menu_layout("menu_after")
 
@@ -757,14 +756,14 @@ func _run() -> void:
 	menu = current_scene
 	_check(menu != null and menu.has_method("_open_study"), "menu reloads from saved progress")
 	if menu != null and menu.has_method("_open_study"):
-		_check(_chip("coins") == "320" and _chip("character") == "绯月剑姬" and _chip("ultimate") == "赤霄敕", "reloaded menu chips: coins=%s hero=%s ultimate=%s" % [_chip("coins"), _chip("character"), _chip("ultimate")])
+		_check(_chip("coins") == "320" and _chip("character") == "<no chip>" and _chip("ultimate") == "<no chip>", "reloaded menu chips: only coins=%s" % _chip("coins"))
 		await _capture("13_menu_reloaded")
 		_check_menu_layout("menu_reloaded")
 		await _click_text("修行阁")
 		await _wait(0.3)
 		if menu._study_overlay != null:
 			_check(_key_btn("study:up:sunfire_edict:charge").disabled and _key_btn("study:up:sunfire_edict:charge").text == "已满级", "reloaded study still shows sunfire charge 已满级")
-			_check(_stat_text("sunfire_edict", "charge") == "蓄力速度 ×2.00" and _stat_text("lone_moon", "damage") == "每段伤害 124", "reloaded study stat values persisted")
+			_check(_stat_text("sunfire_edict", "charge") == "蓄力速度 ×2.00" and _stat_text("lone_moon", "damage") == "每段伤害 91", "reloaded study stat values persisted")
 			_check(_key_btn("study:act:blade_dancer") == null and _key_btn("study:act:sunfire_edict").text.replace(" ", "") == "已装备", "reloaded equipped ultimate still 赤霄敕")
 			await _press_key(KEY_ESCAPE)
 			await _wait(0.15)

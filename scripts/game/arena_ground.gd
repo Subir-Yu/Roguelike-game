@@ -2,6 +2,8 @@ class_name ArenaGround
 extends Node2D
 ## Endless moonlit flagstone floor drawn from 3 tile variants, plus
 ## deterministic per-chunk bamboo clumps and burning stone lanterns.
+## Over the floor we paint a moonlit bamboo-forest scene: a winding dirt
+## road, a dark river crossed by a wooden bridge, and small warm-lit huts.
 
 const TILE := 64.0
 const CHUNK_TILES := 6
@@ -13,6 +15,8 @@ var _last_center: Vector2 = Vector2(1e12, 1e12)
 var _chunks: Dictionary = {}
 var _bamboo_frames: SpriteFrames
 var _lantern_frames: SpriteFrames
+var _time: float = 0.0
+var _shimmer_accum: float = 0.0
 
 
 func setup(game_ref: Node) -> void:
@@ -36,14 +40,19 @@ func setup(game_ref: Node) -> void:
 	)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_time += delta
+	_shimmer_accum += delta
 	if game == null or game.player == null:
 		return
 	var center: Vector2 = game.player.global_position
-	if center.distance_squared_to(_last_center) > 144.0:
+	var moved: bool = center.distance_squared_to(_last_center) > 144.0
+	if moved:
 		_last_center = center
-		queue_redraw()
 		_update_chunks(center)
+	if moved or _shimmer_accum >= 0.22:
+		_shimmer_accum = 0.0
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -64,6 +73,275 @@ func _draw() -> void:
 				idx = 0
 			var tex: Texture2D = _tiles[idx]
 			draw_texture_rect(tex, Rect2(Vector2(tx * TILE, ty * TILE), Vector2(TILE, TILE)), false)
+	_draw_grass(center)
+	_draw_river(center)
+	_draw_path(center)
+	_draw_bridge(center)
+	_draw_huts(center)
+
+
+# ---------------------------------------------------------------- landmarks
+func _path_y(x: float) -> float:
+	return sin(x / 260.0) * 90.0 + sin(x / 90.0 + 1.3) * 20.0
+
+
+func _river_x(y: float) -> float:
+	return 430.0 + sin(y / 220.0) * 70.0 + sin(y / 85.0 + 0.7) * 16.0
+
+
+func _draw_grass(center: Vector2) -> void:
+	var half := Vector2(340.0, 210.0)
+	var cell := 48.0
+	var gx0: int = int(floor((center.x - half.x) / cell))
+	var gx1: int = int(ceil((center.x + half.x) / cell))
+	var gy0: int = int(floor((center.y - half.y) / cell))
+	var gy1: int = int(ceil((center.y + half.y) / cell))
+	for gy in range(gy0, gy1 + 1):
+		for gx in range(gx0, gx1 + 1):
+			var h: int = absi((gx * 92837111) ^ (gy * 689287499) ^ ((gx * gy) * 283923481))
+			if h % 100 >= 38:
+				continue
+			var bx: float = float(gx) * cell + float(h % 37)
+			var by: float = float(gy) * cell + float((h / 37) % 41)
+			var sway: float = sin(_time * 1.1 + float(gx) * 0.7 + float(gy)) * 1.4
+			for i in range(3):
+				var off: float = float(i - 1) * 3.2
+				var tip := Vector2(bx + off + sway + float(i) * 0.6, by - 7.0 - float((h / (i + 2)) % 5))
+				draw_line(Vector2(bx + off, by), tip, Color(0.16, 0.30, 0.21, 0.85), 1.6)
+
+
+func _band_polygon_x(x0: float, x1: float, half_w: float, step: float = 22.0) -> PackedVector2Array:
+	var top := PackedVector2Array()
+	var bottom := PackedVector2Array()
+	var x: float = x0
+	while x <= x1 + 0.01:
+		var cy: float = _path_y(x)
+		top.append(Vector2(x, cy - half_w))
+		bottom.append(Vector2(x, cy + half_w))
+		x += step
+	var poly := PackedVector2Array()
+	poly.append_array(top)
+	bottom.reverse()
+	poly.append_array(bottom)
+	return poly
+
+
+func _band_polygon_y(y0: float, y1: float, half_w: float, step: float = 22.0) -> PackedVector2Array:
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	var y: float = y0
+	while y <= y1 + 0.01:
+		var cx: float = _river_x(y)
+		left.append(Vector2(cx - half_w, y))
+		right.append(Vector2(cx + half_w, y))
+		y += step
+	var poly := PackedVector2Array()
+	poly.append_array(left)
+	right.reverse()
+	poly.append_array(right)
+	return poly
+
+
+func _draw_river(center: Vector2) -> void:
+	var y0: float = center.y - 300.0
+	var y1: float = center.y + 300.0
+	# 河岸与河面
+	draw_colored_polygon(_band_polygon_y(y0, y1, 76.0), Color("#252b22"))
+	draw_colored_polygon(_band_polygon_y(y0, y1, 62.0), Color("#102a38"))
+	draw_colored_polygon(_band_polygon_y(y0, y1, 48.0), Color("#173c4e"))
+	# 岸边碎石与水草
+	var y: float = floor(y0 / 30.0) * 30.0
+	while y <= y1:
+		var cx: float = _river_x(y)
+		var h: int = absi((int(y) * 73856093) ^ 0x51ed270)
+		if h % 3 == 0:
+			draw_circle(Vector2(cx - 68.0 + float(h % 9), y + float(h % 7)), 2.2, Color("#46524a"))
+			draw_circle(Vector2(cx + 68.0 - float(h % 11), y + 6.0), 1.8, Color("#3d4942"))
+		if h % 4 == 0:
+			var rx: float = cx - 60.0
+			draw_line(Vector2(rx, y), Vector2(rx - 2.0, y - 10.0), Color(0.22, 0.38, 0.28, 0.9), 1.6)
+			draw_line(Vector2(rx + 2.0, y), Vector2(rx + 4.0, y - 8.0), Color(0.22, 0.38, 0.28, 0.9), 1.6)
+		# 流动的水纹
+		if h % 2 == 0:
+			var side: float = 1.0 if (h % 4 == 0) else -1.0
+			var wx: float = cx + side * (12.0 + float(h % 17))
+			var wob: float = sin(y * 0.06 + _time * 1.4 + float(h % 5)) * 3.0
+			draw_line(Vector2(wx - 12.0 + wob, y), Vector2(wx + 12.0 + wob, y), Color(0.55, 0.78, 0.88, 0.28), 2.0)
+		if h % 5 == 0:
+			var mx: float = cx + float((h % 31) - 15)
+			draw_circle(Vector2(mx, y + 4.0), 1.5, Color(0.75, 0.9, 0.95, 0.35))
+		y += 30.0
+
+
+func _draw_path(center: Vector2) -> void:
+	var x0: float = center.x - 400.0
+	var x1: float = center.x + 400.0
+	draw_colored_polygon(_band_polygon_x(x0, x1, 40.0), Color("#3b2f23"))
+	draw_colored_polygon(_band_polygon_x(x0, x1, 32.0), Color("#584533"))
+	draw_colored_polygon(_band_polygon_x(x0, x1, 15.0), Color("#6b5540"))
+	# 车辙与石子
+	var left_pts := PackedVector2Array()
+	var right_pts := PackedVector2Array()
+	var x: float = x0
+	while x <= x1:
+		var cy: float = _path_y(x)
+		left_pts.append(Vector2(x, cy - 20.0))
+		right_pts.append(Vector2(x, cy + 20.0))
+		x += 24.0
+	draw_polyline(left_pts, Color(0.22, 0.16, 0.11, 0.85), 2.6)
+	draw_polyline(right_pts, Color(0.22, 0.16, 0.11, 0.85), 2.6)
+	var sx: float = floor(x0 / 36.0) * 36.0
+	while sx <= x1:
+		var h: int = absi(int(sx) * 374761393) ^ 0x2545f491
+		if h % 3 == 0:
+			var py: float = _path_y(sx) + float((h % 41) - 20)
+			draw_circle(Vector2(sx + float(h % 17), py), 2.0 + float(h % 2), Color("#7c6951"))
+		sx += 36.0
+
+
+func _bridge_crossing() -> Dictionary:
+	var prev_x: float = 300.0
+	var prev_d: float = prev_x - _river_x(_path_y(prev_x))
+	var x: float = 304.0
+	while x <= 620.0:
+		var d: float = x - _river_x(_path_y(x))
+		if prev_d == 0.0 or (prev_d < 0.0) != (d < 0.0):
+			var t: float = absf(prev_d) / maxf(0.001, absf(prev_d) + absf(d))
+			var cx: float = lerpf(prev_x, x, t)
+			var cy: float = _path_y(cx)
+			var slope: float = (_path_y(cx + 4.0) - _path_y(cx - 4.0)) / 8.0
+			var tangent: Vector2 = Vector2(1.0, slope).normalized()
+			return {"pos": Vector2(cx, cy), "tangent": tangent}
+		prev_x = x
+		prev_d = d
+		x += 4.0
+	return {}
+
+
+func _draw_bridge(center: Vector2) -> void:
+	var crossing: Dictionary = _bridge_crossing()
+	if crossing.is_empty():
+		return
+	var cp: Vector2 = crossing["pos"]
+	if absf(cp.x - center.x) > 460.0 or absf(cp.y - center.y) > 300.0:
+		return
+	var tangent: Vector2 = crossing["tangent"]
+	var normal: Vector2 = Vector2(-tangent.y, tangent.x)
+	var half_len: float = 86.0
+	var half_w: float = 36.0
+	var a: Vector2 = cp - tangent * half_len - normal * half_w
+	var b: Vector2 = cp + tangent * half_len - normal * half_w
+	var c: Vector2 = cp + tangent * half_len + normal * half_w
+	var d: Vector2 = cp - tangent * half_len + normal * half_w
+	# 桥影、桥面与护栏
+	draw_colored_polygon(PackedVector2Array([a + Vector2(0, 5), b + Vector2(0, 5), c + Vector2(0, 5), d + Vector2(0, 5)]), Color(0, 0, 0, 0.35))
+	draw_colored_polygon(PackedVector2Array([a, b, c, d]), Color("#5b3e29"))
+	draw_polyline(PackedVector2Array([a, b, c, d, a]), Color("#9b7a52"), 2.2)
+	# 木板缝
+	var i: int = -6
+	while i <= 6:
+		var p0: Vector2 = cp + tangent * (float(i) * 12.0) - normal * half_w
+		var p1: Vector2 = cp + tangent * (float(i) * 12.0) + normal * half_w
+		draw_line(p0, p1, Color("#3f2b1c"), 1.6)
+		i += 1
+	# 两侧木栏
+	draw_line(cp - tangent * half_len - normal * (half_w - 5.0), cp + tangent * half_len - normal * (half_w - 5.0), Color("#8d6a44"), 3.0)
+	draw_line(cp - tangent * half_len + normal * (half_w - 5.0), cp + tangent * half_len + normal * (half_w - 5.0), Color("#8d6a44"), 3.0)
+	var post: int = -3
+	while post <= 3:
+		var base: Vector2 = cp + tangent * (float(post) * 26.0)
+		draw_line(base - normal * (half_w - 5.0) - Vector2(0, 8.0), base - normal * (half_w - 5.0) + Vector2(0, 6.0), Color("#a17d52"), 3.0)
+		draw_line(base + normal * (half_w - 5.0) - Vector2(0, 8.0), base + normal * (half_w - 5.0) + Vector2(0, 6.0), Color("#a17d52"), 3.0)
+		post += 1
+
+
+func _hut_pos(key: Vector2i) -> Vector2:
+	if key == Vector2i.ZERO:
+		return Vector2(190.0, -118.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("moonlit_hut_%d_%d" % [key.x, key.y])
+	if rng.randf() > 0.42:
+		return Vector2(1e12, 1e12)
+	var origin := Vector2(key.x * CHUNK_SIZE, key.y * CHUNK_SIZE)
+	var pos: Vector2 = origin + Vector2(rng.randf_range(64.0, CHUNK_SIZE - 64.0), rng.randf_range(80.0, CHUNK_SIZE - 52.0))
+	if pos.length() < 200.0:
+		return Vector2(1e12, 1e12)
+	if absf(pos.y - _path_y(pos.x)) < 86.0:
+		return Vector2(1e12, 1e12)
+	if absf(pos.x - _river_x(pos.y)) < 116.0:
+		return Vector2(1e12, 1e12)
+	return pos
+
+
+func _draw_huts(center: Vector2) -> void:
+	var half := Vector2(340.0, 210.0)
+	var cx0: int = int(floor((center.x - half.x) / CHUNK_SIZE))
+	var cx1: int = int(ceil((center.x + half.x) / CHUNK_SIZE))
+	var cy0: int = int(floor((center.y - half.y) / CHUNK_SIZE))
+	var cy1: int = int(ceil((center.y + half.y) / CHUNK_SIZE))
+	for cy in range(cy0, cy1 + 1):
+		for cx in range(cx0, cx1 + 1):
+			var key := Vector2i(cx, cy)
+			var pos: Vector2 = _hut_pos(key)
+			if pos.x > 1e11:
+				continue
+			if absf(pos.x - center.x) > half.x + 60.0 or absf(pos.y - center.y) > half.y + 70.0:
+				continue
+			var variant: float = float(absi(hash("moonlit_hut_v_%d_%d" % [cx, cy])) % 100) / 100.0
+			_draw_hut(pos, variant)
+
+
+func _draw_hut(pos: Vector2, variant: float) -> void:
+	var w: float = 56.0
+	var h: float = 34.0
+	# 地面投影
+	draw_colored_polygon(PackedVector2Array([
+		pos + Vector2(-w * 0.62, 4.0), pos + Vector2(w * 0.62, 4.0),
+		pos + Vector2(w * 0.74, 15.0), pos + Vector2(-w * 0.74, 15.0),
+	]), Color(0, 0, 0, 0.34))
+	# 石基与土墙
+	draw_rect(Rect2(pos.x - w * 0.5 - 4.0, pos.y - 5.0, w + 8.0, 8.0), Color("#3a3c3a"))
+	var body := Rect2(pos.x - w * 0.5, pos.y - h, w, h)
+	draw_rect(body, Color("#4a3a2e"))
+	draw_rect(Rect2(pos.x - w * 0.5, pos.y - h, w, 7.0), Color("#3b2e24"))
+	draw_rect(body, Color("#75604a"), false, 1.4)
+	# 横梁与立柱
+	draw_line(Vector2(pos.x - w * 0.5, pos.y - h * 0.5), Vector2(pos.x + w * 0.5, pos.y - h * 0.5), Color("#3a2c21"), 2.2)
+	draw_line(Vector2(pos.x - w * 0.5 + 3.0, pos.y - h), Vector2(pos.x - w * 0.5 + 3.0, pos.y), Color("#3a2c21"), 2.4)
+	draw_line(Vector2(pos.x + w * 0.5 - 3.0, pos.y - h), Vector2(pos.x + w * 0.5 - 3.0, pos.y), Color("#3a2c21"), 2.4)
+	# 木门与门缝暖光
+	draw_rect(Rect2(pos.x - 9.0, pos.y - 22.0, 18.0, 22.0), Color("#1c1511"))
+	draw_rect(Rect2(pos.x - 7.0, pos.y - 20.0, 14.0, 20.0), Color("#2a1f18"))
+	draw_line(Vector2(pos.x, pos.y - 20.0), Vector2(pos.x, pos.y), Color("#120d0a"), 1.5)
+	# 亮着灯的小窗
+	var win := Rect2(pos.x + 11.0, pos.y - h + 9.0, 12.0, 11.0)
+	draw_circle(win.position + win.size * 0.5, 20.0, Color(1.0, 0.76, 0.4, 0.10))
+	draw_rect(win, Color("#ffcf7a"))
+	draw_rect(win, Color("#2b2119"), false, 1.8)
+	draw_line(win.position + Vector2(6.0, 0.0), win.position + Vector2(6.0, 11.0), Color("#2b2119"), 1.2)
+	draw_line(win.position + Vector2(0.0, 5.5), win.position + Vector2(12.0, 5.5), Color("#2b2119"), 1.2)
+	# 深色瓦顶与檐角
+	var roof := PackedVector2Array([
+		Vector2(pos.x - w * 0.66, pos.y - h + 2.0),
+		Vector2(pos.x - w * 0.38, pos.y - h - 25.0),
+		Vector2(pos.x + w * 0.38, pos.y - h - 25.0),
+		Vector2(pos.x + w * 0.66, pos.y - h + 2.0),
+	])
+	draw_colored_polygon(roof, Color("#24262f"))
+	draw_polyline(PackedVector2Array([roof[0], roof[1], roof[2], roof[3]]), Color("#50525f"), 1.8)
+	draw_line(Vector2(pos.x - w * 0.40, pos.y - h - 25.0), Vector2(pos.x + w * 0.40, pos.y - h - 25.0), Color("#666879"), 2.6)
+	# 瓦楞
+	for i in range(-2, 3):
+		var rx: float = float(i) * 10.0
+		draw_line(Vector2(pos.x + rx * 1.12, pos.y - h - 24.0), Vector2(pos.x + rx * 1.5, pos.y - h + 1.0), Color(0.09, 0.10, 0.14, 0.55), 1.2)
+	# 烟囱与炊烟
+	if variant > 0.35:
+		draw_rect(Rect2(pos.x + w * 0.22, pos.y - h - 31.0, 7.0, 14.0), Color("#3d3027"))
+		draw_rect(Rect2(pos.x + w * 0.22 - 1.5, pos.y - h - 32.0, 10.0, 3.0), Color("#50525f"))
+		for i in range(3):
+			var sy: float = pos.y - h - 37.0 - float(i) * 9.0
+			var sx: float = pos.x + w * 0.26 + sin(_time * 0.8 + float(i) * 1.3 + variant * 6.0) * (2.0 + float(i) * 1.4) + float(i) * 2.5
+			draw_circle(Vector2(sx, sy), 3.0 + float(i) * 1.3, Color(0.72, 0.76, 0.82, 0.24 - float(i) * 0.055))
 
 
 func _update_chunks(center: Vector2) -> void:
@@ -100,19 +378,33 @@ func _build_chunk(key: Vector2i) -> void:
 		var pos: Vector2 = origin + Vector2(rng.randf_range(26.0, CHUNK_SIZE - 26.0), rng.randf_range(30.0, CHUNK_SIZE - 16.0))
 		if _too_close_to_start(pos):
 			continue
+		if _near_landmark(pos):
+			continue
 		_add_decor(holder, _bamboo_frames, "sway", pos, rng.randf_range(0.9, 1.25), rng)
 	# occasional lantern; the starting clearing always gets one near the spawn
 	var lantern_pos: Vector2 = origin + Vector2(rng.randf_range(40.0, CHUNK_SIZE - 40.0), rng.randf_range(45.0, CHUNK_SIZE - 30.0))
 	if key == Vector2i.ZERO:
 		lantern_pos = Vector2(96.0, 42.0)
 		_add_decor(holder, _lantern_frames, "burn", lantern_pos, 1.0, rng)
-	elif rng.randf() < 0.72 and not _too_close_to_start(lantern_pos):
+	elif rng.randf() < 0.72 and not _too_close_to_start(lantern_pos) and not _near_landmark(lantern_pos):
 		_add_decor(holder, _lantern_frames, "burn", lantern_pos, rng.randf_range(0.92, 1.1), rng)
 	_chunks[key] = {"node": holder}
 
 
 func _too_close_to_start(pos: Vector2) -> bool:
 	return pos.length() < 150.0
+
+
+func _near_landmark(pos: Vector2) -> bool:
+	if absf(pos.y - _path_y(pos.x)) < 48.0:
+		return true
+	if absf(pos.x - _river_x(pos.y)) < 86.0:
+		return true
+	var key := Vector2i(int(floor(pos.x / CHUNK_SIZE)), int(floor(pos.y / CHUNK_SIZE)))
+	var hut: Vector2 = _hut_pos(key)
+	if hut.x < 1e11 and pos.distance_to(hut) < 76.0:
+		return true
+	return false
 
 
 func _add_decor(holder: Node2D, frames: SpriteFrames, anim: String, pos: Vector2, sc: float, rng: RandomNumberGenerator) -> void:

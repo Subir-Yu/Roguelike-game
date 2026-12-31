@@ -65,7 +65,7 @@ func _run() -> void:
 	_ok(mp.upgrade_ultimate("sunfire_edict", "damage"), "upgrade 赤霄敕 damage Lv0→1")
 	_ok(mp.ultimate_upgrade_level("sunfire_edict", "damage") == 1 and mp.coins == 780 - cost0, "coins deducted and level incremented")
 	_ok(is_equal_approx(mp.ultimate_stat("sunfire_edict", "damage"), 1.3), "damage multiplier at Lv1 is 1.3×")
-	_ok(is_equal_approx(GameData.ult_damage_per_pulse("sunfire_edict", 1), 58.0 * 1.3), "per-pulse damage picks up the multiplier")
+	_ok(is_equal_approx(GameData.ult_damage_per_pulse("sunfire_edict", 1), float(GameData.ultimate_cfg("sunfire_edict").get("base_damage", 38.0)) * 1.3), "per-pulse damage picks up the multiplier")
 	_ok(not mp.upgrade_ultimate("sunfire_edict", "bogus"), "unknown stat rejected")
 	var charge_cost: int = mp.ultimate_upgrade_cost("lone_moon", "charge")
 	_ok(charge_cost > 0 and mp.upgrade_ultimate("lone_moon", "charge") and mp.ultimate_upgrade_level("lone_moon", "charge") == 1,

@@ -74,22 +74,22 @@ func _run() -> void:
 				convex = false
 	_ok(strictly_increasing, "升级需求严格递增（L1 %.1f → L40 %.1f）" % [costs[0], costs[39]])
 	_ok(increments_increasing and convex, "升级需求增量逐级扩大（前期快、后期慢的凸曲线）")
-	_ok(costs[0] < 15.0 and costs[4] < 60.0, "前期升级便宜（L1→2 %.1f，L5→6 %.1f）" % [costs[0], costs[4]])
+	_ok(costs[0] < 20.0 and costs[4] < 90.0, "前期升级便宜（L1→2 %.1f，L5→6 %.1f）" % [costs[0], costs[4]])
 	_ok(costs[9] > 80.0 and costs[19] > 500.0 and costs[29] > 2000.0,
 		"后期升级昂贵（L10→11 %.1f，L20→21 %.1f，L30→31 %.1f）" % [costs[9], costs[19], costs[29]])
 	_ok(costs[29] / costs[0] > 50.0, "L30→31 需求超过 L1→2 的 50 倍")
-	# 开局实际门槛 xp_to_next=16.0，之后按已升到的等级取值：L2→3≈16.25、L3→4≈24.05，三级共约 56.3。
-	# 不能只累加 xp_needed(1..3)（第一级是 16.0 而非公式值 11.0）；这里直接走真实 add_xp。
+	# 开局实际门槛 xp_to_next≈16.07，之后按已升到的等级取值：L2→3≈24.72、L3→4≈36.97，三级共约 77.8。
+	# 不能只累加 xp_needed(1..3)；这里直接走真实 add_xp。
 	var xp_probe = player_script.new()
 	xp_probe.add_xp(55.0)
 	var level_after_55: int = xp_probe.level
 	xp_probe.free()
 	xp_probe = player_script.new()
-	xp_probe.add_xp(60.0)
-	var level_after_60: int = xp_probe.level
+	xp_probe.add_xp(80.0)
+	var level_after_80: int = xp_probe.level
 	xp_probe.free()
-	_ok(level_after_55 == 3 and level_after_60 == 4,
-		"开局实际经验流：11 只山匪（55 修为）连升两级到第 3 重，12 只（60 修为）连升三级到第 4 重")
+	_ok(level_after_55 == 3 and level_after_80 == 4,
+		"开局实际经验流：55 修为连升两级到第 3 重，80 修为升到第 4 重")
 	# 同一时间窗口内，后期能升的级数显著少于前期：比较相同经验预算下的升级次数。
 	var budget: float = 120.0
 	var early_levels: int = 0
@@ -109,7 +109,9 @@ func _run() -> void:
 	p.level = 31
 	_ok(is_equal_approx(p.max_hp(), 160.0), "L31 境界淬体气血 160")
 	_ok(is_equal_approx(p.mastery_multiplier(), 1.9), "L31 境界增伤 ×1.9")
-	_ok(is_equal_approx(p.move_speed(), 155.0 * 1.24), "L31 境界移速 +24%")
+	_ok(is_equal_approx(p.move_speed(), 145.0 * 1.09), "L31 境界移速 +9%（基础移速 145）")
+	p.passives["light_step"] = 5
+	_ok(is_equal_approx(p.move_speed(), 145.0 * 1.34), "踏月步五重再 +25% 移速")
 	p.passives["qi_blood"] = 2
 	_ok(is_equal_approx(p.max_hp(), 200.0), "养气诀二重再 +40 气血")
 	p.passives["lucky_star"] = 5
@@ -232,6 +234,62 @@ func _run() -> void:
 				proj_ok = false
 				print("  missing projectile frame: %s" % proj_path)
 	_ok(proj_ok, "新弹道美术完整（烈阳符/桃花飞旋镖/青竹剑阵 各 2 帧）")
+
+	# ---------------------------------------------------- 6) 难度曲线：阶段 / 夜雾 / 新兵种 / 破境馈赠
+	var phase_ok: bool = (
+		str(GameData.phase_for(0.0)["id"]) == "dusk"
+		and str(GameData.phase_for(119.9)["id"]) == "dusk"
+		and str(GameData.phase_for(120.0)["id"]) == "climb"
+		and str(GameData.phase_for(360.0)["id"]) == "surge"
+		and str(GameData.phase_for(600.0)["id"]) == "peak"
+		and str(GameData.phase_for(660.0)["id"]) == "dawn"
+		and str(GameData.phase_for(719.0)["id"]) == "dawn"
+	)
+	_ok(phase_ok, "五阶段时间轴按 0/120/360/600/660 秒切分")
+	_ok(GameData.is_fog_time(250.0) and not GameData.is_fog_time(300.0) and GameData.is_fog_time(520.0) and not GameData.is_fog_time(100.0),
+		"夜雾窗口覆盖 240–285s 与 510–555s")
+	var boss_times: Array = []
+	for conf in GameData.BOSS_SCHEDULE:
+		boss_times.append(float(conf["time"]))
+	_ok(boss_times == [180.0, 360.0, 600.0] and float(GameData.FINAL_BOSS_TIME) == 660.0,
+		"三位 Boss 排期为 180/360/600 秒，终局判定线 660 秒")
+	var elite_ok: bool = GameData.ELITE_SCHEDULE.size() == 3
+	var prev_t: float = -1.0
+	for conf2 in GameData.ELITE_SCHEDULE:
+		if float(conf2["time"]) <= prev_t or not GameData.ENEMIES.has(str(conf2["kind"])):
+			elite_ok = false
+		prev_t = float(conf2["time"])
+	_ok(elite_ok, "精英排期 90/280/470 秒且兵种均存在于 ENEMIES")
+	var tide_ok: bool = GameData.TIDES.size() >= 4
+	prev_t = -1.0
+	for conf3 in GameData.TIDES:
+		if float(conf3["time"]) <= prev_t or float(conf3["time"]) >= GameData.RUN_DURATION:
+			tide_ok = false
+		prev_t = float(conf3["time"])
+	_ok(tide_ok, "血潮事件按时间递增且都落在 12 分钟局内")
+	var iron: Dictionary = GameData.ENEMIES.get("iron_monk", {})
+	var hexer: Dictionary = GameData.ENEMIES.get("hexer", {})
+	_ok(float(iron.get("armor", 0.0)) > 0.0, "铁甲护院带护甲减伤（armor=%s）" % str(iron.get("armor", 0.0)))
+	_ok(bool(hexer.get("ranged", false)) and float(hexer.get("slow_mult", 1.0)) < 1.0,
+		"寒符弟子远程施放迟滞符（slow_mult=%s）" % str(hexer.get("slow_mult", 1.0)))
+	var no_evo: Array = GameData.ready_evolution_choices({"moon_slash": 4}, {"keen_eye": 3})
+	var yes_evo: Array = GameData.ready_evolution_choices({"moon_slash": 5}, {"keen_eye": 3})
+	_ok(no_evo.is_empty() and yes_evo.size() == 1 and str(yes_evo[0]["id"]) == "moon_eclipse",
+		"ready_evolution_choices 仅在兵器五重+心法三重齐备时返回对应神兵")
+	var ms: Array = GameData.milestone_choices({"moon_slash": 3}, {"swift_blade": 2}, RandomNumberGenerator.new(), 5.0)
+	var ms_all: bool = ms.size() == 3
+	for mc in ms:
+		if not bool(mc.get("milestone", false)):
+			ms_all = false
+	_ok(ms_all, "破境馈赠三张牌全部标记 milestone")
+	var ms_owned: bool = false
+	for mc2 in ms:
+		if str(mc2.get("id", "")) == "moon_slash":
+			ms_owned = true
+	_ok(ms_owned, "破境馈赠优先给出已持有兵器的高阶牌")
+	var ms_evo: Array = GameData.milestone_choices({"moon_slash": 5}, {"keen_eye": 3}, RandomNumberGenerator.new(), 5.0)
+	_ok(not ms_evo.is_empty() and str(ms_evo[0].get("id", "")) == "moon_eclipse" and bool(ms_evo[0].get("milestone", false)),
+		"破境馈赠在材料齐备时必出神兵合成牌")
 
 	p.free()
 	p2.free()

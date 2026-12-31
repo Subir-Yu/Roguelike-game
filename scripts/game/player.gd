@@ -24,9 +24,12 @@ var _timers: Dictionary = {}
 var _ring_phase: float = 0.0
 var _regen_acc: float = 0.0
 var _step_timer: float = 0.0
+var _skill_timer: float = 0.0
 var invuln: float = 0.0
 var _hit_flash: float = 0.0
 var _facing_left: bool = false
+var slow_time: float = 0.0
+var slow_mult: float = 1.0
 
 var sprite: AnimatedSprite2D
 var shadow: Sprite2D
@@ -45,6 +48,8 @@ func setup(game_ref: Node) -> void:
 		weapons = {start_id: 1}
 	_build_visuals()
 	hp = max_hp()
+	xp_to_next = xp_needed(level)
+	_skill_timer = 2.5 if str(character_cfg().get("skill", "")) != "" else 0.0
 	_timers = {}
 	for id in weapons.keys():
 		_timers[str(id)] = 0.35
@@ -94,7 +99,17 @@ func max_hp() -> float:
 
 
 func move_speed() -> float:
-	return float(character_cfg().get("speed", GameData.PLAYER_BASE_SPEED)) * (1.0 + 0.08 * float(passives.get("light_step", 0)) + 0.008 * float(level - 1))
+	var slow: float = slow_mult if slow_time > 0.0 else 1.0
+	return float(character_cfg().get("speed", GameData.PLAYER_BASE_SPEED)) * (1.0 + 0.05 * float(passives.get("light_step", 0)) + 0.003 * float(level - 1)) * slow
+
+
+## 寒符迟滞：取更狠的减速倍率并刷新持续时间（下限 0.3 倍移速）。
+func apply_slow(mult: float, seconds: float) -> void:
+	if not alive:
+		return
+	var current: float = slow_mult if slow_time > 0.0 else 1.0
+	slow_mult = clampf(minf(current, mult), 0.3, 1.0)
+	slow_time = maxf(slow_time, seconds)
 
 
 ## Each realm (level) slightly tempers body and blade, so even as level-ups slow
@@ -120,6 +135,9 @@ func pickup_radius() -> float:
 	var radius: float = GameData.PLAYER_START_PICKUP * float(character_cfg().get("pickup_mult", 1.0)) * (1.0 + 0.20 * float(passives.get("spirit_gather", 0)))
 	if magnet_time > 0.0:
 		radius *= MAGNET_PICKUP_MULT
+	if game != null and game.has_method("is_fog_active") and game.is_fog_active():
+		# 夜雾里灵觉受阻：拾取范围收窄四分之一。
+		radius *= 0.75
 	return radius
 
 
@@ -155,10 +173,10 @@ func luck() -> float:
 
 # ------------------------------------------------------------------- xp
 ## 前期升级快、后期升级慢：需求随等级四次增长，越往后每一重都要多杀一大截怪。
-## 初始门槛 16.0；之后按 xp_needed(L) 递增：L2->3≈16.25, L5->6≈50, L10->11=223, L20->21=1848, L30->31≈7853。
+## 初始门槛约 14.9；之后按 xp_needed(L) 递增：L2->3≈21.7, L5->6≈62.5, L10->11≈290, L20->21≈2650, L30->31≈11650。
 func xp_needed(for_level: int) -> float:
 	var l: float = float(maxi(1, for_level))
-	return 8.0 + 2.0 * l + l * l + 0.015 * l * l * l + 0.008 * l * l * l * l
+	return 10.0 + 4.0 * l + 0.8 * l * l + 0.04 * l * l * l + 0.012 * l * l * l * l
 
 
 func add_xp(amount: float) -> void:
@@ -235,6 +253,8 @@ func restore_snapshot(snapshot: Dictionary) -> void:
 	xp = float(snapshot.get("xp", 0.0))
 	xp_to_next = xp_needed(level)
 	hp = float(snapshot.get("hp", hp))
+	slow_time = 0.0
+	slow_mult = 1.0
 	weapons = {}
 	for key in snapshot.get("weapons", {}):
 		weapons[str(key)] = int(snapshot["weapons"][key])
@@ -256,6 +276,10 @@ func _process(delta: float) -> void:
 		magnet_time = maxf(0.0, magnet_time - delta)
 	if invuln > 0.0:
 		invuln = maxf(0.0, invuln - delta)
+	if slow_time > 0.0:
+		slow_time = maxf(0.0, slow_time - delta)
+		if slow_time <= 0.0:
+			slow_mult = 1.0
 	if _hit_flash > 0.0:
 		_hit_flash = maxf(0.0, _hit_flash - delta)
 
@@ -277,6 +301,7 @@ func _process(delta: float) -> void:
 			_step_timer = 0.0
 		_update_animation(input_dir)
 		_update_weapons(delta)
+		_update_character_skill(delta)
 		_update_regen(delta)
 	else:
 		_step_timer = 0.0
@@ -327,6 +352,42 @@ func _update_weapons(delta: float) -> void:
 			else:
 				cd = 0.1
 		_timers[key] = cd
+
+
+func _update_character_skill(delta: float) -> void:
+	var cfg: Dictionary = character_cfg()
+	var skill: String = str(cfg.get("skill", ""))
+	if skill == "":
+		return
+	_skill_timer -= delta
+	if _skill_timer <= 0.0:
+		_skill_timer = _cast_character_skill(skill, cfg)
+
+
+## 角色专属技：独立于大招与兵器循环，每个侠客拥有不同招式。
+func _cast_character_skill(skill: String, cfg: Dictionary) -> float:
+	var cd: float = maxf(1.0, float(cfg.get("skill_cooldown", 6.0))) / maxf(0.1, attack_speed_mult())
+	match skill:
+		"petal_dance":
+			var count: int = maxi(1, int(cfg.get("skill_count", 10)))
+			var dmg: float = float(cfg.get("skill_damage", 26.0)) * damage_mult()
+			var origin: Vector2 = global_position + Vector2(0, -16)
+			var range_value: float = 260.0
+			var speed: float = 400.0
+			for i in range(count):
+				var dir: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(count) + _ring_phase)
+				var params: Dictionary = {
+					"damage": dmg, "pierce": 3, "hit_radius": 14.0,
+					"life": range_value / speed + range_value / (speed * 1.25) + 0.22,
+					"tint": Color("#ffb7d5"), "scale": 0.8,
+					"speed": speed, "boomerang": true, "range": range_value,
+					"return_speed": speed * 1.25, "spin": 15.0,
+				}
+				game.spawn_player_projectile("boomerang", origin + dir * 18.0, dir, params)
+			_ring_phase = fmod(_ring_phase + 0.37, TAU)
+			AudioDirector.play_weapon_sfx("peach_boomerang")
+			return cd
+	return 0.0
 
 
 func _weapon_cooldown(id: String, lvl: int) -> float:
