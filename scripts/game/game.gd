@@ -27,6 +27,11 @@ const HEAL_DROP_CAP := 0.10
 const CURSE_DURATION := 8.0
 const FREEZE_DURATION := 4.0
 const BOSS_FREEZE_DURATION := 1.6
+## 障碍空间网格边长（世界像素）：碰撞查询只检查所在网格的少数候选障碍，
+## 避免每帧每个敌人/子弹都遍历全部障碍（障碍会随探索无限增长）。
+const OB_GRID_CELL := 64.0
+## 敌人分离网格的前向邻格键差（右、左下、下、右下）；自身格另行处理。
+const SEP_FORWARD := [65536, -65535, 1, 65537]
 
 const DIALOGUE_LINES := [
 	{"who": "孤刃客", "text": "血月照山门，今夜的路，比往常更长。"},
@@ -82,6 +87,9 @@ var stage_id: String = GameData.STAGE_DEFAULT
 var stage_theme: String = "bamboo"
 var obstacles: Array = []
 var _obstacle_keys: Dictionary = {}
+var _ob_grid: Dictionary = {}
+var _ob_grid_dirty: bool = true
+var _ob_max_radius: float = 30.0
 var _obstacle_root: Node2D
 var _curse_timer: float = 0.0
 var _freeze_timer: float = 0.0
@@ -111,6 +119,7 @@ var _boss_intro_sub: Label
 var _ui_root: Control
 var _hud: Control
 var _vignette_mat: ShaderMaterial
+var _vignette_rect: ColorRect
 var _hero_name_label: Label
 var _hp_bar: ProgressBar
 var _hp_value_label: Label
@@ -143,6 +152,9 @@ var _last_luck_text: String = ""
 var _last_kills_text: String = ""
 var _last_coins_text: String = ""
 var _last_phase_text: String = ""
+## HUD 值缓存：字符串格式化/主题覆盖/属性写入只在显示值真正变化时执行，
+## 避免每帧对 Label/ProgressBar 做无意义的属性 set（会触发重排与重绘）。
+var _hud_cache: Dictionary = {}
 
 var _levelup_overlay: Control
 var _levelup_options_box: VBoxContainer
@@ -196,6 +208,8 @@ func _ready() -> void:
 	_boss_freeze_timer = 0.0
 	obstacles.clear()
 	_obstacle_keys.clear()
+	_ob_grid.clear()
+	_ob_grid_dirty = true
 	var forced_seed := OS.get_environment("MINGYUE_SEED")
 	if forced_seed.is_empty():
 		rng.randomize()
@@ -314,6 +328,13 @@ func register_obstacle(kind: String, pos: Vector2, params: Dictionary = {}) -> O
 		ob.data["outcome"] = outcome
 	_obstacle_root.add_child(ob)
 	obstacles.append(ob)
+	# 增量登记：网格已建立时直接插入新障碍，避免探索生成区块时反复整体重建。
+	if _ob_grid_dirty:
+		pass
+	elif ob.alive and ob.solid:
+		_grid_insert_obstacle(ob)
+		if ob.radius > _ob_max_radius:
+			_ob_max_radius = ob.radius
 	return ob
 
 
@@ -329,40 +350,116 @@ func _spawn_stage_stele() -> void:
 	})
 
 
-## 把实体位置推出所有实体障碍的碰撞圆（主角与敌人都调用）。
-func resolve_entity_collision(pos: Vector2, radius: float) -> Vector2:
-	var result: Vector2 = pos
+func _grid_insert_obstacle(ob: Obstacle) -> void:
+	var inv: float = 1.0 / OB_GRID_CELL
+	var p: Vector2 = ob.global_position
+	var r: float = ob.radius
+	var x0: int = int(floor((p.x - r) * inv))
+	var x1: int = int(floor((p.x + r) * inv))
+	var y0: int = int(floor((p.y - r) * inv))
+	var y1: int = int(floor((p.y + r) * inv))
+	for cy in range(y0, y1 + 1):
+		for cx in range(x0, x1 + 1):
+			var k := Vector2i(cx, cy)
+			var bucket = _ob_grid.get(k)
+			if bucket == null:
+				_ob_grid[k] = [ob]
+			else:
+				bucket.append(ob)
+
+
+## 重建障碍空间网格：每个障碍按自身包围盒登记到覆盖到的所有格子。
+## 障碍只在登记/摧毁时变化，调用方在脏标记置位时懒重建一次，之后每帧查询零重建成本。
+func _rebuild_obstacle_grid() -> void:
+	_ob_grid.clear()
+	_ob_grid_dirty = false
+	var max_r: float = 0.0
 	for ob in obstacles:
 		if not is_instance_valid(ob) or not ob.alive or not ob.solid:
 			continue
-		var diff: Vector2 = result - ob.global_position
-		var min_d: float = radius + ob.radius
-		if absf(diff.x) > min_d or absf(diff.y) > min_d:
-			continue
-		var d2: float = diff.length_squared()
-		if d2 < min_d * min_d:
-			var d: float = sqrt(maxf(d2, 0.000001))
-			var n: Vector2 = diff / d if d > 0.001 else Vector2.RIGHT
-			result = ob.global_position + n * min_d
+		_grid_insert_obstacle(ob)
+		if ob.radius > max_r:
+			max_r = ob.radius
+	_ob_max_radius = max_r
+
+
+## 把实体位置推出所有实体障碍的碰撞圆（主角与敌人都调用）。
+func resolve_entity_collision(pos: Vector2, radius: float) -> Vector2:
+	if _ob_grid_dirty:
+		_rebuild_obstacle_grid()
+	var result: Vector2 = pos
+	var inv: float = 1.0 / OB_GRID_CELL
+	# 查询范围预留「实体半径 + 最大障碍半径」：推出后的落点也在候选集内。
+	var reach: float = radius + _ob_max_radius
+	var x0: int = int(floor((pos.x - reach) * inv))
+	var x1: int = int(floor((pos.x + reach) * inv))
+	var y0: int = int(floor((pos.y - reach) * inv))
+	var y1: int = int(floor((pos.y + reach) * inv))
+	var grid: Dictionary = _ob_grid
+	for cy in range(y0, y1 + 1):
+		for cx in range(x0, x1 + 1):
+			var bucket = grid.get(Vector2i(cx, cy))
+			if bucket == null:
+				continue
+			for ob in bucket:
+				if not is_instance_valid(ob) or not ob.alive or not ob.solid:
+					continue
+				var diff: Vector2 = result - ob.global_position
+				var min_d: float = radius + ob.radius
+				if absf(diff.x) > min_d or absf(diff.y) > min_d:
+					continue
+				var d2: float = diff.length_squared()
+				if d2 < min_d * min_d:
+					var d: float = sqrt(maxf(d2, 0.000001))
+					var n: Vector2 = diff / d if d > 0.001 else Vector2.RIGHT
+					result = ob.global_position + n * min_d
 	return result
 
 
 func is_point_blocked(pos: Vector2) -> bool:
-	for ob in obstacles:
-		if not is_instance_valid(ob) or not ob.alive or not ob.solid:
-			continue
-		if pos.distance_squared_to(ob.global_position) < ob.radius * ob.radius:
-			return true
+	if _ob_grid_dirty:
+		_rebuild_obstacle_grid()
+	var inv: float = 1.0 / OB_GRID_CELL
+	var reach: float = _ob_max_radius
+	var x0: int = int(floor((pos.x - reach) * inv))
+	var x1: int = int(floor((pos.x + reach) * inv))
+	var y0: int = int(floor((pos.y - reach) * inv))
+	var y1: int = int(floor((pos.y + reach) * inv))
+	var grid: Dictionary = _ob_grid
+	for cy in range(y0, y1 + 1):
+		for cx in range(x0, x1 + 1):
+			var bucket = grid.get(Vector2i(cx, cy))
+			if bucket == null:
+				continue
+			for ob in bucket:
+				if not is_instance_valid(ob) or not ob.alive or not ob.solid:
+					continue
+				if pos.distance_squared_to(ob.global_position) < ob.radius * ob.radius:
+					return true
 	return false
 
 
 func is_spot_free(pos: Vector2, clearance: float = 40.0) -> bool:
-	for ob in obstacles:
-		if not is_instance_valid(ob) or not ob.alive:
-			continue
-		var d: float = ob.radius + clearance
-		if pos.distance_squared_to(ob.global_position) < d * d:
-			return false
+	if _ob_grid_dirty:
+		_rebuild_obstacle_grid()
+	var inv: float = 1.0 / OB_GRID_CELL
+	var reach: float = clearance + _ob_max_radius
+	var x0: int = int(floor((pos.x - reach) * inv))
+	var x1: int = int(floor((pos.x + reach) * inv))
+	var y0: int = int(floor((pos.y - reach) * inv))
+	var y1: int = int(floor((pos.y + reach) * inv))
+	var grid: Dictionary = _ob_grid
+	for cy in range(y0, y1 + 1):
+		for cx in range(x0, x1 + 1):
+			var bucket = grid.get(Vector2i(cx, cy))
+			if bucket == null:
+				continue
+			for ob in bucket:
+				if not is_instance_valid(ob) or not ob.alive:
+					continue
+				var d: float = ob.radius + clearance
+				if pos.distance_squared_to(ob.global_position) < d * d:
+					return false
 	if player != null and pos.distance_to(player.global_position) < clearance:
 		return false
 	return true
@@ -370,18 +467,33 @@ func is_spot_free(pos: Vector2, clearance: float = 40.0) -> bool:
 
 ## 线段扫掠检测：子弹/刀光/飞旋镖撞上实体障碍即止；玩家弹幕可击伤可破坏物。
 func block_projectile_at(from: Vector2, to: Vector2, radius: float, damage: float, team: String) -> bool:
+	if _ob_grid_dirty:
+		_rebuild_obstacle_grid()
 	var seg: Vector2 = to - from
 	var len2: float = seg.length_squared()
-	for ob in obstacles:
-		if not is_instance_valid(ob) or not ob.alive or not ob.solid:
-			continue
-		var t: float = 0.0 if len2 < 0.0001 else clampf((ob.global_position - from).dot(seg) / len2, 0.0, 1.0)
-		var closest: Vector2 = from + seg * t
-		var rr: float = ob.radius + radius * 0.5
-		if closest.distance_squared_to(ob.global_position) <= rr * rr:
-			if damage > 0.0 and team == "player" and ob.destructible:
-				ob.take_damage(damage)
-			return true
+	var inv: float = 1.0 / OB_GRID_CELL
+	# 候选障碍圆心必落在「线段 AABB 外扩 直径的一半 + 最大障碍半径」范围内。
+	var reach: float = radius * 0.5 + _ob_max_radius
+	var x0: int = int(floor((minf(from.x, to.x) - reach) * inv))
+	var x1: int = int(floor((maxf(from.x, to.x) + reach) * inv))
+	var y0: int = int(floor((minf(from.y, to.y) - reach) * inv))
+	var y1: int = int(floor((maxf(from.y, to.y) + reach) * inv))
+	var grid: Dictionary = _ob_grid
+	for cy in range(y0, y1 + 1):
+		for cx in range(x0, x1 + 1):
+			var bucket = grid.get(Vector2i(cx, cy))
+			if bucket == null:
+				continue
+			for ob in bucket:
+				if not is_instance_valid(ob) or not ob.alive or not ob.solid:
+					continue
+				var t: float = 0.0 if len2 < 0.0001 else clampf((ob.global_position - from).dot(seg) / len2, 0.0, 1.0)
+				var closest: Vector2 = from + seg * t
+				var rr: float = ob.radius + radius * 0.5
+				if closest.distance_squared_to(ob.global_position) <= rr * rr:
+					if damage > 0.0 and team == "player" and ob.destructible:
+						ob.take_damage(damage)
+					return true
 	return false
 
 
@@ -426,6 +538,7 @@ func on_obstacle_destroyed(ob: Obstacle) -> void:
 	if not is_instance_valid(ob) or ob.destroyed_rewarded:
 		return
 	ob.destroyed_rewarded = true
+	_ob_grid_dirty = true
 	var pos: Vector2 = ob.global_position
 	var theme: String = str(ob.data.get("theme", stage_theme))
 	var outcome: String = str(ob.data.get("outcome", "heal"))
@@ -1065,6 +1178,61 @@ func get_active_enemies() -> Array:
 	return enemies
 
 
+## 敌人空间哈希（每帧惰性重建）：供投射物 / 环绕飞剑做近似邻域查询，避免「每个投射物每帧扫描全部敌人」。
+const ENEMY_GRID_CELL: float = 64.0
+var _enemy_grid: Dictionary = {}
+var _enemy_grid_frame: int = -1
+var _enemy_grid_max_radius: float = 0.0
+
+
+func _rebuild_enemy_grid() -> void:
+	_enemy_grid.clear()
+	_enemy_grid_frame = Engine.get_process_frames()
+	var inv: float = 1.0 / ENEMY_GRID_CELL
+	var max_r: float = 0.0
+	for e in enemies:
+		if not is_instance_valid(e) or not e.alive:
+			continue
+		var c: Vector2 = e.center()
+		var er: float = float(e.radius) * float(e.body_scale)
+		if er > max_r:
+			max_r = er
+		var key: int = (int(floor(c.x * inv)) << 20) + int(floor(c.y * inv))
+		var bucket = _enemy_grid.get(key)
+		if bucket == null:
+			_enemy_grid[key] = [e]
+		else:
+			bucket.append(e)
+	_enemy_grid_max_radius = max_r
+
+
+## 返回落在 (pos, radius) 覆盖格子内的候选敌人；即使宿主本帧尚未处理完位置更新也留了位移余量，
+## 调用方仍必须做精确距离 / 命中判定。
+func get_enemies_near(pos: Vector2, radius: float) -> Array:
+	if _enemy_grid_frame != Engine.get_process_frames():
+		_rebuild_enemy_grid()
+	var result: Array = []
+	var reach: float = radius + _enemy_grid_max_radius + 24.0
+	var inv: float = 1.0 / ENEMY_GRID_CELL
+	var x0: int = int(floor((pos.x - reach) * inv))
+	var x1: int = int(floor((pos.x + reach) * inv))
+	var y0: int = int(floor((pos.y - reach) * inv))
+	var y1: int = int(floor((pos.y + reach) * inv))
+	if x1 - x0 > 64 or y1 - y0 > 64:
+		for e in enemies:
+			if is_instance_valid(e) and e.alive:
+				result.append(e)
+		return result
+	for cx in range(x0, x1 + 1):
+		var row_base: int = cx << 20
+		for cy in range(y0, y1 + 1):
+			var bucket = _enemy_grid.get(row_base + cy)
+			if bucket != null:
+				for e in bucket:
+					result.append(e)
+	return result
+
+
 func find_nearest_enemy(origin: Vector2, max_range: float) -> Variant:
 	var best = null
 	var best_d2: float = max_range * max_range
@@ -1078,41 +1246,111 @@ func find_nearest_enemy(origin: Vector2, max_range: float) -> Variant:
 	return best
 
 
+## 敌人之间的软分离：整数键网格 + 只遍历「自身格 + 4 个前向邻格」，每对敌人只结算一次。
+## 位置在 PackedArray 里累积，最后每个敌人只写回一次 global_position，避免大量节点变换通知。
 func _separate_enemies() -> void:
-	var cell_size: float = 30.0
+	var count: int = enemies.size()
+	if count < 2:
+		return
 	var grid: Dictionary = {}
+	var nodes: Array = []
+	var px: PackedFloat32Array = PackedFloat32Array()
+	var py: PackedFloat32Array = PackedFloat32Array()
+	var radii: PackedFloat32Array = PackedFloat32Array()
 	for e in enemies:
 		if not is_instance_valid(e) or not e.alive or e.is_boss:
 			continue
-		var c := Vector2i(int(floor(e.global_position.x / cell_size)), int(floor(e.global_position.y / cell_size)))
-		if not grid.has(c):
-			grid[c] = []
-		grid[c].append(e)
-	for c in grid.keys():
-		var list: Array = grid[c]
-		for i in range(list.size()):
-			var a: Enemy = list[i]
-			for ox in range(-1, 2):
-				for oy in range(-1, 2):
-					var nc := Vector2i(c.x + ox, c.y + oy)
-					if not grid.has(nc):
+		var gp: Vector2 = e.global_position
+		var key: int = (int(floor(gp.x / 30.0)) << 16) ^ (int(floor(gp.y / 30.0)) & 0xFFFF)
+		var bucket = grid.get(key)
+		if bucket == null:
+			grid[key] = [nodes.size()]
+		else:
+			bucket.append(nodes.size())
+		nodes.append(e)
+		px.append(gp.x)
+		py.append(gp.y)
+		radii.append(e.radius)
+	if grid.is_empty():
+		return
+	var moved: PackedByteArray = PackedByteArray()
+	moved.resize(nodes.size())
+	var keys: Array = grid.keys()
+	for key in keys:
+		var list: Array = grid[key]
+		var bn: int = list.size()
+		# 同格内两两比较
+		for i in range(bn):
+			var ia: int = list[i]
+			var ax: float = px[ia]
+			var ay: float = py[ia]
+			var ar: float = radii[ia]
+			for j in range(i + 1, bn):
+				var ib: int = list[j]
+				var dx: float = ax - px[ib]
+				var dy: float = ay - py[ib]
+				var min_d: float = (ar + radii[ib]) * 0.82
+				var d2: float = dx * dx + dy * dy
+				if d2 >= min_d * min_d:
+					continue
+				if d2 < 0.0001:
+					var ang: float = rng.randf_range(0.0, TAU)
+					dx = cos(ang)
+					dy = sin(ang)
+					d2 = 1.0
+				var k: float = (min_d - sqrt(d2)) * 0.32 / sqrt(d2)
+				dx *= k
+				dy *= k
+				ax += dx
+				ay += dy
+				px[ib] -= dx
+				py[ib] -= dy
+				moved[ib] = 1
+				moved[ia] = 1
+			px[ia] = ax
+			py[ia] = ay
+		# 与 4 个前向邻格比较
+		for off in SEP_FORWARD:
+			var other = grid.get(int(key) + int(off))
+			if other == null:
+				continue
+			var on: int = other.size()
+			for i in range(bn):
+				var ia2: int = list[i]
+				var bx: float = px[ia2]
+				var by: float = py[ia2]
+				var br: float = radii[ia2]
+				for j in range(on):
+					var ib2: int = other[j]
+					var dx2: float = bx - px[ib2]
+					var dy2: float = by - py[ib2]
+					var min_d2: float = (br + radii[ib2]) * 0.82
+					var d2b: float = dx2 * dx2 + dy2 * dy2
+					if d2b >= min_d2 * min_d2:
 						continue
-					for b in grid[nc]:
-						if b == a or b.get_instance_id() < a.get_instance_id():
-							continue
-						var diff: Vector2 = a.global_position - b.global_position
-						var min_d: float = (a.radius + b.radius) * 0.82
-						var d2: float = diff.length_squared()
-						if d2 >= min_d * min_d:
-							continue
-						if d2 < 0.0001:
-							diff = Vector2.RIGHT.rotated(rng.randf_range(0.0, TAU))
-							d2 = 1.0
-						var d: float = sqrt(d2)
-						var normal: Vector2 = diff / d
-						var push: float = (min_d - d) * 0.32
-						a.global_position += normal * push
-						b.global_position -= normal * push
+					if d2b < 0.0001:
+						var ang2: float = rng.randf_range(0.0, TAU)
+						dx2 = cos(ang2)
+						dy2 = sin(ang2)
+						d2b = 1.0
+					var k2: float = (min_d2 - sqrt(d2b)) * 0.32 / sqrt(d2b)
+					dx2 *= k2
+					dy2 *= k2
+					bx += dx2
+					by += dy2
+					px[ib2] -= dx2
+					py[ib2] -= dy2
+					moved[ib2] = 1
+					moved[ia2] = 1
+				px[ia2] = bx
+				py[ia2] = by
+	# 一次性写回发生位移的敌人
+	for i in range(nodes.size()):
+		if moved[i] == 0:
+			continue
+		var node: Enemy = nodes[i]
+		if is_instance_valid(node) and node.alive:
+			node.global_position = Vector2(px[i], py[i])
 
 
 func _prune_lists() -> void:
@@ -1134,6 +1372,7 @@ func _prune_lists() -> void:
 	for i in range(obstacles.size() - 1, -1, -1):
 		if not is_instance_valid(obstacles[i]) or not obstacles[i].alive:
 			obstacles.remove_at(i)
+			_ob_grid_dirty = true
 	_boss = _bosses[_bosses.size() - 1] if not _bosses.is_empty() else null
 
 
@@ -1858,6 +2097,8 @@ func _build_hud() -> void:
 	_vignette_mat.shader = shader
 	_vignette_mat.set_shader_parameter("strength", 0.0)
 	vignette.material = _vignette_mat
+	vignette.visible = false
+	_vignette_rect = vignette
 	_hud.add_child(vignette)
 
 	# ---- top-left: swordsman status
@@ -2186,8 +2427,10 @@ func _refresh_hud() -> void:
 	# HP
 	var max_hp: float = maxf(1.0, player.max_hp())
 	var hp_ratio: float = clampf(player.hp / max_hp, 0.0, 1.0)
-	_hp_bar.max_value = max_hp
-	_hp_bar.value = player.hp
+	if _hud_changed("hp_max", max_hp):
+		_hp_bar.max_value = max_hp
+	if _hud_changed("hp_val", player.hp):
+		_hp_bar.value = player.hp
 	var color_state: int = 0 if hp_ratio > 0.5 else (1 if hp_ratio > 0.28 else 2)
 	if color_state != _hp_color_state:
 		_hp_color_state = color_state
@@ -2198,11 +2441,15 @@ func _refresh_hud() -> void:
 			fill.bg_color = Color("#d7a84a")
 		else:
 			fill.bg_color = Color("#cf4d44")
-	_hp_value_label.text = "气血 %d / %d" % [int(ceil(maxf(0.0, player.hp))), int(round(max_hp))]
+	var hp_text: String = "气血 %d / %d" % [int(ceil(maxf(0.0, player.hp))), int(round(max_hp))]
+	if _hud_changed("hp_text", hp_text):
+		_hp_value_label.text = hp_text
 
 	# XP & level
-	_xp_bar.max_value = maxf(1.0, player.xp_to_next)
-	_xp_bar.value = player.xp
+	if _hud_changed("xp_max", player.xp_to_next):
+		_xp_bar.max_value = maxf(1.0, player.xp_to_next)
+	if _hud_changed("xp_val", player.xp):
+		_xp_bar.value = player.xp
 	var lvl_text: String = "境界 第 %d 重" % player.level
 	if lvl_text != _last_level_text:
 		_last_level_text = lvl_text
@@ -2236,26 +2483,35 @@ func _refresh_hud() -> void:
 	if time_text != _last_time_text:
 		_last_time_text = time_text
 		_time_value.text = time_text
-	if remaining <= 0.0:
-		_time_value.add_theme_color_override("font_color", Color("#ff9d8c"))
-		_time_prefix.text = "血月当空"
-	else:
-		_time_value.add_theme_color_override("font_color", Color("#fff0cb"))
-		_time_prefix.text = "距黎明"
-	_timer_bar.max_value = GameData.RUN_DURATION
-	_timer_bar.value = clampf(elapsed, 0.0, GameData.RUN_DURATION)
+	var low_time: bool = remaining <= 0.0
+	if _hud_changed("time_low", low_time):
+		if low_time:
+			_time_value.add_theme_color_override("font_color", Color("#ff9d8c"))
+			_time_prefix.text = "血月当空"
+		else:
+			_time_value.add_theme_color_override("font_color", Color("#fff0cb"))
+			_time_prefix.text = "距黎明"
+	if _hud_changed("timer_max", GameData.RUN_DURATION):
+		_timer_bar.max_value = GameData.RUN_DURATION
+	if _hud_changed("timer_val", clampf(elapsed, 0.0, GameData.RUN_DURATION)):
+		_timer_bar.value = clampf(elapsed, 0.0, GameData.RUN_DURATION)
 
 	# phase & boss
 	var phase_text: String = ""
 	var phase_name: String = str(GameData.phase_for(elapsed).get("name", ""))
 	if _boss != null and is_instance_valid(_boss) and _boss.alive:
 		phase_text = "「%s」迎战 • %s    血量 %d%%" % [phase_name, _boss.display_name, int(round(_boss.health_ratio() * 100.0))]
-		_boss_box.visible = true
-		_boss_name_label.text = _boss.display_name
-		_boss_bar.max_value = _boss.max_hp
-		_boss_bar.value = _boss.hp
+		if _hud_changed("boss_on", true):
+			_boss_box.visible = true
+		if _hud_changed("boss_name", _boss.display_name):
+			_boss_name_label.text = _boss.display_name
+		if _hud_changed("boss_max", _boss.max_hp):
+			_boss_bar.max_value = _boss.max_hp
+		if _hud_changed("boss_hp", _boss.hp):
+			_boss_bar.value = _boss.hp
 	else:
-		_boss_box.visible = false
+		if _hud_changed("boss_on", false):
+			_boss_box.visible = false
 		var stage_schedule: Array = GameData.stage_boss_schedule(stage_id)
 		if boss_index < stage_schedule.size():
 			var next_conf: Dictionary = stage_schedule[boss_index]
@@ -2271,34 +2527,48 @@ func _refresh_hud() -> void:
 
 	# 装备大招的蓄势条
 	if _ult_bar != null:
-		_ult_bar.value = clampf(_ultimate_charge, 0.0, ULT_MAX)
+		var ult_ratio: float = clampf(_ultimate_charge, 0.0, ULT_MAX)
+		if _hud_changed("ult_val", ult_ratio):
+			_ult_bar.value = ult_ratio
 		var ready: bool = _ultimate_charge >= ULT_MAX
+		var ult_cfg: Dictionary = GameData.ultimate_cfg(_ult_id)
+		var cur_ult_name: String = str(ult_cfg.get("name", "孤月斩"))
 		if _ult_label != null:
-			var ult_cfg: Dictionary = GameData.ultimate_cfg(_ult_id)
-			var cur_ult_name: String = str(ult_cfg.get("name", "孤月斩"))
+			var ult_text: String
+			var ult_color: Color
 			if ready:
-				_ult_label.text = "%s 已就绪  •  空格释放" % cur_ult_name
-				_ult_label.add_theme_color_override("font_color", Color("#ffe7a8"))
+				ult_text = "%s 已就绪  •  空格释放" % cur_ult_name
+				ult_color = Color("#ffe7a8")
 			elif _ult_cooldown_left > 0.0:
-				_ult_label.text = "%s 余韵 %.0f 秒  •  稍候再蓄" % [cur_ult_name, ceilf(_ult_cooldown_left)]
-				_ult_label.add_theme_color_override("font_color", Color("#c7a97a"))
+				ult_text = "%s 余韵 %.0f 秒  •  稍候再蓄" % [cur_ult_name, ceilf(_ult_cooldown_left)]
+				ult_color = Color("#c7a97a")
 			else:
-				_ult_label.text = "%s蓄势  %d%%  •  空格释放" % [cur_ult_name, int(round(_ultimate_charge))]
-				_ult_label.add_theme_color_override("font_color", C_MUTED)
+				ult_text = "%s蓄势  %d%%  •  空格释放" % [cur_ult_name, int(round(_ultimate_charge))]
+				ult_color = C_MUTED
+			if _hud_changed("ult_text", ult_text):
+				_ult_label.text = ult_text
+			if _hud_changed("ult_color", ult_color):
+				_ult_label.add_theme_color_override("font_color", ult_color)
 		if ready != _ult_shown_ready:
 			_ult_shown_ready = ready
 			var fill: StyleBoxFlat = _ult_bar.get_meta("fill_style")
 			fill.bg_color = Color("#ffd36b") if ready else Color("#7c6a3b")
 		if _touch_controls != null:
-			var touch_ult_cfg: Dictionary = GameData.ultimate_cfg(_ult_id)
-			var touch_ult_name: String = str(touch_ult_cfg.get("name", "孤月斩"))
 			_touch_controls.set_ult_state(
-				touch_ult_name,
+				cur_ult_name,
 				clampf(_ultimate_charge / ULT_MAX, 0.0, 1.0),
 				ready and _ult_cooldown_left <= 0.0,
 				_ult_cooldown_left,
 				ULT_COOLDOWN
 			)
+
+
+## 仅当显示值变化时返回 true 并更新缓存。
+func _hud_changed(key: String, value: Variant) -> bool:
+	if _hud_cache.has(key) and _hud_cache[key] == value:
+		return false
+	_hud_cache[key] = value
+	return true
 
 
 func _show_toast(text: String, duration: float = 2.4) -> void:
@@ -2330,14 +2600,17 @@ func _update_vignette(delta: float) -> void:
 		if ratio < 0.35:
 			var k: float = clampf((0.35 - ratio) / 0.35, 0.0, 1.0)
 			strength = maxf(strength, k * (0.22 + 0.09 * sin(elapsed * 5.5)))
+	if _fog_active:
+		# 夜雾：冷色暗角压下来，视野边缘逐渐被吞没。
+		strength = maxf(strength, 0.46 + 0.05 * sin(elapsed * 1.7))
 	if _vignette_mat != null:
-		if _fog_active:
-			# 夜雾：冷色暗角压下来，视野边缘逐渐被吞没。
-			strength = maxf(strength, 0.46 + 0.05 * sin(elapsed * 1.7))
-			_vignette_mat.set_shader_parameter("tint", Color(0.07, 0.11, 0.20, 1.0))
-		else:
-			_vignette_mat.set_shader_parameter("tint", Color(0.55, 0.04, 0.06, 1.0))
-		_vignette_mat.set_shader_parameter("strength", strength)
+		# 全屏着色器在手机 WebGL 上逐像素开销不小：强度为 0 时整块隐藏，只在真正需要时绘制。
+		var vignette_on: bool = strength > 0.002
+		if _vignette_rect != null and _vignette_rect.visible != vignette_on:
+			_vignette_rect.visible = vignette_on
+		if vignette_on:
+			_vignette_mat.set_shader_parameter("tint", Color(0.07, 0.11, 0.20, 1.0) if _fog_active else Color(0.55, 0.04, 0.06, 1.0))
+			_vignette_mat.set_shader_parameter("strength", strength)
 
 
 # ------------------------------------------------------------- upgrade overlay

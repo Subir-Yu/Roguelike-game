@@ -50,6 +50,10 @@ var _projectile_damage: float = 12.0
 var _base_modulate: Color = Color.WHITE
 var _elite_aura: Sprite2D = null
 var _charge_aura: Sprite2D = null
+## 上一帧已写入 sprite 的 modulate / flip 状态：值没变就不重复写属性（属性 set 会触发 CanvasItem 更新）。
+var _sprite_mod: Color = Color(0.0, 0.0, 0.0, 0.0)
+var _sprite_flip: int = -1
+var _move_anim: String = "move"
 
 # ---- Boss move state machine ----
 var _move_cd: float = 1.4
@@ -80,6 +84,7 @@ func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: floa
 	_telegraph_color = cfg.get("telegraph_color", Color(1.0, 0.45, 0.35))
 	_projectile_damage = float(cfg.get("projectile_damage", 12.0))
 	_base_modulate = cfg.get("tint", Color.WHITE)
+	_move_anim = str(cfg.get("move_anim", "move"))
 	if not boss_conf.is_empty():
 		is_boss = true
 		is_final_boss = bool(boss_conf.get("final", false))
@@ -128,6 +133,9 @@ func _build_visuals() -> void:
 	var shadow_scale := body_scale * (1.55 if is_boss else 0.95)
 	shadow.scale = Vector2(shadow_scale, shadow_scale * 0.72)
 	shadow.position = Vector2(0, -1)
+	# 阴影统一放到比地形/障碍/拾取物更低的渲染层：所有敌人的阴影先于本体成批绘制，
+	# 避免「阴影→本体→阴影→本体」交替导致每只怪都拆一次 2D 批次（WebGL/移动端 draw call 大户）。
+	shadow.z_index = -11
 	add_child(shadow)
 
 	# Boss 蓄力时脚下的能量光晕：颜色取该 Boss 的出招色，能直观看出前摇正在读条。
@@ -207,7 +215,7 @@ func play_death() -> void:
 		_hit_anim_timer = 0.0
 		if _charge_aura != null:
 			_charge_aura.visible = false
-		sprite.modulate = _base_modulate
+		_set_sprite_mod(_base_modulate)
 		_play("death", true)
 	else:
 		queue_free()
@@ -260,12 +268,12 @@ func _process(delta: float) -> void:
 		return
 	if _hit_flash > 0.0:
 		_hit_flash -= delta
-		sprite.modulate = Color(1.85, 1.55, 1.45, 1.0)
+		_set_sprite_mod(Color(1.85, 1.55, 1.45, 1.0))
 	else:
-		sprite.modulate = _base_modulate
+		_set_sprite_mod(_base_modulate)
 	if game.has_method("is_enemy_frozen") and game.is_enemy_frozen(self):
 		if _hit_flash <= 0.0:
-			sprite.modulate = Color(_base_modulate.r * 0.55, _base_modulate.g * 0.82, minf(1.6, _base_modulate.b * 1.25 + 0.25), 1.0)
+			_set_sprite_mod(Color(_base_modulate.r * 0.55, _base_modulate.g * 0.82, minf(1.6, _base_modulate.b * 1.25 + 0.25), 1.0))
 		return
 	if _elite_aura != null:
 		_elite_aura.modulate.a = 0.48 + 0.16 * sin(Time.get_ticks_msec() * 0.006 + float(get_instance_id() % 100))
@@ -276,7 +284,10 @@ func _process(delta: float) -> void:
 	var dist: float = to_player.length()
 	var dir: Vector2 = to_player / dist if dist > 0.001 else Vector2.RIGHT
 	if absf(dir.x) > 0.05:
-		sprite.flip_h = dir.x < 0.0
+		var want_flip: int = 1 if dir.x < 0.0 else 0
+		if want_flip != _sprite_flip:
+			_sprite_flip = want_flip
+			sprite.flip_h = want_flip == 1
 
 	if is_boss:
 		_process_boss(delta, dir, dist)
@@ -284,7 +295,7 @@ func _process(delta: float) -> void:
 		_process_caster(delta, dir, dist)
 	else:
 		_move_with_collision(dir * speed * delta)
-		_play(cfg["move_anim"], false)
+		_play(_move_anim, false)
 
 	# contact damage（Boss 冲锋期间由冲锋本身结算，不叠加贴身碰撞）
 	if is_boss and _dash_timer > 0.0:
@@ -301,10 +312,10 @@ func _process_caster(delta: float, dir: Vector2, dist: float) -> void:
 	_cast_cd -= delta
 	if dist > attack_range:
 		_move_with_collision(dir * speed * delta)
-		_play(cfg["move_anim"], false)
+		_play(_move_anim, false)
 	elif dist < keep_distance:
 		_move_with_collision(-dir * (speed * 0.75) * delta)
-		_play(cfg["move_anim"], false)
+		_play(_move_anim, false)
 	else:
 		_play("idle", false)
 	if _cast_cd <= 0.0 and dist <= attack_range + 30.0:
@@ -628,3 +639,10 @@ func _play(anim: String, restart: bool) -> void:
 		return
 	if restart or sprite.animation != anim or not sprite.is_playing():
 		sprite.play(anim)
+
+
+## 仅当颜色真的变化时才写 sprite.modulate，避免每帧对 180+ 个 AnimatedSprite2D 重复 set。
+func _set_sprite_mod(c: Color) -> void:
+	if c != _sprite_mod:
+		_sprite_mod = c
+		sprite.modulate = c

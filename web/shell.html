@@ -56,6 +56,8 @@
 			height: 100%;
 			background: #07111b;
 			outline: none;
+			/* 低分辨率画布（手机 1x 像素比）放大到高分屏时用最近邻，保持像素画的硬边。 */
+			image-rendering: pixelated;
 		}
 		#game-frame {
 			display: block;

@@ -125,13 +125,40 @@ func _run() -> void:
 	var lp: float = float(ad.get_sfx_stats("weapon_moon_ring")["last_pitch"])
 	_check(lp >= min_bound - 0.0001 and lp <= max_bound + 0.0001 and lp != 1.0, "live playback uses a randomized pitch (%.4f)" % lp)
 
+	# ---- 回归：无线程（Web 导出 variant/thread_support=false）的配乐收尾路径
+	# Web 端 OS.has_feature("threads") 为 false，_ensure_music_built 同步烘焙后不建任何线程；
+	# _tick_music_build 必须在 _music_build_threads 为空时也能收尾起播，否则整局没有配乐。
+	var MusicLib = load("res://scripts/audio/audio_music_library.gd")
+	ad._music_build_started = true
+	ad._music_build_t0 = Time.get_ticks_msec()
+	for layer in MusicLib.LAYER_ORDER:
+		var dummy := AudioStreamWAV.new()
+		dummy.format = AudioStreamWAV.FORMAT_16_BITS
+		dummy.mix_rate = 22050
+		dummy.data = PackedByteArray([0, 0, 0, 0])
+		dummy.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		dummy.loop_end = 2
+		ad._music_built_streams[layer] = dummy
+	ad._tick_music_build()
+	_check(ad.is_music_started() and ad._music_players.size() == 6, "non-threaded build completes and starts all 6 layers")
+	for layer in ad._music_players.keys():
+		var dummy_player: AudioStreamPlayer = ad._music_players[layer]
+		dummy_player.stop()
+		ad.remove_child(dummy_player)
+		dummy_player.free()
+	ad._music_players.clear()
+	ad._music_gain.clear()
+	ad._music_built_streams.clear()
+	ad._music_build_threads.clear()
+	ad._music_started = false
+	ad._music_build_started = false
+
 	# ---- music
 	ad.start_menu_music()
 	var mw := 0
 	while not ad.is_music_started() and mw < 2400:
 		await process_frame
 		mw += 1
-	var MusicLib = load("res://scripts/audio/audio_music_library.gd")
 	print("MUSIC build_msec=%d waited_frames=%d started=%s layers=%d" % [ad._music_build_msec, mw, str(ad.is_music_started()), ad._music_players.size()])
 	_check(ad.is_music_started(), "music started")
 	_check(ad._music_players.size() == 6, "6 music layer players exist")

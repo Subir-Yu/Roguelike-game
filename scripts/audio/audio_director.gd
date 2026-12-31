@@ -342,7 +342,10 @@ func _build_music_layer_thread(layer: String) -> AudioStreamWAV:
 
 
 func _tick_music_build() -> void:
-	if _music_started or not _music_build_started or _music_build_threads.is_empty():
+	# 注意：不能把 `_music_build_threads.is_empty()` 当作早退条件——无线程的 Web 版
+	# （export_presets.cfg 里 variant/thread_support=false）永远不建线程，全靠同步烘焙
+	# 后由本函数收尾起播；早退会让 Web 端整局都没有配乐。
+	if _music_started or not _music_build_started:
 		return
 	for layer in _music_build_threads.keys():
 		var th: Thread = _music_build_threads[layer]

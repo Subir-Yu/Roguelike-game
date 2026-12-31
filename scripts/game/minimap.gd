@@ -16,6 +16,7 @@ const WORLD_RANGE := 900.0
 var game: Node = null
 var _panel_style: StyleBoxFlat = null
 var _pulse: float = 0.0
+var _redraw_accum: float = 0.0
 
 
 func _ready() -> void:
@@ -32,7 +33,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_pulse += delta
-	queue_redraw()
+	# 雷达是纯展示面板：~12Hz 刷新足够，避免每帧重建整张雷达的绘制命令与文字排版。
+	_redraw_accum += delta
+	if _redraw_accum >= 0.08:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 
 func _draw() -> void:

@@ -218,14 +218,15 @@ func _process_orbit(delta: float) -> void:
 			_rehit_timers.erase(eid)
 		else:
 			_rehit_timers[eid] = left
-	for enemy in game.get_active_enemies():
+	for enemy in game.get_enemies_near(global_position, hit_radius):
 		if not is_instance_valid(enemy) or not enemy.alive:
 			continue
 		var eid: int = enemy.get_instance_id()
 		if _rehit_timers.has(eid):
 			continue
 		var reach: float = hit_radius + float(enemy.radius) * float(enemy.body_scale)
-		if global_position.distance_to(enemy.center()) > reach:
+		var d: Vector2 = enemy.center() - global_position
+		if d.x * d.x + d.y * d.y > reach * reach:
 			continue
 		_rehit_timers[eid] = _rehit_cd
 		var is_crit: bool = false
@@ -260,14 +261,15 @@ func _process_boomerang(delta: float) -> void:
 
 
 func _collide_enemies() -> void:
-	for enemy in game.get_active_enemies():
+	for enemy in game.get_enemies_near(global_position, hit_radius):
 		if not is_instance_valid(enemy) or not enemy.alive:
 			continue
 		var eid: int = enemy.get_instance_id()
 		if _hit_ids.has(eid):
 			continue
 		var reach: float = hit_radius + float(enemy.radius) * float(enemy.body_scale)
-		if global_position.distance_to(enemy.center()) > reach:
+		var d: Vector2 = enemy.center() - global_position
+		if d.x * d.x + d.y * d.y > reach * reach:
 			continue
 		_hit_ids[eid] = true
 		var is_crit: bool = false

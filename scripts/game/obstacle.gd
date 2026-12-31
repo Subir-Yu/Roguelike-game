@@ -25,6 +25,7 @@ var data: Dictionary = {}
 var _flash: float = 0.0
 var _pulse: float = 0.0
 var _seed: int = 0
+var _anim_accum: float = 0.0
 
 
 func setup(game_ref: Node, kind_id: String, pos: Vector2, params: Dictionary = {}) -> void:
@@ -87,8 +88,29 @@ func _process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta)
 		modulate = Color(1.9, 1.65, 1.35, 1.0) if _flash > 0.0 else Color(1.0, 1.0, 1.0, 1.0)
-	if kind == "stele" or destructible:
-		queue_redraw()
+	# 静态的竹箱/酒桶完全不需要逐帧重绘；只有会呼吸发光的机关/石碑需要动画。
+	# 即便它们也限频到 ~12Hz，并且只在屏幕内重绘，避免每帧重建大量绘制命令。
+	if kind != "stele" and kind != "machine":
+		return
+	_anim_accum += delta
+	if _anim_accum < 0.08:
+		return
+	_anim_accum = 0.0
+	if not _is_on_screen():
+		return
+	queue_redraw()
+
+
+func _is_on_screen() -> bool:
+	if not is_inside_tree():
+		return false
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return true
+	var screen_pos: Vector2 = get_global_transform_with_canvas().origin
+	var vp_size: Vector2 = vp.get_visible_rect().size
+	var pad: float = 140.0
+	return screen_pos.x >= -pad and screen_pos.y >= -pad and screen_pos.x <= vp_size.x + pad and screen_pos.y <= vp_size.y + pad
 
 
 func take_damage(amount: float) -> void:
@@ -96,6 +118,7 @@ func take_damage(amount: float) -> void:
 		return
 	hp -= amount
 	_flash = 0.08
+	queue_redraw()
 	if hp <= 0.0:
 		alive = false
 		if game != null and game.has_method("on_obstacle_destroyed"):

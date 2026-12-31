@@ -33,6 +33,8 @@ var _overlay_notice_ok: bool = true
 var _stat_values: Dictionary = {}
 var _fade_rect: ColorRect
 var _transitioning: bool = false
+var _web_gate: Control = null
+var _web_gate_dismissed: bool = false
 var _footer_credit: Label
 var _start_button: Button
 var _study_button: Button
@@ -52,6 +54,10 @@ func _ready() -> void:
 	_build_ui()
 	AudioDirector.start_menu_music()
 	_play_intro()
+	# 网页端浏览器要求一次用户手势才允许出声（AudioContext 初始为 suspended）：
+	# loading 结束后先展示“点击进入”门，首次点击/轻触/按键既解锁音频，也正式揭开主界面。
+	if TouchMode.is_web():
+		_show_web_gate()
 
 
 # ------------------------------------------------------------------ persistence
@@ -391,7 +397,9 @@ func _build_ui() -> void:
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade_rect)
 
-	_start_button.call_deferred("grab_focus")
+	# 网页端焦点先交给全屏“点击进入”门，等门淡出后再还给「踏入长夜」。
+	if not TouchMode.is_web():
+		_start_button.call_deferred("grab_focus")
 
 
 func _mote_ramp() -> Gradient:
@@ -458,6 +466,153 @@ func _set_stat_value(key: String, value: String, color: Color) -> void:
 		return
 	lbl.text = value
 	lbl.add_theme_color_override("font_color", color)
+
+
+# ------------------------------------------------------------ web 进入手势门
+## 仅网页端：盖在主界面上的全屏夜幕门。点击 / 轻触 / 任意键后淡出，露出主菜单。
+## 门存续期间拦截全部输入，避免焦点在「踏入长夜」上的按钮被误触直接开局。
+func _show_web_gate() -> void:
+	_web_gate_dismissed = false
+	_set_menu_focus_enabled(false)
+	get_viewport().gui_release_focus()
+	var gate := Control.new()
+	gate.name = "WebEnterGate"
+	gate.position = Vector2.ZERO
+	gate.size = Vector2(1280, 720)
+	gate.mouse_filter = Control.MOUSE_FILTER_STOP
+	gate.focus_mode = Control.FOCUS_ALL
+	gate.z_index = 100
+	gate.gui_input.connect(_on_web_gate_gui_input)
+	add_child(gate)
+	_web_gate = gate
+
+	var bg := ColorRect.new()
+	bg.name = "Night"
+	bg.color = Color("#060b13")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate.add_child(bg)
+
+	var halo := TextureRect.new()
+	halo.name = "MoonHalo"
+	halo.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
+	halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	halo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	halo.position = Vector2(250, -70)
+	halo.size = Vector2(780, 780)
+	halo.modulate = Color(0.95, 0.82, 0.6, 0.18)
+	halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate.add_child(halo)
+
+	var title := _label("孤刃长夜", 132, Color("#f5e0af"), FONT_TITLE, 12)
+	title.position = Vector2(0, 138)
+	title.size = Vector2(1280, 180)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.62))
+	title.add_theme_constant_override("shadow_offset_y", 8)
+	title.add_theme_constant_override("shadow_outline_size", 10)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate.add_child(title)
+
+	var sub := _label("自 此 山 河 无 归 客   •   一 刃 孤 明 照 血 衣", 23, Color("#d3c4a9"))
+	sub.position = Vector2(0, 318)
+	sub.size = Vector2(1280, 34)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.75))
+	sub.add_theme_constant_override("shadow_offset_y", 2)
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate.add_child(sub)
+
+	var line := ColorRect.new()
+	line.position = Vector2(520, 386)
+	line.size = Vector2(240, 2)
+	line.color = Color(0.91, 0.72, 0.4, 0.62)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate.add_child(line)
+	var gem := ColorRect.new()
+	gem.position = Vector2(635, 382)
+	gem.size = Vector2(10, 10)
+	gem.rotation_degrees = 45.0
+	gem.color = Color("#e8b866")
+	gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate.add_child(gem)
+
+	var prompt := _label("点 击 进 入 长 夜", 36, Color("#e8b866"), FONT_BODY, 4)
+	prompt.name = "EnterPrompt"
+	prompt.position = Vector2(0, 440)
+	prompt.size = Vector2(1280, 52)
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate.add_child(prompt)
+	var hint := _label("点击屏幕任意处  •  或按任意键进入", 19, Color(0.66, 0.72, 0.75, 0.9))
+	hint.position = Vector2(0, 502)
+	hint.size = Vector2(1280, 28)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate.add_child(hint)
+	var foot := _label("进入后开启配乐与音效", 16, Color(0.66, 0.72, 0.75, 0.72))
+	foot.position = Vector2(0, 642)
+	foot.size = Vector2(1280, 24)
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gate.add_child(foot)
+
+	var pulse := prompt.create_tween().set_loops()
+	pulse.tween_property(prompt, "modulate:a", 0.45, 1.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pulse.tween_property(prompt, "modulate:a", 1.0, 1.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## 门的存续期间，在 GUI 之前统一截获按下类事件：鼠标左键 / 触屏按下 / 任意按键。
+## 这里标记为已处理，背后被禁用的菜单按钮与全局按键都不会收到这一下。
+func _input(event: InputEvent) -> void:
+	if _web_gate == null or _web_gate_dismissed:
+		return
+	var pressed := false
+	if event is InputEventMouseButton:
+		pressed = event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+	elif event is InputEventScreenTouch:
+		pressed = event.pressed
+	elif event is InputEventKey:
+		pressed = event.pressed and not event.echo
+	if pressed:
+		get_viewport().set_input_as_handled()
+		_dismiss_web_gate()
+
+
+## 兜底：移动端触摸经 emulate_mouse_from_touch 合成出的鼠标事件可能先落到控件 GUI 上。
+func _on_web_gate_gui_input(event: InputEvent) -> void:
+	if _web_gate == null or _web_gate_dismissed:
+		return
+	var pressed := false
+	if event is InputEventMouseButton:
+		pressed = event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+	elif event is InputEventScreenTouch:
+		pressed = event.pressed
+	if pressed:
+		get_viewport().set_input_as_handled()
+		_dismiss_web_gate()
+
+
+func _dismiss_web_gate() -> void:
+	if _web_gate == null or _web_gate_dismissed:
+		return
+	_web_gate_dismissed = true
+	# 此刻浏览器已因本次手势恢复 AudioContext；确保配乐播放器就绪，并给一声界面确认音。
+	AudioDirector.start_menu_music()
+	AudioDirector.play_sfx(AudioUI.CLICK_SFX)
+	var gate := _web_gate
+	# 淡出期间门仍保持 MOUSE_FILTER_STOP，挡住按下后松手可能落到菜单上的“穿透点击”。
+	var tw := gate.create_tween()
+	tw.tween_property(gate, "modulate:a", 0.0, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	await tw.finished
+	if is_instance_valid(gate):
+		gate.queue_free()
+	if _web_gate == gate:
+		_web_gate = null
+		_set_menu_focus_enabled(true)
+		if _start_button != null and is_instance_valid(_start_button):
+			_start_button.call_deferred("grab_focus")
 
 
 func _play_intro() -> void:

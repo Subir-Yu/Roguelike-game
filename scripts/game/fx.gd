@@ -8,7 +8,11 @@ var color: Color = Color("#9fd9ec")
 var radius: float = 16.0
 var duration: float = 0.28
 var _t: float = 0.0
-var _bits: Array = []
+## burst 的光点直接用本节点的 _draw 绘制，不再为每个火星创建 Sprite2D 子节点。
+var _bit_pos: PackedVector2Array = PackedVector2Array()
+var _bit_vel: PackedVector2Array = PackedVector2Array()
+var _glow_tex: Texture2D = null
+var _glow_size: Vector2 = Vector2(8.0, 8.0)
 var _points: Array = []
 var _width: float = 3.0
 
@@ -27,15 +31,17 @@ func setup(kind: String, opts: Dictionary = {}, rng: RandomNumberGenerator = nul
 	var local_rng: RandomNumberGenerator = rng if rng != null else RandomNumberGenerator.new()
 	if mode == "burst":
 		var count: int = int(opts.get("count", 7))
+		var crit_mult: float = 1.25 if opts.get("crit", false) else 1.0
+		_glow_tex = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
+		if _glow_tex != null:
+			_glow_size = _glow_tex.get_size() * 0.16
+		_bit_pos.resize(count)
+		_bit_vel.resize(count)
 		for i in range(count):
 			var ang: float = local_rng.randf_range(0.0, TAU)
-			var spd: float = local_rng.randf_range(45.0, 125.0) * (1.25 if opts.get("crit", false) else 1.0)
-			var bit := Sprite2D.new()
-			bit.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
-			bit.modulate = Color(color.r, color.g, color.b, 0.9)
-			bit.scale = Vector2(0.16, 0.16)
-			add_child(bit)
-			_bits.append({"node": bit, "vel": Vector2.RIGHT.rotated(ang) * spd})
+			var spd: float = local_rng.randf_range(45.0, 125.0) * crit_mult
+			_bit_pos[i] = Vector2.ZERO
+			_bit_vel[i] = Vector2.RIGHT.rotated(ang) * spd
 	z_index = 20
 
 
@@ -44,10 +50,12 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	if mode == "burst":
-		for bit in _bits:
-			var n: Sprite2D = bit["node"]
-			n.position += (bit["vel"] as Vector2) * delta
-			bit["vel"] = (bit["vel"] as Vector2) * (1.0 - 2.2 * delta)
+		var damp: float = 1.0 - 2.2 * delta
+		var bit_n: int = _bit_pos.size()
+		for i in range(bit_n):
+			var v: Vector2 = _bit_vel[i] * damp
+			_bit_vel[i] = v
+			_bit_pos[i] = _bit_pos[i] + v * delta
 	queue_redraw()
 	if _t >= duration:
 		queue_free()
@@ -60,6 +68,12 @@ func _draw() -> void:
 		"burst":
 			draw_arc(Vector2.ZERO, radius * (0.35 + 0.85 * p), 0.0, TAU, 20, Color(color.r, color.g, color.b, fade * 0.85), maxf(1.0, 2.4 * fade), true)
 			draw_circle(Vector2.ZERO, radius * 0.4 * fade, Color(color.r, color.g, color.b, fade * 0.45))
+			if _glow_tex != null:
+				var bit_col := Color(color.r, color.g, color.b, 0.9)
+				var half: Vector2 = _glow_size * 0.5
+				for i in range(_bit_pos.size()):
+					var bp: Vector2 = _bit_pos[i]
+					draw_texture_rect(_glow_tex, Rect2(bp - half, _glow_size), false, bit_col)
 		"ring":
 			draw_arc(Vector2.ZERO, radius * (0.25 + 0.75 * p), 0.0, TAU, 44, Color(color.r, color.g, color.b, fade * 0.95), maxf(1.0, 4.0 * fade), true)
 			draw_arc(Vector2.ZERO, radius * (0.55 + 0.65 * p), 0.0, TAU, 44, Color(color.r, color.g, color.b, fade * 0.4), maxf(1.0, 2.0 * fade), true)

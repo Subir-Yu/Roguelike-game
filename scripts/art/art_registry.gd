@@ -9,6 +9,10 @@ extends RefCounted
 
 const AI_OVERRIDE_ROOT := "res://assets/art/ai_generated/"
 
+## 性能：贴图与帧集合构建一次后全局共享，避免每个敌人 / 弹幕 / 掉落物重建 SpriteFrames。
+static var _texture_cache: Dictionary = {}
+static var _frames_cache: Dictionary = {}
+
 
 static func override_available(key: String) -> bool:
 	return ResourceLoader.exists(AI_OVERRIDE_ROOT + key + ".png")
@@ -16,13 +20,18 @@ static func override_available(key: String) -> bool:
 
 ## Returns the AI override when one exists, otherwise the code-drawn fallback.
 static func texture(key: String, fallback_path: String) -> Texture2D:
+	var cache_key := key + "|" + fallback_path
+	if _texture_cache.has(cache_key):
+		return _texture_cache[cache_key]
 	var override_path := AI_OVERRIDE_ROOT + key + ".png"
 	if ResourceLoader.exists(override_path):
 		var override_tex = load(override_path)
 		if override_tex is Texture2D:
+			_texture_cache[cache_key] = override_tex
 			return override_tex
 	var fallback = load(fallback_path)
 	if fallback is Texture2D:
+		_texture_cache[cache_key] = fallback
 		return fallback
 	push_warning("ArtRegistry: missing texture %s (%s)" % [key, fallback_path])
 	return null
@@ -34,6 +43,9 @@ static func texture(key: String, fallback_path: String) -> Texture2D:
 ## When override_key is given, an AI-generated frame at
 ## res://assets/art/ai_generated/<override_key>/<frame_stem>.png wins per frame.
 static func sprite_frames(base_dir: String, animations: Array, override_key: String = "") -> SpriteFrames:
+	var cache_key := base_dir + "|" + override_key + "|" + JSON.stringify(animations)
+	if _frames_cache.has(cache_key):
+		return _frames_cache[cache_key]
 	var frames := SpriteFrames.new()
 	for anim in animations:
 		var anim_name: String = anim["name"]
@@ -61,6 +73,7 @@ static func sprite_frames(base_dir: String, animations: Array, override_key: Str
 			var tex = load(frame_path)
 			if tex is Texture2D:
 				frames.add_frame(anim_name, tex)
+	_frames_cache[cache_key] = frames
 	return frames
 
 
