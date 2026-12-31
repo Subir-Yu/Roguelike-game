@@ -40,6 +40,8 @@
 | 血衣长老（Boss） | `characters/boss_elder` | `idle_0.png`、`idle_1.png`（5 fps 循环）、`cast_windup.png`、`cast_strike.png`（4 fps，不循环） | 56×72 | 红袍紫帽白须、持青光法杖的长老；`cast_windup` 举杖蓄力，`cast_strike` 点地引动血符弹幕。代码缩放 1.20 |
 | 血衣宗主（最终 Boss） | `characters/boss_lord` | `idle_0.png`、`idle_1.png`（5 fps 循环）、`cast_windup.png`、`cast_strike.png`（4 fps，不循环） | 56×72 | 高冠红缨、紫甲红披风、手持大刀的宗主；`cast_windup` 拖刀蓄势，`cast_strike` 劈斩落地血环。代码缩放 1.40 |
 | 第二侠客·绯月剑姬 | `characters/blade_dancer` | `idle_0.png`、`idle_1.png`（6 fps 循环）、`walk_0.png`～`walk_3.png`（10 fps 循环） | 32×32 | 局外解锁角色（180 灵钱）；绯红披帛、紫衣飞旋的飞刀剑姬，初始携带桃花飞旋镖，攻速 ×1.12、身法 172、气血 82、幸运 +4、拾取 +5% |
+| 第三侠客·铁山客 | `characters/hammerer` | `idle_0.png`、`idle_1.png`、`walk_0.png`～`walk_3.png` | 32×32 | 局外解锁角色（240 灵钱 + 镇岳招募令或通关竹影血夜）；光头、红抹额（飘带向左）、浓密黑须、双肩铁甲、赤铜交叉胸带，右肩扛一柄占满右上角的巨锤；独立帧不再复用孤刃客，无 tint，`sprite_scale` 1.08 |
+| 第四侠客·夜枭 | `characters/night_owl` | `idle_0.png`、`idle_1.png`、`walk_0.png`～`walk_3.png` | 32×32 | 局外解锁角色（260 灵钱 + 无相招募令或通关赤炉机坊）；瘦削、靛蓝鸮耳兜帽、泛青光的双目、银白刘海、扇开的羽披风、双手各一柄弯月双匕、身后向左拖曳的紫尾斗篷；独立帧不复用绯月剑姬，无 tint，`sprite_scale` 0.95。注意角色 id 仍是 `assassin`，但美术目录用 `night_owl`，避免与敌方疾影刺客的 `characters/assassin` 目录冲突 |
 
 > 动画配置的权威来源：`scripts/game/game_data.gd` 的 `ENEMIES`，主角在 `scripts/game/player.gd` 的 `_build_visuals()`。表中是当前值。
 
@@ -173,6 +175,7 @@
 | `tools/art/generate_meta_art.py` | 生成本轮成长系统素材：绯月剑姬 6 帧、磁吸符 2 帧、4 枚新兵器图标、6 张新卡图；纯 Python + Pillow，支持 `--only icons|cards|character|pickups`（与上一支脚本合计 20 枚图标 / 31 张卡图） |
 | `tools/art/specs/*.json` | 上述规格，可作为重绘或换皮时的像素结构参考 |
 | `tools/art/generate_backdrop.py` | 生成主菜单 / 开场的像素夜月竹林背景与图标（当前已随仓库提供成品） |
+| `tools/art/generate_new_roster_art.py` | 生成铁山客（`hammerer`）与夜枭（`night_owl`）的 32×32 独立角色帧（idle×2 + walk×4）与对照图 `tools/art/preview_new_roster.png`；纯 Python + Pillow（需用打包的 Python 3.12），巨锤 / 光头黑须 / 鸮耳兜帽 / 发光青眼 / 羽披风 / 双匕 / 紫尾斗篷均为逐像素绘制，无水印、无 AI 生图依赖 |
 | `tools/art/generate_vfx.py` | 生成 `vfx/glow.png`、`shadow.png`、`boss_telegraph.png` |
 | `tools/art/verify_art.py` | 校验 `ai_generated/` 覆盖图是否与当前帧规格匹配（不依赖 Godot）；无覆盖目录时直接退出 0，不检查 `ui/weapon_icons` 与 `ui/card_art` |
 | `assets/art/**` | 已导入的游戏素材（PNG + Godot `.import`） |

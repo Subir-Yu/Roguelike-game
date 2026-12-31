@@ -25,6 +25,8 @@ var _settings_overlay: Control = null
 var _settings_values: Dictionary = {}
 var _study_overlay: Control = null
 var _roster_overlay: Control = null
+var _stages_overlay: Control = null
+var _achievements_overlay: Control = null
 var _overlay_notice: String = ""
 var _overlay_notice_ok: bool = true
 var _stat_values: Dictionary = {}
@@ -34,6 +36,8 @@ var _footer_credit: Label
 var _start_button: Button
 var _study_button: Button
 var _roster_button: Button
+var _stages_button: Button
+var _achievements_button: Button
 var _options_button: Button
 var _quit_button: Button
 var _title_block: Control
@@ -272,7 +276,7 @@ func _build_ui() -> void:
 	tag_row.add_child(tag_label)
 
 	var title := _label("孤刃长夜", 132, Color("#f5e0af"), FONT_TITLE, 12)
-	title.position = Vector2(-4, 30)
+	title.position = Vector2(-4, 24)
 	title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.62))
 	title.add_theme_constant_override("shadow_offset_x", 0)
 	title.add_theme_constant_override("shadow_offset_y", 8)
@@ -280,25 +284,25 @@ func _build_ui() -> void:
 	_title_block.add_child(title)
 
 	var sub := _label("自 此 山 河 无 归 客   •   一 刃 孤 明 照 血 衣", 23, Color("#d3c4a9"))
-	sub.position = Vector2(8, 214)
+	sub.position = Vector2(8, 204)
 	sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
 	sub.add_theme_constant_override("shadow_offset_y", 2)
 	_title_block.add_child(sub)
 
 	var line := ColorRect.new()
-	line.position = Vector2(8, 260)
+	line.position = Vector2(8, 248)
 	line.size = Vector2(476, 2)
 	line.color = Color(0.91, 0.72, 0.4, 0.62)
 	_title_block.add_child(line)
 	var gem := ColorRect.new()
-	gem.position = Vector2(8, 256)
+	gem.position = Vector2(8, 244)
 	gem.size = Vector2(10, 10)
 	gem.rotation_degrees = 45.0
 	gem.color = Color("#e8b866")
 	_title_block.add_child(gem)
 
 	var tagline := _label("对月挥刃，血月夜行。\n在漫山血衣的围猎里，活到天明。", 21, Color("#d8d3c7"))
-	tagline.position = Vector2(8, 280)
+	tagline.position = Vector2(8, 252)
 	tagline.add_theme_constant_override("line_spacing", 8)
 	tagline.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	tagline.add_theme_constant_override("shadow_offset_y", 2)
@@ -307,7 +311,7 @@ func _build_ui() -> void:
 	# ---- record strip (first row: run records; second row: wallet / hero / ultimate)
 	var stats_row := HBoxContainer.new()
 	stats_row.name = "RecordRow"
-	stats_row.position = Vector2(88, 390)
+	stats_row.position = Vector2(88, 366)
 	stats_row.add_theme_constant_override("separation", 14)
 	add_child(stats_row)
 	_stat_values["embers"] = _add_stat_chip(stats_row, "魂 火", str(MetaProgression.embers), C_GOLD, "累计魂火：每局结算按存活时长与斩敌累积", 172.0, 56.0)
@@ -316,43 +320,54 @@ func _build_ui() -> void:
 
 	var profile_row := HBoxContainer.new()
 	profile_row.name = "ProfileRow"
-	profile_row.position = Vector2(88, 454)
+	profile_row.position = Vector2(88, 430)
 	profile_row.add_theme_constant_override("separation", 14)
 	add_child(profile_row)
 	_stat_values["coins"] = _add_stat_chip(profile_row, "金币", str(MetaProgression.coins), C_COIN, "持有金币：击败敌人与通关获得，可在修行阁、侠客录消费", 150.0, 56.0)
+	_stat_values["stage"] = _add_stat_chip(profile_row, "当前关卡", GameData.stage_name(MetaProgression.get_selected_stage()), C_JADE, "当前选择的关卡：在「关卡选择」中切换下一局的江湖。", 268.0, 56.0)
 	_refresh_menu_stats()
 
 	# ---- buttons
 	var buttons := VBoxContainer.new()
 	buttons.name = "MenuButtons"
-	buttons.position = Vector2(88, 516)
+	buttons.position = Vector2(88, 494)
 	buttons.add_theme_constant_override("separation", 8)
 	add_child(buttons)
-	_start_button = _make_button("踏 入 长 夜   》", true, 340, 50)
+	_start_button = _make_button("踏 入 长 夜   》", true, 340, 44)
 	_start_button.pressed.connect(_on_start_pressed)
 	buttons.add_child(_start_button)
 
 	var nav := GridContainer.new()
 	nav.name = "NavGrid"
 	nav.columns = 2
-	nav.add_theme_constant_override("h_separation", 12)
-	nav.add_theme_constant_override("v_separation", 8)
+	nav.add_theme_constant_override("h_separation", 10)
+	nav.add_theme_constant_override("v_separation", 6)
 	buttons.add_child(nav)
-	_study_button = _make_button("修 行 阁", false, 164, 42, true)
+	_study_button = _make_button("修 行 阁", false, 164, 36, true)
 	_study_button.name = "StudyButton"
 	_study_button.tooltip_text = "以金币参悟绝学、淬炼大招的蓄力、伤害与范围。"
 	_study_button.pressed.connect(_open_study)
 	nav.add_child(_study_button)
-	_roster_button = _make_button("侠 客 录", false, 164, 42, true)
+	_roster_button = _make_button("侠 客 录", false, 164, 36, true)
 	_roster_button.name = "RosterButton"
 	_roster_button.tooltip_text = "解锁与选择出战的侠客，查看其属性与初始兵器。"
 	_roster_button.pressed.connect(_open_roster)
 	nav.add_child(_roster_button)
-	_options_button = _make_button("江 湖 设 置", false, 164, 42, true)
+	_stages_button = _make_button("关 卡 选 择", false, 164, 36, true)
+	_stages_button.name = "StagesButton"
+	_stages_button.tooltip_text = "选择下一局挑战的关卡：通关前一关方可解锁下一关。"
+	_stages_button.pressed.connect(_open_stages)
+	nav.add_child(_stages_button)
+	_achievements_button = _make_button("成 就 信 物", false, 164, 36, true)
+	_achievements_button.name = "AchievementsButton"
+	_achievements_button.tooltip_text = "查看已得招募令与成就，以及尚未招募的侠客。"
+	_achievements_button.pressed.connect(_open_achievements)
+	nav.add_child(_achievements_button)
+	_options_button = _make_button("江 湖 设 置", false, 164, 36, true)
 	_options_button.name = "SettingsButton"
 	_options_button.pressed.connect(_open_settings)
 	nav.add_child(_options_button)
-	_quit_button = _make_button("退 出 江 湖", false, 164, 42, true)
+	_quit_button = _make_button("退 出 江 湖", false, 164, 36, true)
 	_quit_button.name = "QuitButton"
 	_quit_button.pressed.connect(_on_quit_pressed)
 	nav.add_child(_quit_button)
@@ -428,6 +443,7 @@ func _refresh_menu_stats() -> void:
 	_set_stat_value("best_time", GameData.format_time(MetaProgression.best_time), C_PAPER)
 	_set_stat_value("best_kills", str(MetaProgression.best_kills), C_PAPER)
 	_set_stat_value("coins", str(MetaProgression.coins), C_COIN)
+	_set_stat_value("stage", GameData.stage_name(MetaProgression.get_selected_stage()), C_JADE)
 
 
 func _set_stat_value(key: String, value: String, color: Color) -> void:
@@ -451,8 +467,12 @@ func _on_focus_entered() -> void:
 	pass
 
 
+func _has_overlay() -> bool:
+	return _settings_overlay != null or _study_overlay != null or _roster_overlay != null or _stages_overlay != null or _achievements_overlay != null
+
+
 func _on_start_pressed() -> void:
-	if _transitioning or _settings_overlay != null or _study_overlay != null or _roster_overlay != null:
+	if _transitioning or _has_overlay():
 		return
 	_transitioning = true
 	_start_button.disabled = true
@@ -478,11 +498,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _roster_overlay != null:
 		_close_roster()
 		get_viewport().set_input_as_handled()
+	elif _stages_overlay != null:
+		_close_stages()
+		get_viewport().set_input_as_handled()
+	elif _achievements_overlay != null:
+		_close_achievements()
+		get_viewport().set_input_as_handled()
 
 
 # ------------------------------------------------------------------ settings
 func _open_settings() -> void:
-	if _settings_overlay != null or _study_overlay != null or _roster_overlay != null or _transitioning:
+	if _has_overlay() or _transitioning:
 		return
 	_set_menu_focus_enabled(false)
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -596,7 +622,7 @@ func _close_settings() -> void:
 
 ## Restores the dim layer once no overlay is open anymore.
 func _clear_overlay_dim() -> void:
-	if _settings_overlay != null or _study_overlay != null or _roster_overlay != null:
+	if _has_overlay():
 		return
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade_rect.color = Color(0.01, 0.015, 0.025, 0.0)
@@ -606,7 +632,7 @@ func _clear_overlay_dim() -> void:
 ## 跑到遮罩背后的「踏入长夜／修行阁／侠客录／江湖设置／退出江湖」上，回车还会误触开始或退出。
 func _set_menu_focus_enabled(enabled: bool) -> void:
 	var mode: int = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
-	for btn in [_start_button, _study_button, _roster_button, _options_button, _quit_button]:
+	for btn in [_start_button, _study_button, _roster_button, _stages_button, _achievements_button, _options_button, _quit_button]:
 		if btn != null and is_instance_valid(btn):
 			(btn as Button).focus_mode = mode as Control.FocusMode
 
@@ -741,7 +767,7 @@ func _focus_overlay(overlay: Control, preferred: Array = []) -> void:
 
 # ------------------------------------------------------------------ study (修行阁)
 func _open_study(preferred: Array = []) -> void:
-	if _transitioning or _settings_overlay != null or _roster_overlay != null or _study_overlay != null:
+	if _transitioning or _has_overlay():
 		return
 	if _study_button == null:
 		return
@@ -784,7 +810,7 @@ func _rebuild_study(preferred: Array = []) -> void:
 
 	var cards := HBoxContainer.new()
 	cards.name = "StudyCards"
-	cards.add_theme_constant_override("separation", 16)
+	cards.add_theme_constant_override("separation", 12)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(cards)
 	for uid in GameData.ULT_ORDER:
@@ -1030,7 +1056,7 @@ func _close_study() -> void:
 
 # ------------------------------------------------------------------ roster (侠客录)
 func _open_roster(preferred: Array = []) -> void:
-	if _transitioning or _settings_overlay != null or _study_overlay != null or _roster_overlay != null:
+	if _transitioning or _has_overlay():
 		return
 	if _roster_button == null:
 		return
@@ -1085,6 +1111,20 @@ func _rebuild_roster(preferred: Array = []) -> void:
 	_focus_overlay(overlay, preferred)
 
 
+## 侠客解锁的「招募令或成就」条件说明（除金币外的第二道门槛），无额外条件返回空串。
+func _character_req_text(cid: String) -> String:
+	var parts: Array[String] = []
+	var item_id: String = GameData.character_unlock_item(cid)
+	var ach_id: String = GameData.character_unlock_achievement(cid)
+	if item_id != "":
+		parts.append("招募令「%s」" % GameData.relic_name(item_id))
+	if ach_id != "":
+		parts.append("成就「%s」" % str(GameData.ACHIEVEMENTS.get(ach_id, {}).get("name", ach_id)))
+	if parts.is_empty():
+		return ""
+	return " 或 ".join(parts)
+
+
 func _build_roster_card(cid: String) -> PanelContainer:
 	var cfg: Dictionary = GameData.character_cfg(cid)
 	var col: Color = _cfg_color(cfg, C_JADE)
@@ -1096,43 +1136,45 @@ func _build_roster_card(cid: String) -> PanelContainer:
 
 	var card := PanelContainer.new()
 	card.name = "HeroCard_%s" % cid
-	card.custom_minimum_size = Vector2(530, 0)
+	card.custom_minimum_size = Vector2(0, 0)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sb := _style(C_CARD_BG, Color(0.42, 0.36, 0.26, 0.85), 10, 1, 18, 16)
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var sb := _style(C_CARD_BG, Color(0.42, 0.36, 0.26, 0.85), 10, 1, 12, 10)
 	if selected:
 		sb.border_color = C_GOLD
 		sb.set_border_width_all(2)
 		sb.shadow_color = Color(0.91, 0.72, 0.4, 0.2)
-		sb.shadow_size = 14
+		sb.shadow_size = 8
 	elif owned:
 		sb.border_color = Color(0.62, 0.58, 0.48, 0.9)
 		sb.set_border_width_all(2)
 	card.add_theme_stylebox_override("panel", sb)
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	card.add_child(row)
-
-	var portrait := PanelContainer.new()
-	portrait.name = "Portrait"
-	portrait.custom_minimum_size = Vector2(168, 300)
-	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	portrait.add_theme_stylebox_override("panel", _style(Color(0.02, 0.035, 0.06, 0.96), Color(col.r, col.g, col.b, 0.65 if owned else 0.35), 8, 2, 4, 4))
-	row.add_child(portrait)
-	portrait.add_child(_build_portrait_content(cid, cfg, owned))
-
 	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 7)
+	info.add_theme_constant_override("separation", 5)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(info)
+	card.add_child(info)
 
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
 	info.add_child(head)
-	var name_lbl := _label(name_text, 34, col.lightened(0.22), FONT_TITLE, 4)
-	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(name_lbl)
+
+	var portrait := PanelContainer.new()
+	portrait.name = "Portrait"
+	portrait.custom_minimum_size = Vector2(86, 98)
+	portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	portrait.add_theme_stylebox_override("panel", _style(Color(0.02, 0.035, 0.06, 0.96), Color(col.r, col.g, col.b, 0.65 if owned else 0.35), 8, 2, 4, 4))
+	head.add_child(portrait)
+	portrait.add_child(_build_portrait_content(cid, cfg, owned))
+
+	var head_box := VBoxContainer.new()
+	head_box.add_theme_constant_override("separation", 2)
+	head_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(head_box)
+
+	var name_lbl := _label(name_text, 32, col.lightened(0.22), FONT_TITLE, 4)
+	head_box.add_child(name_lbl)
 	var badge: PanelContainer
 	if selected:
 		badge = _badge("当前出战", Color("#1c1308"), C_GOLD, Color("#ffe2a6"))
@@ -1140,22 +1182,21 @@ func _build_roster_card(cid: String) -> PanelContainer:
 		badge = _badge("已拥有", C_JADE, Color(0.08, 0.2, 0.19, 0.92), Color(0.56, 0.83, 0.77, 0.7))
 	else:
 		badge = _badge("未解锁", Color("#b9c0c4"), Color(0.08, 0.1, 0.13, 0.92), Color(0.5, 0.52, 0.55, 0.6))
-	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(badge)
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	head_box.add_child(badge)
+	head_box.add_child(_label("—  %s  —" % str(cfg.get("title", "")), 15, Color(0.85, 0.72, 0.48, 0.95)))
 
-	info.add_child(_label("—  %s  —" % str(cfg.get("title", "")), 15, Color(0.85, 0.72, 0.48, 0.95)))
-
-	var desc := _label(str(cfg.get("desc", "")), 15, Color("#d8d3c7"))
+	var desc := _label(str(cfg.get("desc", "")), 14, Color("#d8d3c7"))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size = Vector2(0, 48)
+	desc.custom_minimum_size = Vector2(0, 0)
 	info.add_child(desc)
 	info.add_child(_divider())
 
 	var grid := GridContainer.new()
 	grid.name = "HeroStats"
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 3)
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 2)
 	info.add_child(grid)
 	var stat_defs := [
 		["气血", "%d" % int(round(float(cfg.get("hp", 0.0))))],
@@ -1170,7 +1211,7 @@ func _build_roster_card(cid: String) -> PanelContainer:
 
 	var weapon_row := HBoxContainer.new()
 	weapon_row.add_theme_constant_override("separation", 8)
-	weapon_row.custom_minimum_size = Vector2(0, 25)
+	weapon_row.custom_minimum_size = Vector2(0, 24)
 	info.add_child(weapon_row)
 	var w_cap := _label("初始兵器", 14, Color(0.64, 0.71, 0.75, 0.95))
 	w_cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1189,6 +1230,14 @@ func _build_roster_card(cid: String) -> PanelContainer:
 	w_val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	weapon_row.add_child(w_val)
 
+	var req_met: bool = MetaProgression.character_requirement_met(cid)
+	var req_text: String = _character_req_text(cid)
+	if not owned and req_text != "":
+		var req_lbl := _label("解锁：%d 金币 + %s" % [cost, req_text], 13, Color("#8fe0a8") if req_met else Color("#e6a67a"))
+		req_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		req_lbl.custom_minimum_size = Vector2(0, 0)
+		info.add_child(req_lbl)
+
 	var stretch := Control.new()
 	stretch.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	info.add_child(stretch)
@@ -1196,22 +1245,27 @@ func _build_roster_card(cid: String) -> PanelContainer:
 
 	var act: Button
 	if not owned:
-		if coins >= cost:
-			act = _make_button("解 锁  ·  %d 金币" % cost, true, 300.0, 46.0, true)
+		if not req_met:
+			act = _make_button("未 达 成 条 件", false, 0.0, 42.0, true)
+			act.disabled = true
+			act.add_theme_color_override("font_disabled_color", C_WARN)
+			act.tooltip_text = "解锁「%s」还需：%s（金币需 %d，当前 %d）。" % [name_text, req_text, cost, coins]
+		elif coins >= cost:
+			act = _make_button("解 锁  ·  %d 金币" % cost, true, 0.0, 42.0, true)
 			act.tooltip_text = "消耗 %d 金币解锁「%s」，并立即设为当前出战侠客（当前持有 %d）。" % [cost, name_text, coins]
 			act.pressed.connect(_on_roster_buy_pressed.bind(cid))
 		else:
-			act = _make_button("金币不足 · 需 %d" % cost, false, 300.0, 46.0, true)
+			act = _make_button("金币不足 · 需 %d" % cost, false, 0.0, 42.0, true)
 			act.disabled = true
 			act.add_theme_color_override("font_disabled_color", C_WARN)
 			act.tooltip_text = "金币不足：解锁「%s」需要 %d 金币，当前持有 %d。" % [name_text, cost, coins]
 	elif selected:
-		act = _make_button("当 前 出 战", false, 300.0, 46.0, true)
+		act = _make_button("当 前 出 战", false, 0.0, 42.0, true)
 		act.disabled = true
 		act.add_theme_color_override("font_disabled_color", Color(0.9, 0.8, 0.58, 0.95))
 		act.tooltip_text = "「%s」正在出战。" % name_text
 	else:
-		act = _make_button("选 择 出 战", true, 300.0, 46.0, true)
+		act = _make_button("选 择 出 战", true, 0.0, 42.0, true)
 		act.tooltip_text = "选择「%s」作为当前出战侠客。" % name_text
 		act.pressed.connect(_on_roster_select_pressed.bind(cid))
 	act.name = "HeroAction_%s" % cid
@@ -1262,16 +1316,16 @@ func _build_portrait_content(cid: String, cfg: Dictionary, owned: bool) -> Contr
 
 func _hero_stat_cell(caption: String, value: String) -> HBoxContainer:
 	var cell := HBoxContainer.new()
-	cell.custom_minimum_size = Vector2(146, 25)
+	cell.custom_minimum_size = Vector2(0, 22)
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cell.add_theme_constant_override("separation", 4)
-	var cap := _label(caption, 14, Color(0.64, 0.71, 0.75, 0.95))
+	var cap := _label(caption, 13, Color(0.64, 0.71, 0.75, 0.95))
 	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cell.add_child(cap)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cell.add_child(sp)
-	var val := _label(value, 15, Color("#ece5d4"), FONT_PIXEL, 2)
+	var val := _label(value, 14, Color("#ece5d4"), FONT_PIXEL, 2)
 	val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cell.add_child(val)
 	return cell
@@ -1281,7 +1335,13 @@ func _on_roster_buy_pressed(cid: String) -> void:
 	var cfg: Dictionary = GameData.character_cfg(cid)
 	var name_text: String = str(cfg.get("name", cid))
 	var cost: int = MetaProgression.character_unlock_cost(cid)
-	if MetaProgression.buy_character(cid):
+	if MetaProgression.has_character(cid):
+		_set_notice("「%s」已经解锁，无需重复购买；可直接选择出战。" % name_text, false)
+		_rebuild_roster(["roster:act:%s" % cid, "back"])
+	elif not MetaProgression.character_requirement_met(cid):
+		_set_notice("解锁「%s」需先在局内取得%s，并备齐 %d 金币（当前持有 %d）。" % [name_text, _character_req_text(cid), cost, MetaProgression.coins], false)
+		_rebuild_roster(["roster:act:%s" % cid, "back"])
+	elif MetaProgression.buy_character(cid):
 		_refresh_menu_stats()
 		_set_notice("已解锁「%s」，消耗 %d 金币，并设为当前出战侠客。" % [name_text, cost], true)
 		# 解锁后新侠客自动出战；把焦点交给其他已拥有侠客的「选择出战」，键盘玩家可立即换人，否则回落到「返回」。
@@ -1293,9 +1353,6 @@ func _on_roster_buy_pressed(cid: String) -> void:
 		preferred.append("roster:act:%s" % cid)
 		preferred.append("back")
 		_rebuild_roster(preferred)
-	elif MetaProgression.has_character(cid):
-		_set_notice("「%s」已经解锁，无需重复购买；可直接选择出战。" % name_text, false)
-		_rebuild_roster(["roster:act:%s" % cid, "back"])
 	else:
 		_set_notice(_insufficient_text("解锁侠客", name_text, cost), false)
 		_rebuild_roster(["roster:act:%s" % cid, "back"])
@@ -1324,3 +1381,302 @@ func _close_roster() -> void:
 	_refresh_menu_stats()
 	if _roster_button != null:
 		_roster_button.call_deferred("grab_focus")
+
+
+# ------------------------------------------------------------------ stages (关卡选择)
+func _open_stages(preferred: Array = []) -> void:
+	if _transitioning or _has_overlay():
+		return
+	_overlay_notice = ""
+	_overlay_notice_ok = true
+	_set_menu_focus_enabled(false)
+	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fade_rect.color = Color(0.01, 0.015, 0.025, 0.78)
+	_rebuild_stages(preferred if not preferred.is_empty() else ["__first__"])
+
+
+func _rebuild_stages(preferred: Array = []) -> void:
+	if _stages_overlay != null:
+		remove_child(_stages_overlay)
+		_stages_overlay.queue_free()
+		_stages_overlay = null
+	var overlay := Control.new()
+	overlay.name = "StagesOverlay"
+	overlay.position = Vector2.ZERO
+	overlay.size = Vector2(1280, 720)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(overlay)
+	_stages_overlay = overlay
+	var center := CenterContainer.new()
+	center.position = Vector2.ZERO
+	center.size = Vector2(1280, 720)
+	overlay.add_child(center)
+	var panel := PanelContainer.new()
+	panel.name = "StagesPanel"
+	panel.add_theme_stylebox_override("panel", _overlay_panel_style())
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	box.add_child(_overlay_header("关 卡 选 择", "通关前一关，方能踏入下一片夜色"))
+	box.add_child(_divider())
+	var cards := VBoxContainer.new()
+	cards.name = "StageCards"
+	cards.add_theme_constant_override("separation", 12)
+	box.add_child(cards)
+	for sid in GameData.STAGE_ORDER:
+		cards.add_child(_build_stage_card(str(sid)))
+	box.add_child(_overlay_notice_label("提示：每关深处立有古石碑，击碎可得招募令，凭令可在侠客录招募新侠客。"))
+	box.add_child(_divider())
+	box.add_child(_overlay_footer(TouchMode.hint_close_overlay() + " · 选择的关卡会立即保存，下一局生效", _close_stages))
+	_focus_overlay(overlay, preferred)
+
+
+func _build_stage_card(sid: String) -> PanelContainer:
+	var cfg: Dictionary = GameData.stage_cfg(sid)
+	var unlocked: bool = MetaProgression.is_stage_unlocked(sid)
+	var selected: bool = MetaProgression.get_selected_stage() == sid
+	var is_foundry: bool = sid == "iron_foundry"
+	var accent: Color = Color("#8fd4c8") if is_foundry else Color("#e8b866")
+	var card := PanelContainer.new()
+	card.name = "StageCard_%s" % sid
+	card.custom_minimum_size = Vector2(940, 0)
+	var sb := _style(C_CARD_BG, Color(0.42, 0.36, 0.26, 0.85), 10, 1, 20, 14)
+	if selected:
+		sb.border_color = C_GOLD
+		sb.set_border_width_all(2)
+		sb.shadow_color = Color(0.91, 0.72, 0.4, 0.2)
+		sb.shadow_size = 12
+	card.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	card.add_child(row)
+	var emblem := PanelContainer.new()
+	emblem.custom_minimum_size = Vector2(84, 84)
+	emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	emblem.add_theme_stylebox_override("panel", _style(Color(accent.r * 0.12, accent.g * 0.12, accent.b * 0.14, 0.96), Color(accent.r, accent.g, accent.b, 0.6 if unlocked else 0.25), 8, 2, 4, 4))
+	var glyph := _label("机" if is_foundry else "竹", 46, accent if unlocked else Color(accent.r, accent.g, accent.b, 0.45), FONT_TITLE, 4)
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	emblem.add_child(glyph)
+	row.add_child(emblem)
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 4)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	info.add_child(head)
+	var title_col: Color = accent if unlocked else Color(accent.r, accent.g, accent.b, 0.55)
+	head.add_child(_label(str(cfg.get("name", sid)), 30, title_col, FONT_TITLE, 3))
+	var st_badge: PanelContainer
+	if selected:
+		st_badge = _badge("当前关卡", Color("#1c1308"), C_GOLD, Color("#ffe2a6"))
+	elif unlocked:
+		st_badge = _badge("已解锁", C_JADE, Color(0.08, 0.2, 0.19, 0.92), Color(0.56, 0.83, 0.77, 0.7))
+	else:
+		st_badge = _badge("未解锁", Color("#b9c0c4"), Color(0.08, 0.1, 0.13, 0.92), Color(0.5, 0.52, 0.55, 0.6))
+	st_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(st_badge)
+	info.add_child(_label(str(cfg.get("subtitle", "")), 15, Color(0.85, 0.72, 0.48, 0.95)))
+	var desc_col: Color = Color("#d8d3c7") if unlocked else Color(0.62, 0.66, 0.68, 0.85)
+	var desc := _label(str(cfg.get("desc", "")), 15, desc_col)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.custom_minimum_size = Vector2(0, 44)
+	info.add_child(desc)
+	var unlock_id: String = str(cfg.get("unlock", ""))
+	if not unlocked and unlock_id != "":
+		var ach_name: String = str(GameData.ACHIEVEMENTS.get(unlock_id, {}).get("name", unlock_id))
+		info.add_child(_label("解锁条件：通关前一关（成就「%s」）" % ach_name, 14, Color("#e6a67a")))
+	var act: Button
+	if not unlocked:
+		act = _make_button("尚 未 解 锁", false, 210.0, 46.0, true)
+		act.disabled = true
+		act.add_theme_color_override("font_disabled_color", C_WARN)
+	elif selected:
+		act = _make_button("当 前 关 卡", false, 210.0, 46.0, true)
+		act.disabled = true
+		act.add_theme_color_override("font_disabled_color", Color(0.9, 0.8, 0.58, 0.95))
+	else:
+		act = _make_button("选 择 此 关", true, 210.0, 46.0, true)
+		act.pressed.connect(_on_stage_select_pressed.bind(sid))
+	act.name = "StageAction_%s" % sid
+	act.set_meta("focus_key", "stage:act:%s" % sid)
+	act.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(act)
+	return card
+
+
+func _on_stage_select_pressed(sid: String) -> void:
+	var stage_text: String = GameData.stage_name(sid)
+	if MetaProgression.select_stage(sid):
+		_refresh_menu_stats()
+		_set_notice("已选择「%s」，下一局将前往此处。" % stage_text, true)
+		_rebuild_stages(["stage:act:%s" % sid, "back"])
+	else:
+		_set_notice("「%s」尚未解锁：先通关前一关。" % stage_text, false)
+		_rebuild_stages(["stage:act:%s" % sid, "back"])
+
+
+func _close_stages() -> void:
+	if _stages_overlay != null:
+		remove_child(_stages_overlay)
+		_stages_overlay.queue_free()
+		_stages_overlay = null
+	_overlay_notice = ""
+	_set_menu_focus_enabled(true)
+	_clear_overlay_dim()
+	_refresh_menu_stats()
+	if _stages_button != null:
+		_stages_button.call_deferred("grab_focus")
+
+
+# ------------------------------------------------------- achievements & relics
+func _open_achievements(preferred: Array = []) -> void:
+	if _transitioning or _has_overlay():
+		return
+	_overlay_notice = ""
+	_overlay_notice_ok = true
+	_set_menu_focus_enabled(false)
+	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fade_rect.color = Color(0.01, 0.015, 0.025, 0.78)
+	_rebuild_achievements(preferred if not preferred.is_empty() else ["__first__"])
+
+
+func _rebuild_achievements(preferred: Array = []) -> void:
+	if _achievements_overlay != null:
+		remove_child(_achievements_overlay)
+		_achievements_overlay.queue_free()
+		_achievements_overlay = null
+	var overlay := Control.new()
+	overlay.name = "AchievementsOverlay"
+	overlay.position = Vector2.ZERO
+	overlay.size = Vector2(1280, 720)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(overlay)
+	_achievements_overlay = overlay
+	var center := CenterContainer.new()
+	center.position = Vector2.ZERO
+	center.size = Vector2(1280, 720)
+	overlay.add_child(center)
+	var panel := PanelContainer.new()
+	panel.name = "AchievementsPanel"
+	panel.add_theme_stylebox_override("panel", _overlay_panel_style())
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	box.add_child(_overlay_header("成 就 招 募", "石碑招募令与走过长夜的凭证"))
+	box.add_child(_divider())
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 24)
+	box.add_child(cols)
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(448, 0)
+	left.add_theme_constant_override("separation", 8)
+	cols.add_child(left)
+	left.add_child(_label("信 物", 22, C_GOLD, FONT_TITLE, 3))
+	for rid in GameData.RELICS.keys():
+		left.add_child(_build_relic_row(str(rid)))
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(448, 0)
+	right.add_theme_constant_override("separation", 8)
+	cols.add_child(right)
+	right.add_child(_label("成 就", 22, C_GOLD, FONT_TITLE, 3))
+	for aid in GameData.ACHIEVEMENTS.keys():
+		right.add_child(_build_achievement_row(str(aid)))
+	var owned_relics: int = 0
+	for rid in GameData.RELICS.keys():
+		if MetaProgression.has_relic(str(rid)):
+			owned_relics += 1
+	var owned_ach: int = 0
+	for aid in GameData.ACHIEVEMENTS.keys():
+		if MetaProgression.has_achievement(str(aid)):
+			owned_ach += 1
+	box.add_child(_label("已收集招募令 %d / %d      已达成成就 %d / %d" % [owned_relics, GameData.RELICS.size(), owned_ach, GameData.ACHIEVEMENTS.size()], 15, Color("#8fd4c5")))
+	box.add_child(_overlay_notice_label("提示：击碎每关深处的石碑可得招募令；招募令或成就任一达成，即可在侠客录用金币招募对应侠客。"))
+	box.add_child(_divider())
+	box.add_child(_overlay_footer(TouchMode.hint_close_overlay() + " · 招募令与成就随存档自动保存", _close_achievements))
+	_focus_overlay(overlay, preferred)
+
+
+func _build_relic_row(rid: String) -> PanelContainer:
+	var cfg: Dictionary = GameData.relic_cfg(rid)
+	var owned: bool = MetaProgression.has_relic(rid)
+	var col: Color = _cfg_color(cfg, C_GOLD)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _style(C_CARD_BG, Color(0.42, 0.36, 0.26, 0.85) if owned else Color(0.24, 0.26, 0.3, 0.8), 8, 1, 14, 10))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	card.add_child(row)
+	var glyph_col: Color = col if owned else Color(0.42, 0.45, 0.48, 0.9)
+	var glyph := _label(str(cfg.get("glyph", "物")), 34, glyph_col, FONT_TITLE, 3)
+	glyph.custom_minimum_size = Vector2(44, 44)
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(glyph)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 2)
+	row.add_child(info)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	info.add_child(head)
+	var name_col: Color = col if owned else Color(0.7, 0.73, 0.77)
+	head.add_child(_label(str(cfg.get("name", rid)), 19, name_col, FONT_TITLE, 2))
+	if owned:
+		head.add_child(_badge("已得", C_JADE, Color(0.08, 0.2, 0.19, 0.92), Color(0.56, 0.83, 0.77, 0.7)))
+	else:
+		head.add_child(_badge("未得", Color("#b9c0c4"), Color(0.08, 0.1, 0.13, 0.92), Color(0.5, 0.52, 0.55, 0.6)))
+	var desc_col: Color = Color("#cfd3d0") if owned else Color(0.6, 0.64, 0.68)
+	var desc := _label(str(cfg.get("desc", "")), 14, desc_col)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(desc)
+	return card
+
+
+func _build_achievement_row(aid: String) -> PanelContainer:
+	var cfg: Dictionary = GameData.ACHIEVEMENTS.get(aid, {})
+	var got: bool = MetaProgression.has_achievement(aid)
+	var col: Color = C_GOLD if got else Color(0.55, 0.58, 0.62)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _style(C_CARD_BG, Color(0.42, 0.36, 0.26, 0.85) if got else Color(0.24, 0.26, 0.3, 0.8), 8, 1, 14, 10))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	card.add_child(row)
+	var glyph := _label("印" if got else "·", 34, col, FONT_TITLE, 3)
+	glyph.custom_minimum_size = Vector2(44, 44)
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(glyph)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 2)
+	row.add_child(info)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	info.add_child(head)
+	var name_col: Color = C_GOLD.lightened(0.1) if got else Color(0.72, 0.75, 0.78)
+	head.add_child(_label(str(cfg.get("name", aid)), 19, name_col, FONT_TITLE, 2))
+	if got:
+		head.add_child(_badge("已达成", C_JADE, Color(0.08, 0.2, 0.19, 0.92), Color(0.56, 0.83, 0.77, 0.7)))
+	else:
+		head.add_child(_badge("未达成", Color("#b9c0c4"), Color(0.08, 0.1, 0.13, 0.92), Color(0.5, 0.52, 0.55, 0.6)))
+	var desc_col: Color = Color("#cfd3d0") if got else Color(0.6, 0.64, 0.68)
+	var desc := _label(str(cfg.get("desc", "")), 14, desc_col)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(desc)
+	return card
+
+
+func _close_achievements() -> void:
+	if _achievements_overlay != null:
+		remove_child(_achievements_overlay)
+		_achievements_overlay.queue_free()
+		_achievements_overlay = null
+	_overlay_notice = ""
+	_set_menu_focus_enabled(true)
+	_clear_overlay_dim()
+	_refresh_menu_stats()
+	if _achievements_button != null:
+		_achievements_button.call_deferred("grab_focus")

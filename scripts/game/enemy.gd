@@ -169,7 +169,15 @@ func take_damage(amount: float, is_crit: bool = false, show_number: bool = true)
 func apply_knockback(vector: Vector2) -> void:
 	if is_boss:
 		return
-	global_position += vector
+	_move_with_collision(vector)
+
+
+## 实体障碍会挡住敌人走位；近身时沿障碍外缘滑动，而不是穿墙。
+func _move_with_collision(move: Vector2) -> void:
+	if game != null and game.has_method("resolve_entity_collision"):
+		global_position = game.resolve_entity_collision(global_position + move, radius * 0.8)
+	else:
+		global_position += move
 
 
 func _process(delta: float) -> void:
@@ -183,6 +191,10 @@ func _process(delta: float) -> void:
 		sprite.modulate = Color(1.85, 1.55, 1.45, 1.0)
 	else:
 		sprite.modulate = _base_modulate
+	if game.has_method("is_enemy_frozen") and game.is_enemy_frozen(self):
+		if _hit_flash <= 0.0:
+			sprite.modulate = Color(_base_modulate.r * 0.55, _base_modulate.g * 0.82, minf(1.6, _base_modulate.b * 1.25 + 0.25), 1.0)
+		return
 	if _elite_aura != null:
 		_elite_aura.modulate.a = 0.48 + 0.16 * sin(Time.get_ticks_msec() * 0.006 + float(get_instance_id() % 100))
 	_contact_cd = maxf(0.0, _contact_cd - delta)
@@ -198,7 +210,7 @@ func _process(delta: float) -> void:
 	elif bool(cfg.get("ranged", false)):
 		_process_caster(delta, dir, dist)
 	else:
-		global_position += dir * speed * delta
+		_move_with_collision(dir * speed * delta)
 		_play(cfg["move_anim"], false)
 
 	# contact damage
@@ -213,10 +225,10 @@ func _process_caster(delta: float, dir: Vector2, dist: float) -> void:
 	var keep_distance: float = float(cfg["keep_distance"])
 	_cast_cd -= delta
 	if dist > attack_range:
-		global_position += dir * speed * delta
+		_move_with_collision(dir * speed * delta)
 		_play(cfg["move_anim"], false)
 	elif dist < keep_distance:
-		global_position -= dir * (speed * 0.75) * delta
+		_move_with_collision(-dir * (speed * 0.75) * delta)
 		_play(cfg["move_anim"], false)
 	else:
 		_play("idle", false)
@@ -237,7 +249,7 @@ func _process_caster(delta: float, dir: Vector2, dist: float) -> void:
 func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
-		global_position += _dash_dir * (speed * float(cfg.get("dash_mult", 5.2))) * delta
+		_move_with_collision(_dash_dir * (speed * float(cfg.get("dash_mult", 5.2))) * delta)
 		_dash_trail -= delta
 		if _dash_trail <= 0.0 and game.has_method("spawn_dash_dust"):
 			_dash_trail = 0.045
@@ -268,10 +280,10 @@ func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
 	# hover closer until within a comfortable cast distance
 	var preferred: float = float(cfg.get("preferred", 96.0))
 	if dist > preferred:
-		global_position += dir * speed * delta
+		_move_with_collision(dir * speed * delta)
 	elif _boss_pattern == "barrage" and dist < preferred * 0.72:
 		# The elder kites backwards while preparing blood-seal volleys.
-		global_position -= dir * speed * float(cfg.get("retreat_mult", 0.85)) * delta
+		_move_with_collision(-dir * speed * float(cfg.get("retreat_mult", 0.85)) * delta)
 	if not _summoned and hp <= max_hp * 0.5:
 		_summoned = true
 		if game.has_method("summon_boss_adds"):

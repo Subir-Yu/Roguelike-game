@@ -34,6 +34,10 @@ const WEAPON_SFX: Dictionary = {
 	"coin_darts": "weapon_coin_darts",
 	"blood_river": "weapon_blood_river",
 	"money_storm": "weapon_money_storm",
+	"war_hammer": "weapon_war_hammer",
+	"earth_breaker": "weapon_earth_breaker",
+	"twin_fangs": "weapon_twin_fangs",
+	"phantom_reapers": "weapon_phantom_reapers",
 }
 
 const FOOTSTEP_SFX: Array = ["footstep_a", "footstep_b"]
@@ -60,6 +64,10 @@ const SFX: Dictionary = {
 	"weapon_coin_darts": {"label": "铜钱镖", "volume_db": -6.0},
 	"weapon_blood_river": {"label": "血河", "volume_db": -2.5},
 	"weapon_money_storm": {"label": "钱通神", "volume_db": -3.0},
+	"weapon_war_hammer": {"label": "镇岳锤", "volume_db": -4.0},
+	"weapon_earth_breaker": {"label": "崩天巨锤", "volume_db": -3.0},
+	"weapon_twin_fangs": {"label": "追魂双匕", "volume_db": -6.0},
+	"weapon_phantom_reapers": {"label": "无影双绝", "volume_db": -5.0},
 	"footstep_a": {"label": "足音·甲", "volume_db": -22.0},
 	"footstep_b": {"label": "足音·乙", "volume_db": -22.0},
 	"enemy_hit": {"label": "命中", "volume_db": -12.0},
@@ -116,6 +124,10 @@ static func build(sfx_id: String) -> AudioStreamWAV:
 		"weapon_coin_darts": samples = _weapon_coin_darts(rng)
 		"weapon_blood_river": samples = _weapon_blood_river(rng)
 		"weapon_money_storm": samples = _weapon_money_storm(rng)
+		"weapon_war_hammer": samples = _weapon_war_hammer(rng)
+		"weapon_earth_breaker": samples = _weapon_earth_breaker(rng)
+		"weapon_twin_fangs": samples = _weapon_twin_fangs(rng)
+		"weapon_phantom_reapers": samples = _weapon_phantom_reapers(rng)
 		"footstep_a": samples = _footstep(rng, 0)
 		"footstep_b": samples = _footstep(rng, 1)
 		"enemy_hit": samples = _enemy_hit(rng)
@@ -1428,4 +1440,86 @@ static func _ultimate_cast(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		hp += (n - hp) * 0.55
 		v += hp * minf(1.0, t / 0.1) * exp(-t * 3.2) * 0.08
 		buf[i] = v
+	return buf
+
+
+## 镇岳锤：低频落锤闷响，压着一层碎裂的土石震颤。
+static func _weapon_war_hammer(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(0.44)
+	var phase := 0.0
+	var lp := 0.0
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var f: float = lerpf(118.0, 40.0, clampf(t / 0.24, 0.0, 1.0))
+		phase += TAU * f / sr
+		var body: float = sin(phase) * exp(-t * 8.5) * 0.6
+		var n: float = rng.randf_range(-1.0, 1.0)
+		lp += (n - lp) * 0.14
+		var crunch: float = lp * exp(-t * 24.0) * 0.55
+		buf[i] += body + crunch
+	_stamp_partials(buf, 0.01, 0.24, 0.0005, [[880.0, 0.10, 30.0], [1460.0, 0.06, 38.0], [2310.0, 0.03, 46.0]])
+	return buf
+
+
+## 追魂双匕：细碎高频的刃啸，两连轻响。
+static func _weapon_twin_fangs(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(0.26)
+	_stamp_partials(buf, 0.0, 0.13, 0.0003, [[3200.0, 0.26, 42.0], [4800.0, 0.16, 52.0]])
+	_stamp_partials(buf, 0.04, 0.12, 0.0003, [[3900.0, 0.22, 46.0], [6200.0, 0.12, 58.0]])
+	var hp := 0.0
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var n: float = rng.randf_range(-1.0, 1.0)
+		hp += (n - hp) * 0.85
+		var tick: float = exp(-t * 48.0)
+		if t >= 0.04:
+			tick += 0.7 * exp(-(t - 0.04) * 60.0)
+		buf[i] += (n - hp) * tick * 0.3
+	return buf
+
+
+## 崩天巨锤：比镇岳锤更沉更长的一击，低频下潜到 28Hz，尾音带着碎石垮塌。
+static func _weapon_earth_breaker(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(0.64)
+	var phase := 0.0
+	var lp := 0.0
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var f: float = lerpf(92.0, 28.0, clampf(t / 0.34, 0.0, 1.0))
+		phase += TAU * f / sr
+		var body: float = sin(phase) * exp(-t * 6.5) * 0.78
+		var n: float = rng.randf_range(-1.0, 1.0)
+		lp += (n - lp) * 0.09
+		var rubble: float = lp * exp(-t * 14.0) * 0.7
+		buf[i] += body + rubble
+		for k in 5:
+			var st: float = 0.05 + float(k) * 0.045 + rng.randf_range(0.0, 0.02)
+			if t >= st:
+				buf[i] += rng.randf_range(-1.0, 1.0) * exp(-(t - st) * 55.0) * 0.16
+	_stamp_partials(buf, 0.012, 0.34, 0.0005, [[620.0, 0.12, 24.0], [930.0, 0.08, 30.0], [1480.0, 0.05, 40.0]])
+	return buf
+
+
+## 无影双绝：幽影双刃，两道错开的破空声后拖着一层低频幽灵回声。
+static func _weapon_phantom_reapers(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var sr: float = float(Synth.SFX_RATE)
+	var buf := _buf(0.42)
+	_stamp_partials(buf, 0.0, 0.2, 0.0004, [[2400.0, 0.24, 34.0], [5200.0, 0.14, 46.0]])
+	_stamp_partials(buf, 0.045, 0.18, 0.0004, [[3100.0, 0.22, 40.0], [7100.0, 0.1, 56.0]])
+	_stamp_partials(buf, 0.14, 0.26, 0.004, [[1760.0, 0.14, 16.0], [2637.02, 0.1, 18.0], [3951.0, 0.06, 22.0]])
+	var bp := 0.0
+	for i in buf.size():
+		var t: float = float(i) / sr
+		var n: float = rng.randf_range(-1.0, 1.0)
+		bp += (n - bp) * 0.55
+		var sweep: float = exp(-t * 26.0) * (0.5 + 0.5 * sin(t * 90.0))
+		if t >= 0.045:
+			sweep += 0.7 * exp(-(t - 0.045) * 34.0) * (0.5 + 0.5 * sin((t - 0.045) * 120.0))
+		var ghost: float = 0.0
+		if t >= 0.14:
+			ghost = sin(TAU * 1760.0 * (t - 0.14)) * exp(-(t - 0.14) * 14.0) * 0.08
+		buf[i] += (n - bp) * sweep * 0.28 + ghost
 	return buf

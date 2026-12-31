@@ -60,7 +60,7 @@ const PROJECTILE_ART_KEYS := {
 const WEAPON_ORDER: Array[String] = [
 	"moon_slash", "pear_rain", "moon_ring", "gourd_venom",
 	"thunder_seal", "flame_talisman", "bamboo_swords", "peach_boomerang",
-	"blood_blade", "coin_darts",
+	"blood_blade", "coin_darts", "war_hammer", "twin_fangs",
 ]
 
 const WEAPONS := {
@@ -258,6 +258,44 @@ const WEAPONS := {
 		"intro": "铜钱化雨，金玉满堂处，宵小无所遁形。",
 		"evolve_passive": "gilded_luck", "evolve_passive_level": 3,
 	},
+	# ---- 镇岳锤 → 崩天巨锤（玄铁护体）· 铁山客专属
+	"war_hammer": {
+		"name": "镇岳锤", "glyph": "锤", "color": Color("#ffc477"), "family": "war_hammer", "max_level": 5,
+		"cooldown": [1.95, 1.80, 1.66, 1.52, 1.38],
+		"damage": [44.0, 60.0, 80.0, 106.0, 140.0],
+		"radius": [72.0, 78.0, 84.0, 90.0, 98.0],
+		"range": 250.0, "tint": Color("#ffcf7a"),
+		"intro": "巨锤落地，震伤并击退身周之敌。",
+		"evolves_to": "earth_breaker", "evolve_passive": "iron_robe", "evolve_passive_level": 3,
+	},
+	"earth_breaker": {
+		"name": "崩天巨锤", "glyph": "崩", "color": Color("#ffd98f"), "family": "war_hammer", "max_level": 1,
+		"evolved": true, "base": "war_hammer",
+		"cooldown": [0.92], "damage": [280.0], "radius": [126.0],
+		"range": 300.0, "tint": Color("#ffe2a0"),
+		"intro": "一锤震裂山河，方圆之内皆为齑粉。",
+		"evolve_passive": "iron_robe", "evolve_passive_level": 3,
+	},
+	# ---- 追魂双匕 → 无影双绝（疾风诀）· 夜枭专属
+	"twin_fangs": {
+		"name": "追魂双匕", "glyph": "匕", "color": Color("#9db8ff"), "family": "twin_fangs", "max_level": 5,
+		"cooldown": [0.46, 0.42, 0.38, 0.34, 0.30],
+		"damage": [9.0, 12.0, 16.0, 21.0, 28.0],
+		"pierce": [1, 2, 2, 3, 3],
+		"count": [2, 2, 3, 3, 4], "spread_deg": 18.0, "range": 240.0, "speed": 500.0, "life": 0.48, "hit_radius": 10.0,
+		"scale": 0.8, "tint": Color("#a9c4ff"),
+		"intro": "双匕齐出，快若惊雷，贴身短打。",
+		"evolves_to": "phantom_reapers", "evolve_passive": "swift_blade", "evolve_passive_level": 3,
+	},
+	"phantom_reapers": {
+		"name": "无影双绝", "glyph": "影", "color": Color("#c2d4ff"), "family": "twin_fangs", "max_level": 1,
+		"evolved": true, "base": "twin_fangs",
+		"cooldown": [0.16], "damage": [40.0], "pierce": [6],
+		"count": [6], "spread_deg": 40.0, "range": 280.0, "speed": 620.0, "life": 0.45, "hit_radius": 12.0,
+		"scale": 1.0, "tint": Color("#d6e2ff"),
+		"intro": "千影随身，双匕化作风暴，瞬息千刃。",
+		"evolve_passive": "swift_blade", "evolve_passive_level": 3,
+	},
 }
 
 # --------------------------------------------------------------- passives
@@ -387,6 +425,66 @@ const ENEMIES := {
 		"pattern": "overlord", "preferred": 112.0, "cast_cd": 3.7, "cast_windup": 0.5, "dash_mult": 5.2,
 		"dash_volley": 6, "projectile_speed": 188.0, "projectile_damage": 13.0, "telegraph_color": Color("#ff5d4d"),
 	},
+	# ---- 第二关「赤炉机坊」敌人：未来机械工厂里的机兵、人造人与机械首领。
+	# 复用现有帧素材并以冷钢 / 警示色重新着色，与竹林关的江湖敌人区分开。
+	"patrol_bot": {
+		"name": "巡查机兵", "hp": 30.0, "speed": 64.0, "damage": 10.0, "radius": 14.0, "xp": 5.0, "scale": 1.0,
+		"frames": "res://assets/art/characters/bandit/frames",
+		"anims": [{"name": "move", "prefix": "walk_", "count": 4, "fps": 8.0, "loop": true}],
+		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 0.9, "boss": false,
+		"tint": Color(0.56, 0.72, 0.86, 1.0),
+	},
+	"saber_android": {
+		"name": "猎杀仿生人", "hp": 23.0, "speed": 100.0, "damage": 9.0, "radius": 12.0, "xp": 7.0, "scale": 1.0,
+		"frames": "res://assets/art/characters/assassin/frames",
+		"anims": [{"name": "move", "prefix": "walk_", "count": 4, "fps": 11.0, "loop": true}],
+		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 0.75, "boss": false,
+		"tint": Color(0.78, 0.62, 0.95, 1.0),
+	},
+	"arc_weaver": {
+		"name": "电弧术士", "hp": 50.0, "speed": 48.0, "damage": 11.0, "radius": 15.0, "xp": 13.0, "scale": 1.02,
+		"frames": "res://assets/art/characters/monk/frames",
+		"anims": [{"name": "move", "prefix": "walk_", "count": 4, "fps": 7.0, "loop": true}],
+		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 1.0, "boss": false,
+		"ranged": true, "attack_range": 200.0, "keep_distance": 150.0, "cast_cd": 3.2, "projectile_speed": 150.0, "projectile_damage": 8.0,
+		"slow_mult": 0.62, "slow_time": 2.0, "tint": Color(0.55, 0.86, 1.0, 1.0),
+	},
+	"bulwark_frame": {
+		"name": "重装铁傀", "hp": 110.0, "speed": 40.0, "damage": 14.0, "radius": 17.0, "xp": 15.0, "scale": 1.18,
+		"frames": "res://assets/art/characters/bandit/frames",
+		"anims": [{"name": "move", "prefix": "walk_", "count": 4, "fps": 6.0, "loop": true}],
+		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 1.0, "boss": false,
+		"armor": 8.0, "tint": Color(0.72, 0.76, 0.82, 1.0),
+	},
+	"boss_furnace": {
+		"name": "熔炉执法者", "hp": 820.0, "speed": 54.0, "damage": 16.0, "radius": 27.0, "xp": 48.0, "scale": 1.05,
+		"frames": "res://assets/art/characters/boss_guardian/frames",
+		"anims": [{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true}],
+		"move_anim": "idle", "sprite_offset_y": -29.0, "contact_cd": 1.0, "boss": true,
+		"cast_anims": [{"name": "cast", "files": ["cast_windup", "cast_strike"], "fps": 4.0, "loop": false}],
+		"pattern": "dash", "preferred": 96.0, "cast_cd": 4.6, "cast_windup": 0.55, "dash_mult": 5.0, "telegraph_color": Color("#ffb057"),
+		"tint": Color(0.95, 0.78, 0.62, 1.0),
+	},
+	"boss_core": {
+		"name": "电弧主控", "hp": 2200.0, "speed": 56.0, "damage": 19.0, "radius": 28.0, "xp": 76.0, "scale": 1.20,
+		"frames": "res://assets/art/characters/boss_elder/frames",
+		"anims": [{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true}],
+		"move_anim": "idle", "sprite_offset_y": -29.0, "contact_cd": 1.0, "boss": true,
+		"cast_anims": [{"name": "cast", "files": ["cast_windup", "cast_strike"], "fps": 4.0, "loop": false}],
+		"pattern": "barrage", "preferred": 190.0, "cast_cd": 3.2, "cast_windup": 0.62, "retreat_mult": 0.85,
+		"volley_count": 5, "volley_spread_deg": 54.0, "projectile_speed": 176.0, "projectile_damage": 14.0, "telegraph_color": Color("#7fd0ff"),
+		"tint": Color(0.66, 0.86, 1.0, 1.0),
+	},
+	"boss_overseer": {
+		"name": "天工主宰", "hp": 6000.0, "speed": 58.0, "damage": 22.0, "radius": 34.0, "xp": 120.0, "scale": 1.40,
+		"frames": "res://assets/art/characters/boss_lord/frames",
+		"anims": [{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true}],
+		"move_anim": "idle", "sprite_offset_y": -29.0, "contact_cd": 1.0, "boss": true,
+		"cast_anims": [{"name": "cast", "files": ["cast_windup", "cast_strike"], "fps": 4.0, "loop": false}],
+		"pattern": "overlord", "preferred": 112.0, "cast_cd": 3.7, "cast_windup": 0.5, "dash_mult": 5.2,
+		"dash_volley": 6, "projectile_speed": 188.0, "projectile_damage": 13.0, "telegraph_color": Color("#ff6a4d"),
+		"tint": Color(0.82, 0.72, 0.68, 1.0),
+	},
 }
 
 ## Boss schedule. The last entry must be the final boss.
@@ -438,6 +536,105 @@ const SQUADS := [
 ## 每多少重触发一次「破境馈赠」：必出合成牌或高阶兵器/心法。
 const MILESTONE_INTERVAL := 5
 
+# ------------------------------------------------------- stage 2 (foundry)
+## 第二关「赤炉机坊」：换一套未来机械工厂的兵种、精英、首领与混编小队。
+const BOSS_SCHEDULE_FOUNDRY := [
+	{"time": 180.0, "kind": "boss_furnace", "name": "熔炉执法者", "hp": 820.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 6},
+	{"time": 360.0, "kind": "boss_core", "name": "电弧主控", "hp": 2200.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 10},
+	{"time": 600.0, "kind": "boss_overseer", "name": "天工主宰", "hp": 6000.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 16},
+]
+const ELITE_SCHEDULE_FOUNDRY := [
+	{"time": 90.0, "kind": "saber_android", "name": "精英·猎杀仿生人", "hp": 13.0},
+	{"time": 280.0, "kind": "bulwark_frame", "name": "精英·镇炉铁傀", "hp": 15.0},
+	{"time": 470.0, "kind": "arc_weaver", "name": "精英·电弧术士", "hp": 16.0},
+]
+const SQUADS_FOUNDRY := [
+	{"min_time": 120.0, "max_time": 360.0, "weight": 0.55, "comp": ["patrol_bot", "patrol_bot", "saber_android"]},
+	{"min_time": 180.0, "max_time": 480.0, "weight": 0.50, "comp": ["patrol_bot", "arc_weaver", "saber_android"]},
+	{"min_time": 300.0, "max_time": 620.0, "weight": 0.50, "comp": ["bulwark_frame", "arc_weaver", "saber_android"]},
+	{"min_time": 420.0, "max_time": 720.0, "weight": 0.55, "comp": ["bulwark_frame", "arc_weaver", "patrol_bot"]},
+	{"min_time": 600.0, "max_time": 721.0, "weight": 0.65, "comp": ["bulwark_frame", "arc_weaver", "patrol_bot", "saber_android"]},
+]
+const STAGE_ENEMY_WEIGHTS := {
+	"iron_foundry": {
+		"dusk": {"patrol_bot": 1.0},
+		"climb": {"patrol_bot": 0.58, "saber_android": 0.34, "arc_weaver": 0.08},
+		"surge": {"patrol_bot": 0.24, "saber_android": 0.28, "arc_weaver": 0.22, "bulwark_frame": 0.26},
+		"peak": {"patrol_bot": 0.16, "saber_android": 0.26, "arc_weaver": 0.24, "bulwark_frame": 0.34},
+		"dawn": {"patrol_bot": 0.12, "saber_android": 0.24, "arc_weaver": 0.26, "bulwark_frame": 0.38},
+	},
+}
+
+# --------------------------------------------------------------- stages
+const STAGE_ORDER: Array[String] = ["bamboo_night", "iron_foundry"]
+const STAGE_DEFAULT := "bamboo_night"
+const STAGES := {
+	"bamboo_night": {
+		"name": "竹影血夜", "subtitle": "第一关 · 月夜竹林", "theme": "bamboo", "unlock": "",
+		"clear_achievement": "clear_bamboo",
+		"desc": "月黑风高，侠客独行于竹林。关外深处立有「镇岳石碑」，击碎可得招募令「镇岳招募令」；通关此夜亦可招募新侠客。",
+		"tomb_name": "镇岳石碑", "relic": "iron_edict", "tomb_pos": Vector2(-1880.0, 1720.0),
+	},
+	"iron_foundry": {
+		"name": "赤炉机坊", "subtitle": "第二关 · 未来机械工厂", "theme": "foundry", "unlock": "clear_bamboo",
+		"clear_achievement": "clear_iron_foundry",
+		"desc": "千年之后，未来都市地下的机械工坊。人造人与机兵横行，武侠朋克之火未熄。关外深处立有「无相石碑」，击碎可得招募令「无相招募令」；通关此坊亦可招募新侠客。",
+		"tomb_name": "无相石碑", "relic": "wraith_mask", "tomb_pos": Vector2(1840.0, -1760.0),
+	},
+}
+
+# -------------------------------------------------- relics & achievements
+const RELICS := {
+	"iron_edict": {"name": "镇岳招募令", "glyph": "令", "color": Color("#ffc477"), "desc": "镇岳石碑上的招募令。凭此令可在侠客录用金币招募力士「铁山客」。"},
+	"wraith_mask": {"name": "无相招募令", "glyph": "令", "color": Color("#9db8ff"), "desc": "无相石碑上的招募令。凭此令可在侠客录用金币招募刺客「夜枭」。"},
+}
+const ACHIEVEMENTS := {
+	"clear_bamboo": {"name": "竹夜破晓", "desc": "通关「竹影血夜」"},
+	"clear_iron_foundry": {"name": "赤炉听剑", "desc": "通关「赤炉机坊」"},
+}
+
+static func stage_cfg(id: String) -> Dictionary:
+	if STAGES.has(id):
+		return STAGES[id]
+	return STAGES[STAGE_DEFAULT]
+
+static func stage_name(id: String) -> String:
+	return str(stage_cfg(id).get("name", id))
+
+static func stage_boss_schedule(id: String) -> Array:
+	return BOSS_SCHEDULE_FOUNDRY if id == "iron_foundry" else BOSS_SCHEDULE
+
+static func stage_elites(id: String) -> Array:
+	return ELITE_SCHEDULE_FOUNDRY if id == "iron_foundry" else ELITE_SCHEDULE
+
+static func stage_squads(id: String) -> Array:
+	return SQUADS_FOUNDRY if id == "iron_foundry" else SQUADS
+
+static func stage_enemy_weights(id: String, phase_id: String, elapsed: float = 0.0) -> Dictionary:
+	if STAGE_ENEMY_WEIGHTS.has(id) and STAGE_ENEMY_WEIGHTS[id].has(phase_id):
+		return STAGE_ENEMY_WEIGHTS[id][phase_id]
+	match phase_id:
+		"dusk":
+			return {"bandit": 1.0}
+		"climb":
+			var t: float = clampf((elapsed - 120.0) / 240.0, 0.0, 1.0)
+			var hex_w: float = clampf((t - 0.45) / 0.55, 0.0, 1.0) * 0.18
+			var iron_w: float = clampf((t - 0.70) / 0.30, 0.0, 1.0) * 0.12
+			return {"bandit": lerpf(0.68, 0.44, t), "assassin": lerpf(0.14, 0.28, t), "monk": lerpf(0.10, 0.22, t), "hexer": hex_w, "iron_monk": iron_w}
+		"surge":
+			return {"bandit": 0.24, "assassin": 0.22, "monk": 0.16, "iron_monk": 0.17, "hexer": 0.21}
+		"peak":
+			return {"bandit": 0.16, "assassin": 0.22, "monk": 0.16, "iron_monk": 0.22, "hexer": 0.24}
+		"dawn":
+			return {"bandit": 0.14, "assassin": 0.22, "monk": 0.16, "iron_monk": 0.22, "hexer": 0.26}
+	return {"bandit": 1.0}
+
+static func relic_cfg(id: String) -> Dictionary:
+	return RELICS.get(id, {})
+
+static func relic_name(id: String) -> String:
+	return str(RELICS.get(id, {}).get("name", id))
+
 static func phase_for(elapsed: float) -> Dictionary:
 	for ph in PHASES:
 		if elapsed >= float(ph["start"]) and elapsed < float(ph["end"]):
@@ -459,7 +656,7 @@ static func is_fog_time(elapsed: float) -> bool:
 # ------------------------------------------------------------- characters
 ## Selectable heroes. Cosmetic frames plus small stat leans; starting weapon
 ## comes from here rather than being hard-coded on the Player.
-const CHARACTER_ORDER: Array[String] = ["swordsman", "blade_dancer"]
+const CHARACTER_ORDER: Array[String] = ["swordsman", "blade_dancer", "hammerer", "assassin"]
 const CHARACTERS := {
 	"swordsman": {
 		"name": "孤刃客", "title": "守夜剑客", "glyph": "刃", "color": Color("#9fd9ec"), "price": 0,
@@ -485,6 +682,34 @@ const CHARACTERS := {
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
 			{"name": "run", "prefix": "walk_", "count": 4, "fps": 11.0, "loop": true},
+		],
+		"idle_anim": "idle", "move_anim": "run",
+	},
+	"hammerer": {
+		"name": "铁山客", "title": "镇岳力士", "glyph": "锤", "color": Color("#ffc477"), "price": 240,
+		"unlock_item": "iron_edict", "unlock_achievement": "clear_bamboo",
+		"desc": "铁骨铮铮的镇岳力士。气血厚重、力大锤沉，攻速虽慢，却一锤定音。\n初始携带镇岳锤。可在竹影血夜深处击碎「镇岳石碑」取得招募令，或通关竹影血夜后唤醒。",
+		"hp": 165.0, "speed": 128.0, "damage_mult": 1.35, "attack_speed_mult": 0.68,
+		"pickup_mult": 0.95, "crit_bonus": 0.0, "luck_bonus": 0.0, "start_weapon": "war_hammer",
+		"frames": "res://assets/art/characters/hammerer/frames", "art_key": "characters/hammerer",
+		"sprite_offset_y": -19.0, "sprite_scale": 1.08,
+		"anims": [
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
+			{"name": "run", "prefix": "walk_", "count": 4, "fps": 9.0, "loop": true},
+		],
+		"idle_anim": "idle", "move_anim": "run",
+	},
+	"assassin": {
+		"name": "夜枭", "title": "无影刺客", "glyph": "影", "color": Color("#9db8ff"), "price": 260,
+		"unlock_item": "wraith_mask", "unlock_achievement": "clear_iron_foundry",
+		"desc": "形销骨立的暗夜刺客。身法迅疾、出手如风，气血却薄如蝉翼。\n初始携带追魂双匕。可在赤炉机坊深处击碎「无相石碑」取得招募令，或通关赤炉机坊后唤醒。",
+		"hp": 66.0, "speed": 170.0, "damage_mult": 0.9, "attack_speed_mult": 1.6,
+		"pickup_mult": 1.1, "crit_bonus": 0.15, "luck_bonus": 3.0, "start_weapon": "twin_fangs",
+		"frames": "res://assets/art/characters/night_owl/frames", "art_key": "characters/night_owl",
+		"sprite_offset_y": -19.0, "sprite_scale": 0.95,
+		"anims": [
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
+			{"name": "run", "prefix": "walk_", "count": 4, "fps": 13.0, "loop": true},
 		],
 		"idle_anim": "idle", "move_anim": "run",
 	},
@@ -540,6 +765,12 @@ static func ultimate_price(id: String) -> int:
 
 static func character_price(id: String) -> int:
 	return int(character_cfg(id).get("price", 0))
+
+static func character_unlock_item(id: String) -> String:
+	return str(character_cfg(id).get("unlock_item", ""))
+
+static func character_unlock_achievement(id: String) -> String:
+	return str(character_cfg(id).get("unlock_achievement", ""))
 
 
 static func ult_stat_multiplier(stat: String, level: int) -> float:
@@ -630,6 +861,10 @@ static func weapon_stats_text(id: String, level: int) -> String:
 			return "剑影 %d 道 • 伤害 %d • 环绕半径 %d • 间隔 %.2f 秒" % [int(weapon_stat(id, "count", level, 2)), int(dmg), int(weapon_stat(id, "orbit_radius", level, 70)), cd]
 		"peach_boomerang":
 			return "飞旋镖 %d 枚 • 伤害 %d • 贯穿 %d • 间隔 %.2f 秒" % [int(weapon_stat(id, "count", level, 2)), int(dmg), int(weapon_stat(id, "pierce", level, 4)), cd]
+		"war_hammer":
+			return "震地半径 %d • 伤害 %d • 击退 • 间隔 %.2f 秒" % [int(weapon_stat(id, "radius", level, 72)), int(dmg), cd]
+		"twin_fangs":
+			return "双匕 %d 枚 • 每枚伤害 %d • 贯穿 %d • 间隔 %.2f 秒" % [int(weapon_stat(id, "count", level, 2)), int(dmg), int(weapon_stat(id, "pierce", level, 1)), cd]
 	return ""
 
 

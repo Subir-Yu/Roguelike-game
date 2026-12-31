@@ -146,6 +146,7 @@ func _process(delta: float) -> void:
 	if _orbit:
 		_process_orbit(delta)
 		return
+	var prev_pos: Vector2 = global_position
 	if _boomerang:
 		_process_boomerang(delta)
 	else:
@@ -156,6 +157,12 @@ func _process(delta: float) -> void:
 			rotation = _spin_acc
 		else:
 			rotation = velocity.angle() + _spin_acc
+	# 实体障碍会挡住飞行道具（敌方血刃同样被挡下）；命中可破坏物时削其耐久。
+	if game.has_method("block_projectile_at") and game.block_projectile_at(prev_pos, global_position, hit_radius, damage if team == "player" else 0.0, team):
+		if game.has_method("spawn_hit_fx"):
+			game.spawn_hit_fx(global_position, false, "obstacle")
+		_expire()
+		return
 	if team == "player":
 		_collide_enemies()
 	else:
@@ -198,6 +205,12 @@ func _process_orbit(delta: float) -> void:
 	else:
 		return
 	rotation = _orbit_angle + PI * 0.5
+	# 实体障碍内的环绕飞剑不透出伤害（视觉仍随侠客环绕）。
+	if game.has_method("is_point_blocked") and game.is_point_blocked(global_position):
+		_remaining_life -= delta
+		if _remaining_life <= 0.0:
+			_expire()
+		return
 	# Tick per-enemy re-hit cooldowns.
 	for eid in _rehit_timers.keys():
 		var left: float = float(_rehit_timers[eid]) - delta

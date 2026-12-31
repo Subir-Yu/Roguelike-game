@@ -291,6 +291,9 @@ func _process(delta: float) -> void:
 		if input_dir.length() > 1.0:
 			input_dir = input_dir.normalized()
 		global_position += input_dir * move_speed() * delta
+		# 实体障碍（屋舍、岩石、机关）会挡住侠客的走位，必须绕行。
+		if game.has_method("resolve_entity_collision"):
+			global_position = game.resolve_entity_collision(global_position, 13.0)
 		if input_dir.length() > 0.05:
 			# 交替甲/乙两枚足音采样；刚从静止起步时第一步立即落地。
 			_step_timer -= delta
@@ -308,13 +311,14 @@ func _process(delta: float) -> void:
 		_update_animation(Vector2.ZERO)
 
 	# flash and invulnerability flicker
+	var base_tint: Color = character_cfg().get("tint", Color(1.0, 1.0, 1.0, 1.0))
 	if _hit_flash > 0.0:
 		sprite.modulate = Color(1.9, 1.55, 1.5, 1.0)
 	elif invuln > 0.0:
 		var a := 0.55 + 0.35 * sin(Time.get_ticks_msec() * 0.045)
-		sprite.modulate = Color(1.0, 1.0, 1.0, a)
+		sprite.modulate = Color(base_tint.r, base_tint.g, base_tint.b, a)
 	else:
-		sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		sprite.modulate = base_tint
 
 
 func _update_animation(input_dir: Vector2) -> void:
@@ -434,10 +438,51 @@ func _try_fire(id: String, lvl: int) -> bool:
 			return _fire_bamboo(id, lvl, w, dm, origin)
 		"peach_boomerang":
 			return _fire_boomerang(id, lvl, w, dm, origin)
+		"war_hammer":
+			return _fire_hammer(id, lvl, w, dm, origin)
+		"twin_fangs":
+			return _fire_twin_fangs(id, lvl, w, dm, origin)
 	return false
 
 
 # ------------------------------------------------------- weapon families
+## 镇岳锤 / 崩天巨锤：锁定最近敌人位置重锤落地，范围伤害并击退（对可破坏物同样有效）。
+func _fire_hammer(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
+	var reach: float = float(GameData.weapon_stat(id, "range", lvl, 250.0))
+	var target = game.find_nearest_enemy(origin, reach)
+	if target == null:
+		return false
+	var to_target: Vector2 = target.global_position - origin
+	var dist: float = to_target.length()
+	var dir: Vector2 = to_target / maxf(1.0, dist)
+	var impact: Vector2 = origin + dir * minf(dist, reach)
+	var radius: float = float(GameData.weapon_stat(id, "radius", lvl, 72.0))
+	var dmg: float = float(GameData.weapon_stat(id, "damage", lvl, 44.0)) * dm
+	game.hammer_slam(self, impact, radius, dmg, w.get("tint", w.get("color", Color("#ffd98f"))))
+	AudioDirector.play_weapon_sfx(id)
+	return true
+
+
+## 追魂双匕 / 无影双绝：朝最近敌人扇形连发高速短匕，短射程、高攻速、低单发。
+func _fire_twin_fangs(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
+	var target = game.find_nearest_enemy(origin, float(GameData.weapon_stat(id, "range", lvl, 240.0)))
+	if target == null:
+		return false
+	var base_dir: Vector2 = (target.global_position - origin).normalized()
+	var count: int = int(GameData.weapon_stat(id, "count", lvl, 2))
+	var spread: float = deg_to_rad(float(w.get("spread_deg", 18.0)))
+	for i in range(count):
+		var t: float = 0.0 if count <= 1 else float(i) / float(count - 1) - 0.5
+		var dir: Vector2 = base_dir.rotated(t * spread)
+		var params: Dictionary = _shot_params(id, lvl, w, dm)
+		params["speed"] = float(GameData.weapon_stat(id, "speed", lvl, 500.0))
+		params["life"] = float(GameData.weapon_stat(id, "life", lvl, 0.48))
+		params["scale"] = float(w.get("scale", 0.8))
+		game.spawn_player_projectile("needle", origin + dir * 14.0, dir, params)
+	AudioDirector.play_weapon_sfx(id)
+	return true
+
+
 func _fire_slash(id: String, lvl: int, w: Dictionary, dm: float, origin: Vector2) -> bool:
 	var target = game.find_nearest_enemy(origin, float(GameData.weapon_stat(id, "range", lvl, 330.0)))
 	if target == null:

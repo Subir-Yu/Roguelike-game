@@ -8,6 +8,7 @@ var pickup_type: String = "xp"
 var value: float = 4.0
 var rarity: String = "steel"
 var alive: bool = true
+var relic_id: String = ""
 
 var velocity: Vector2 = Vector2.ZERO
 var _age: float = 0.0
@@ -17,6 +18,7 @@ var _magnetized: bool = false
 var _sprite: AnimatedSprite2D
 var _glow: Sprite2D
 var _chest_root: Node2D = null
+var _relic_root: Node2D = null
 
 
 func setup(game_ref: Node, type_id: String, start_pos: Vector2, params: Dictionary = {}) -> void:
@@ -25,6 +27,7 @@ func setup(game_ref: Node, type_id: String, start_pos: Vector2, params: Dictiona
 	position = start_pos
 	rarity = str(params.get("rarity", "steel"))
 	value = float(params.get("value", 4.0))
+	relic_id = str(params.get("relic_id", ""))
 	_lifetime = float(params.get("lifetime", 0.0))
 	_bob_phase = game.rng.randf_range(0.0, TAU)
 	var pop: float = float(params.get("pop", 34.0))
@@ -38,6 +41,9 @@ func _build_visual() -> void:
 	_glow.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
 	if pickup_type == "chest":
 		_build_chest_visual()
+		return
+	if pickup_type == "relic":
+		_build_relic_visual()
 		return
 	var glow_color := Color(0.45, 0.72, 1.0, 0.5)
 	var anims: Array = []
@@ -113,6 +119,40 @@ func _build_chest_visual() -> void:
 	_chest_root.add_child(gem)
 
 
+## 招募令：击碎古石碑后掉落的金边令牌，绘有「令」字。
+func _build_relic_visual() -> void:
+	var cfg: Dictionary = GameData.relic_cfg(relic_id)
+	var col: Color = cfg.get("color", Color("#ffd98f"))
+	_glow.modulate = Color(col.r, col.g, col.b, 0.85)
+	_glow.scale = Vector2(0.9, 0.9)
+	_glow.position = Vector2(0, -12)
+	add_child(_glow)
+	_relic_root = Node2D.new()
+	_relic_root.position = Vector2(0, -12)
+	add_child(_relic_root)
+	var shadow := Polygon2D.new()
+	shadow.polygon = PackedVector2Array([Vector2(-15, 15), Vector2(15, 15), Vector2(11, 19), Vector2(-11, 19)])
+	shadow.color = Color(0, 0, 0, 0.4)
+	_relic_root.add_child(shadow)
+	var rim := Polygon2D.new()
+	rim.polygon = PackedVector2Array([Vector2(0, -21), Vector2(16, -8), Vector2(12, 13), Vector2(-12, 13), Vector2(-16, -8)])
+	rim.color = Color("#1c1610")
+	_relic_root.add_child(rim)
+	var face := Polygon2D.new()
+	face.polygon = PackedVector2Array([Vector2(0, -17), Vector2(12, -7), Vector2(9, 10), Vector2(-9, 10), Vector2(-12, -7)])
+	face.color = col.darkened(0.18)
+	_relic_root.add_child(face)
+	var glyph_label := Label.new()
+	glyph_label.text = str(cfg.get("glyph", "令"))
+	glyph_label.add_theme_font_size_override("font_size", 20)
+	glyph_label.add_theme_color_override("font_color", Color("#1a1208"))
+	glyph_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	glyph_label.position = Vector2(-10, -13)
+	glyph_label.size = Vector2(20, 22)
+	_relic_root.add_child(glyph_label)
+
+
 func _process(delta: float) -> void:
 	if not alive or game == null or game.state != game.State.RUNNING:
 		return
@@ -130,8 +170,19 @@ func _process(delta: float) -> void:
 	var is_heal: bool = pickup_type == "heal"
 	var is_magnet: bool = pickup_type == "magnet"
 	var is_chest: bool = pickup_type == "chest"
+	var is_relic: bool = pickup_type == "relic"
 
-	if is_chest:
+	if is_relic:
+		# 招募令：靠近后缓缓吸来；久置战场会自动归主，避免漏拿。
+		if not _magnetized and (dist <= player.pickup_radius() * 0.85 or _age >= 14.0):
+			_magnetized = true
+		if _magnetized:
+			if dist <= 26.0:
+				_collect()
+				return
+			var relic_desired: Vector2 = to_player / maxf(dist, 0.001) * (300.0 + float(player.level) * 5.0)
+			velocity = velocity.move_toward(relic_desired, 1100.0 * delta)
+	elif is_chest:
 		# 天工匣：靠近后缓缓吸来；久置战场会自动归主，避免漏拿。
 		if not _magnetized and (dist <= player.pickup_radius() * 0.85 or _age >= 14.0):
 			_magnetized = true
@@ -182,6 +233,8 @@ func _process(delta: float) -> void:
 		_sprite.position.y = (-11.0 if (is_heal or is_magnet) else 0.0) + sin(_age * 3.2 + _bob_phase) * 1.6
 	if _chest_root != null:
 		_chest_root.position.y = -12.0 + sin(_age * 3.0 + _bob_phase) * 2.0
+	if _relic_root != null:
+		_relic_root.position.y = -12.0 + sin(_age * 3.0 + _bob_phase) * 2.0
 
 
 func _collect() -> void:

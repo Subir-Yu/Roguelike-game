@@ -7,6 +7,8 @@ const DEFAULT_SAVE_PATH := "user://mingyue_progress.cfg"
 const SAVE_SECTION := "progress"
 const ULT_SECTION_PREFIX := "ultimate:"
 const CHARACTERS_SECTION := "characters"
+const RELICS_SECTION := "relics"
+const ACHIEVEMENTS_SECTION := "achievements"
 
 var embers: int = 0
 var total_runs: int = 0
@@ -20,6 +22,11 @@ var equipped_ultimate: String = ""
 ## id -> true
 var owned_characters: Dictionary = {}
 var selected_character: String = "swordsman"
+## id -> true（在关卡深处击碎石碑获得的招募令）
+var relics: Dictionary = {}
+## id -> true（通关关卡等解锁的成就）
+var achievements: Dictionary = {}
+var selected_stage: String = GameData.STAGE_DEFAULT
 var _loaded: bool = false
 var last_save_ok: bool = true
 
@@ -48,6 +55,9 @@ func _reset_state() -> void:
 	equipped_ultimate = GameData.ULTIMATE_DEFAULT
 	owned_characters = {"swordsman": true}
 	selected_character = GameData.CHARACTER_DEFAULT
+	relics = {}
+	achievements = {}
+	selected_stage = GameData.STAGE_DEFAULT
 
 
 func load_progress() -> void:
@@ -68,6 +78,7 @@ func load_progress() -> void:
 	coins = int(cfg.get_value(SAVE_SECTION, "coins", 0))
 	equipped_ultimate = str(cfg.get_value(SAVE_SECTION, "equipped_ultimate", ""))
 	selected_character = str(cfg.get_value(SAVE_SECTION, "selected_character", GameData.CHARACTER_DEFAULT))
+	selected_stage = str(cfg.get_value(SAVE_SECTION, "selected_stage", GameData.STAGE_DEFAULT))
 	for uid in GameData.ULT_ORDER:
 		var section := ULT_SECTION_PREFIX + uid
 		if not cfg.has_section(section):
@@ -81,10 +92,22 @@ func load_progress() -> void:
 			if bool(cfg.get_value(CHARACTERS_SECTION, cid, cid == "swordsman")):
 				owned_characters[cid] = true
 	owned_characters["swordsman"] = true
+	relics = {}
+	if cfg.has_section(RELICS_SECTION):
+		for rid in GameData.RELICS.keys():
+			if bool(cfg.get_value(RELICS_SECTION, rid, false)):
+				relics[rid] = true
+	achievements = {}
+	if cfg.has_section(ACHIEVEMENTS_SECTION):
+		for aid in GameData.ACHIEVEMENTS.keys():
+			if bool(cfg.get_value(ACHIEVEMENTS_SECTION, aid, false)):
+				achievements[aid] = true
 	if not ultimate_levels.has(equipped_ultimate):
 		equipped_ultimate = GameData.ULTIMATE_DEFAULT
 	if not owned_characters.has(selected_character):
 		selected_character = GameData.CHARACTER_DEFAULT
+	if not is_stage_unlocked(selected_stage):
+		selected_stage = GameData.STAGE_DEFAULT
 
 
 func save_progress() -> bool:
@@ -99,6 +122,7 @@ func save_progress() -> bool:
 	cfg.set_value(SAVE_SECTION, "coins", coins)
 	cfg.set_value(SAVE_SECTION, "equipped_ultimate", equipped_ultimate)
 	cfg.set_value(SAVE_SECTION, "selected_character", selected_character)
+	cfg.set_value(SAVE_SECTION, "selected_stage", selected_stage)
 	for uid in GameData.ULT_ORDER:
 		if not ultimate_levels.has(uid):
 			continue
@@ -109,6 +133,10 @@ func save_progress() -> bool:
 	for cid in GameData.CHARACTER_ORDER:
 		if owned_characters.has(cid):
 			cfg.set_value(CHARACTERS_SECTION, cid, true)
+	for rid in relics.keys():
+		cfg.set_value(RELICS_SECTION, str(rid), true)
+	for aid in achievements.keys():
+		cfg.set_value(ACHIEVEMENTS_SECTION, str(aid), true)
 	var err := cfg.save(save_path())
 	last_save_ok = err == OK
 	return last_save_ok
@@ -123,6 +151,13 @@ func record_run(run: Dictionary) -> Dictionary:
 	var victory: bool = bool(run.get("victory", false))
 	var gained: int = int(round(survived * 0.5)) + kills + (120 if victory else 0)
 	var earned_coins: int = max(0, int(run.get("coins", 0)))
+	var stage_id: String = str(run.get("stage", GameData.STAGE_DEFAULT))
+	var new_achievement: String = ""
+	if victory and GameData.STAGES.has(stage_id):
+		var ach_id: String = str(GameData.stage_cfg(stage_id).get("clear_achievement", ""))
+		if ach_id != "" and not achievements.has(ach_id):
+			achievements[ach_id] = true
+			new_achievement = ach_id
 	var result := {
 		"embers_gained": gained,
 		"coins_earned": earned_coins,
@@ -130,6 +165,8 @@ func record_run(run: Dictionary) -> Dictionary:
 		"new_best_time": survived > best_time,
 		"new_best_kills": kills > best_kills,
 		"previous_best_time": best_time,
+		"new_achievement": new_achievement,
+		"stage": stage_id,
 	}
 	embers += gained
 	coins += earned_coins
@@ -142,6 +179,78 @@ func record_run(run: Dictionary) -> Dictionary:
 		best_kills = kills
 	save_progress()
 	return result
+
+
+# ------------------------------------------------------ relics / achievements
+func has_relic(id: String) -> bool:
+	return relics.has(id)
+
+
+func grant_relic(id: String) -> bool:
+	if not GameData.RELICS.has(id) or relics.has(id):
+		return false
+	relics[id] = true
+	save_progress()
+	return true
+
+
+func has_achievement(id: String) -> bool:
+	return achievements.has(id)
+
+
+func grant_achievement(id: String) -> bool:
+	if not GameData.ACHIEVEMENTS.has(id) or achievements.has(id):
+		return false
+	achievements[id] = true
+	save_progress()
+	return true
+
+
+## 角色除了金币之外的条件：持有指定招募令，或达成指定成就（任一即可）。
+func character_requirement_met(id: String) -> bool:
+	if not GameData.CHARACTERS.has(id):
+		return false
+	var item_id: String = GameData.character_unlock_item(id)
+	var ach_id: String = GameData.character_unlock_achievement(id)
+	if item_id == "" and ach_id == "":
+		return true
+	if item_id != "" and has_relic(item_id):
+		return true
+	if ach_id != "" and has_achievement(ach_id):
+		return true
+	return false
+
+
+func can_unlock_character(id: String) -> bool:
+	if not GameData.CHARACTERS.has(id) or owned_characters.has(id):
+		return false
+	if coins < GameData.character_price(id):
+		return false
+	return character_requirement_met(id)
+
+
+# ---------------------------------------------------------------- stages
+func is_stage_unlocked(id: String) -> bool:
+	if not GameData.STAGES.has(id):
+		return false
+	var ach_id: String = str(GameData.stage_cfg(id).get("unlock", ""))
+	if ach_id == "":
+		return true
+	return achievements.has(ach_id)
+
+
+func get_selected_stage() -> String:
+	if is_stage_unlocked(selected_stage):
+		return selected_stage
+	return GameData.STAGE_DEFAULT
+
+
+func select_stage(id: String) -> bool:
+	if not is_stage_unlocked(id):
+		return false
+	selected_stage = id
+	save_progress()
+	return true
 
 
 # ------------------------------------------------------------- study / ults
@@ -238,6 +347,8 @@ func buy_character(id: String) -> bool:
 		return false
 	var price: int = GameData.character_price(id)
 	if coins < price:
+		return false
+	if not character_requirement_met(id):
 		return false
 	coins -= price
 	owned_characters[id] = true

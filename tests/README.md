@@ -24,6 +24,8 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 | 脚本 | 类型 | 当前结果（2026-12-31 平衡性调整后重跑） |
 | :--- | :--- | :--- |
 | `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **45 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/test_stele_minimap.gd` | 石碑 / 招募令 / 迷你地图，headless | **45 PASS / 0 FAIL**，退出码 0（2026-12-31 新增） |
+| `tests/test_roster_art.gd` | 新侠客专属美术回归（铁山客 / 夜枭），headless | **24 PASS / 0 FAIL**，退出码 0（2026-12-31 新增） |
 | `tests/test_meta_progression.gd` | 局外逻辑 + 存档读写，headless | **49 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 重跑） |
 | `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
@@ -66,6 +68,24 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 ```
 
 实例化真实 `scenes/game/game.tscn`；脚本自己把 `MINGYUE_SAVE_PATH` 指向 `user://qa/...` 隔离存档并在结束清掉。覆盖：真实移动触发脚步；20 种兵器（通过合法配置）/ 大招 / 对话 / Boss 出生 / 半血施法 / 狂暴 / 击杀恢复的事件接线；对话压低与关闭恢复；大招持续期间压低与结束恢复；Boss 出现配乐淡入、击杀后回落；测试结束不会把 Boss / 压低 token / 配乐状态留在下一次运行。共 64 项。
+
+### `test_roster_art.gd` —— 新侠客专属美术回归
+
+```bash
+MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg MINGYUE_SETTINGS_PATH=/tmp/qa/settings.cfg \
+  path/to/Godot --headless --path . --script tests/test_roster_art.gd
+```
+
+无窗口校验：`GameData.CHARACTERS` 中 `hammerer.frames/art_key` 指向 `assets/art/characters/hammerer`（`characters/hammerer`），玩家 `assassin`（夜枭）指向 `assets/art/characters/night_owl`（`characters/night_owl`），两者覆盖键与孤刃客、绯月剑姬不同，且配置里不再有 `tint` 复用补丁；两人各 6 张 32×32 透明底帧（idle_0/1、walk_0..3）可加载、像素非空；四名可玩角色 `idle_0` 的像素哈希两两不同；每名新角色的 6 帧像素哈希互不相同（待机呼吸与四向行走确实在变）；夜枭玩家帧不覆盖敌方疾影刺客的 `characters/assassin/frames`；侠客录头像加载路径（`cfg.frames/idle_0.png`）可用。当前 24 项 PASS / 0 FAIL。美术源文件由 `tools/art/generate_new_roster_art.py` 生成（逐像素手绘，不用 AI 生图，因此无水印），对照图见 `tools/art/preview_new_roster.png`。
+
+### `test_stele_minimap.gd` —— 招募令石碑 / 迷你地图回归
+
+```bash
+MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg MINGYUE_SETTINGS_PATH=/tmp/qa/settings.cfg \
+  path/to/Godot --headless --path . --script tests/test_stele_minimap.gd
+```
+
+无窗口进入真实 `game.tscn`（依次 `MINGYUE_STAGE=bamboo_night` 与 `iron_foundry`），覆盖：两关 `STAGES` 配置的 `tomb_name` / `relic` / `tomb_pos`（距出生点 > 1800，实际约 2548 / 2546）与 `RELICS` 招募令名称、`令` 字图标；角色解锁仍绑定 `iron_edict / wraith_mask`（旧存档兼容）；竹影血夜与赤炉机坊均生成 `kind="stele"` 的实体可破坏障碍、不再生成 coffin、石碑不可站立且弹幕扫描被阻挡、出生点附近可通行；HUD 中 `MiniMap` 存在、尺寸 172×208、位于 1280×720 画面内且不压击杀面板与对话 / 暂停按钮；`_dir_text` 八方位；击碎石碑后掉出对应招募令拾取物、`_collect_relic` 写入局外存档并满足非金币解锁条件、仅持招募令且金币不足不能解锁。运行需隔离 `MINGYUE_SAVE_PATH`，测试会写入招募令。当前 45 项 PASS / 0 FAIL。
 
 ### `test_touch_adaptation.gd` —— 触屏 / 移动端适配回归
 

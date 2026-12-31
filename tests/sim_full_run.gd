@@ -27,6 +27,14 @@ func _set_move(dir: Vector2) -> void:
 	if dir.y > 0.1:
 		Input.action_press("move_backward")
 
+func _is_dir_open(from: Vector2, dir: Vector2) -> bool:
+	# 沿移动方向采样两个点，确认不会马上顶到实体障碍（含可破坏物）上。
+	for dist in [26.0, 52.0]:
+		if not game.is_spot_free(from + dir * dist, 15.0):
+			return false
+	return true
+
+
 func _choose() -> void:
 	var choices: Array = game._active_choices
 	if choices.is_empty():
@@ -122,6 +130,8 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	var dir_idx := 0
+	var last_pos: Vector2 = game.player.global_position
+	var stuck_frames: int = 0
 	var dirs := [Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1)]
 	_set_move(dirs[0])
 	while frame < 17000:
@@ -137,8 +147,18 @@ func _run() -> void:
 			# 不停步地绕圈风筝，并被太近的怪推着走，模拟普通玩家边跑边回头清怪。
 			if frame % 55 == 0:
 				dir_idx = (dir_idx + 1) % dirs.size()
-			var move_dir: Vector2 = dirs[dir_idx]
 			var ppos: Vector2 = game.player.global_position
+			# 实体障碍加入后，普通玩家会绕开而不是顶在屋舍/山石上原地不动：
+			# 连续挤不动的帧就换一个方向；前方被挡时沿相邻方向找一条能走的路。
+			if ppos.distance_to(last_pos) < 0.5:
+				stuck_frames += 1
+			else:
+				stuck_frames = 0
+			last_pos = ppos
+			if stuck_frames > 6:
+				dir_idx = (dir_idx + 1) % dirs.size()
+				stuck_frames = 0
+			var move_dir: Vector2 = dirs[dir_idx]
 			var danger: Vector2 = Vector2.ZERO
 			for e in game.enemies:
 				if not is_instance_valid(e) or not e.alive:
@@ -149,6 +169,13 @@ func _run() -> void:
 					danger += away / d * (1.0 - d / 150.0)
 			if danger.length() > 0.35:
 				move_dir = (move_dir * 0.55 + danger.normalized() * 1.6).normalized()
+			if not _is_dir_open(ppos, move_dir):
+				for k in range(1, dirs.size()):
+					var cand: Vector2 = dirs[(dir_idx + k) % dirs.size()]
+					if _is_dir_open(ppos, cand):
+						move_dir = cand
+						dir_idx = (dir_idx + k) % dirs.size()
+						break
 			_set_move(move_dir)
 			# 模拟玩家在蓄满后及时按空格：附近有敌人时释放当前装备的大招。
 			if game._ultimate_charge >= game.ULT_MAX and game._ult_pulses_left <= 0 and not game.enemies.is_empty():

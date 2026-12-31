@@ -119,7 +119,7 @@ func _run() -> void:
 	_ok(p.luck() > GameData.BASE_LUCK, "幸运值随福缘提高")
 
 	# ---------------------------------------------------- 2) 兵器与合成规则
-	_ok(GameData.WEAPON_ORDER.size() == 10 && GameData.WEAPONS.size() == 20, "10 把基础兵器、10 把合成神兵，共 20 把")
+	_ok(GameData.WEAPON_ORDER.size() == 12 && GameData.WEAPONS.size() == 24, "12 把基础兵器、12 把合成神兵，共 24 把")
 	_ok(GameData.PASSIVE_ORDER.size() == 10, "10 种心法")
 	var catalysts: Dictionary = {}
 	var fusion_ok: bool = true
@@ -134,10 +134,8 @@ func _run() -> void:
 			fusion_ok = false
 		if int(w.get("evolve_passive_level", 0)) != 3:
 			fusion_ok = false
-		if catalysts.has(pid):
-			fusion_ok = false
 		catalysts[pid] = true
-	_ok(fusion_ok and catalysts.size() == 10, "每把基础兵器都有唯一的满级神兵与对应心法（心法三重、兵器五重）")
+	_ok(fusion_ok and catalysts.size() == 10, "每把基础兵器都有满级神兵与对应心法（12 把兵器分属 10 种心法，心法三重、兵器五重）")
 	var p2 = player_script.new()
 	var c_ev13: Dictionary = GameData._evolution_choice("moon_slash", "moon_eclipse", "keen_eye", 3)
 	_ok(bool(c_ev13["is_evolution"]) and str(c_ev13["replaces"]) == "moon_slash" and str(c_ev13["art_key"]) == "moon_eclipse",
@@ -224,8 +222,8 @@ func _run() -> void:
 	if not ResourceLoader.exists("res://assets/art/ui/card_art/rest.png"):
 		cards_ok = false
 		print("  missing rest card art")
-	_ok(icons_ok, "20 枚兵器图标完整可加载（含 10 枚合成神兵）")
-	_ok(cards_ok, "31 张升级卡片独立插画完整可加载（20 兵器 + 10 心法 + 休息）")
+	_ok(icons_ok, "24 枚兵器图标完整可加载（含 12 枚合成神兵）")
+	_ok(cards_ok, "35 张升级卡片独立插画完整可加载（24 兵器 + 10 心法 + 休息）")
 	var proj_ok: bool = true
 	for proj_kind in ["fire", "boomerang", "bamboo_sword"]:
 		for frame_name in ["fly_0", "fly_1"]:

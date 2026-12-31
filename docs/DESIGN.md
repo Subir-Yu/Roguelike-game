@@ -145,6 +145,15 @@
 
 购买即自动切换出战；之后可在侠客录自由切换。选择在每局开始时读取并写入 `game.gd`。**绯月剑姬专属技「绯月剑舞」**：每 6 秒（受攻速倍率影响，`skill_cooldown / attack_speed_mult`）向四周旋出 10 枚绯月飞花镖（回旋镖弹道，射程 260、速度 400、回程速度 500、穿透 3、伤害 26×全伤倍率），独立于兵器与大招循环；孤刃客没有专属技。移速公式：`侠客移速 × (1 + 0.05×踏月步重数 + 0.003×(境界-1))`。
 
+**本地未发布扩展**：另有两名侠客——**铁山客 `hammerer`**（气血 170 / 移速 124 / 初始兵器 `war_hammer` 镇岳锤，可合成 `earth_breaker` 裂地崩山锤；高血高伤低攻速）与 **夜枭 `assassin`**（气血 68 / 移速 178 / 攻速 ×1.32 / 暴击 +12% / 初始兵器 `twin_fangs` 追魂双匕，可合成 `phantom_reapers` 无常双刃；高机动低血量）。两人解锁条件为灵钱 + 指定招募令或通关成就（`unlock_item = iron_edict / wraith_mask`，`unlock_achievement = clear_bamboo / clear_iron_foundry`）；旧信物 id 保持不变以兼容存档。第二关 **赤炉机坊 `iron_foundry`** 在通关竹影血夜（成就 `clear_bamboo`）后开放，主题 `foundry`，场景使用 `scripts/game/arena_ground.gd` 的 `foundry` 分支与赛博配乐 `cyborg_stage`。 两名新侠客均使用独立 32×32 像素帧（`assets/art/characters/hammerer/frames` 与 `assets/art/characters/night_owl/frames`，各 idle×2 + walk×4，`art_key` 分别为 `characters/hammerer` / `characters/night_owl`），不再复用旧侠客立绘或 `tint` 换色；帧由 `tools/art/generate_new_roster_art.py` 逐像素生成（无水印）。
+
+### 6.1.1 招募令石碑与迷你地图
+
+- **石碑**：`STAGES[id].tomb_name / tomb_pos / relic` 配置。竹影血夜「镇岳石碑」位于 `(-1880,1720)`（距出生点约 2548），赤炉机坊「无相石碑」位于 `(1840,-1760)`（约 2574）；`Obstacle.kind = "stele"`（`scripts/game/obstacle.gd`，实体、可破坏、160 气血、radius 30，`_draw_stele` 随主题绘青石 / 金属碑体、须弥座、发光剑纹 / 电路与裂纹）。`game._spawn_stage_stele()` 在 `_build_world` 注册；`arena_ground.gd` 的 `_near_tomb` 在碑周围 120 内不放置箱桶 / 山石 / 小屋。
+- **招募令**：击碎时 `game.on_obstacle_destroyed` 掉出 `pickup_type = "relic"`（`relic_id` 为配置的 `iron_edict / wraith_mask`，金边令牌带「令」字、颜色随主题），地图中靠近 / 14 秒后自动吸附；`_collect_relic` 调 `MetaProgression.grant_relic` 写档并提示可招募侠客；已持有时改掉两枚气血 26 葫芦并清场。
+- **注意**：`Obstacle.take_damage` 在调用 `game.on_obstacle_destroyed` 前已置 `alive=false`；`on_obstacle_destroyed` 只检查实例有效与 `destroyed_rewarded`（防重复触发），不要再用 `ob.alive` 做入口守卫，否则不掉落。
+- **迷你地图**：`scripts/game/minimap.gd`（`class_name MiniMap`，Control 自绘）实例由 `game._build_hud()` 创建于 HUD 右上 `Vector2(1086,196)`；`WORLD_RANGE = 900`、`RADAR_RADIUS = 70`，世界坐标相对玩家按 70/900 缩放到雷达圆内并裁剪；显示玩家白蓝点、敌人红点（精英金 / Boss 橙大点，最多 160）、障碍（小屋方块 / 山石 / 可破坏物）、石碑或招募令菱形标记与脉冲光晕；目标超出范围时在圆边画指向箭头并钳制显示；底部两行显示「石碑名 · 方位」（`_dir_text` 八方位：东 / 东南 / 南 / 西南 / 西 / 西北 / 北 / 东北）与「约 N 步」；鼠标过滤忽略，不拦截触屏。桌面上始终可见，触屏模式下位于顶部按钮下方、不压摇杆 / 绝技 / 对话暂停按钮。`tests/test_stele_minimap.gd` 覆盖。
+
 ### 6.2 局外大招（`GameData.ULTIMATES`、修行阁）
 
 | 大招 | 参悟价 | 基础 | 施放 |
@@ -178,7 +187,7 @@
 - `game.gd` 的 `State`：`RUNNING`、`LEVEL_UP`、`PAUSED`、`RESULT`、`DIALOGUE`；所有计时只在 RUNNING 累积（`elapsed`、实体、大招、刷怪、音频等都以 `state == RUNNING` 为门），暂停不会偷跑时间。
 - 主循环顺序：输入 / 暂停 → 玩家移动与无敌帧 → 武器与大招 → 敌人 AI 与碰撞 → 弹幕 / 毒池 / 拾取 → 死亡与升级队列 → 刷怪 / 精英 / Boss → HUD 与音频。升级 / 对话打开时冻结 `elapsed` 与移动。实际实现以 `game.gd` 的 `_process` 为准；升级选择 `_choose_upgrade`、快照备份 `_snapshot` / `_restore_snapshot` 支持暂停重开。
 - 失败 / 胜利流程：`_finish_run(victory)` 先关闭升级 / 暂停 / 对话叠层、停音效与配乐，然后写局外记录并展示结算；`state` 置 RESULT 后不会被重复调用。
-- UI：1280×720 逻辑分辨率；左上角色名 / 境界（26px 高亮）/ 气血 / 修为条（条内显示 `修为 当前 / 所需`）；顶部倒计时与 Boss 条；右上斩敌 / 灵钱；左下兵器栏（最多 6 格图标，图标按 `weapon_id` 从 `assets/art/ui/weapon_icons` 读）、心法栏（glyph 徽记与叠加数）；底部中央蓄势条与提示；右下小地图。破境界面顶部显示「当前境界 第 N 重 → 下一境 第 N+1 重 • 修为 x / y」，卡片右侧徽章标出「合成 · 第 1 重 / 第 N 重 → 第 N+1 重 / 新得 · 第 1 重」。升级面板、对话面板、暂停、设置与结算为自建 Theme 控件；截图见 `docs/screenshots/`。
+- UI：1280×720 逻辑分辨率；左上角色名 / 境界（26px 高亮）/ 气血 / 修为条（条内显示 `修为 当前 / 所需`）；顶部倒计时与 Boss 条；右上斩敌 / 灵钱，其下（1086,196 起，172×208）为程序绘制的迷你地图；左下兵器栏（最多 6 格图标，图标按 `weapon_id` 从 `assets/art/ui/weapon_icons` 读）、心法栏（glyph 徽记与叠加数）；底部中央蓄势条与提示。破境界面顶部显示「当前境界 第 N 重 → 下一境 第 N+1 重 • 修为 x / y」，卡片右侧徽章标出「合成 · 第 1 重 / 第 N 重 → 第 N+1 重 / 新得 · 第 1 重」。升级面板、对话面板、暂停、设置与结算为自建 Theme 控件；截图见 `docs/screenshots/`。
 - 字体：马善政（书法标题）、站酷小薇（标题 / 按钮）、缝合像素（正文）；因站酷小薇的 `回` 会渲染成实心方块，正文统一写作「恢复」，桃花镖名字使用「桃花飞旋镖」，分隔符用 `•`；新增文案请避免「回」并复跑 `tests/gui_smoke.gd`。
 - 随机：`game.rng` 是唯一对局随机源，默认种子 1；`MINGYUE_SEED` 环境变量可为测试固定种子。
 
@@ -201,6 +210,7 @@
 已通过（Godot 4.8.stable；初版 Windows，2026-12-31 平衡性调整后无窗口与真实窗口流程在 macOS 重跑）：
 
 - `tests/test_progression_fusion.gd`：45 PASS / 0 FAIL。覆盖五段阶段 / 雾起 / 血潮 / 精英 / Boss 时间点、经验四次曲线严格递增、门槛与真实 `add_xp` 升级曲线、境界淬体、移速成长（踏月步 5% / 每重 +0.3%）、青竹剑阵每重 +1 剑、20 兵器 / 10 心法的种类与唯一合成映射、幸运 5 / 45 / 65 的合成率、材料齐备时合成牌出现与权重倾向、破境馈赠必出合成牌或高阶牌、心法权重、精英与 Boss 参数、三 Boss 独立帧集与招式参数、20 图标 / 31 卡图 / 绯月剑姬 / 磁铁资源存在。
+- `tests/test_stele_minimap.gd`：45 PASS / 0 FAIL，退出码 0。覆盖两关石碑配置（远离出生点 >1800、碑名含「碑」、招募令名称 / 「令」字图标、无 coffin 字段残留）、角色解锁仍绑定原信物 id、实机生成石碑为实体可破坏障碍且出生点附近可通行、石碑阻挡弹幕与站立、HUD 迷你地图存在 / 尺寸 / 不压击杀面板与对话暂停按钮、八方位文字、击碎石碑掉对应招募令并写入局外存档、招募令 + 金币双门槛、第二关石碑名称与位置。
 - `tests/test_meta_progression.gd`：49 PASS / 0 FAIL。覆盖灵钱累计、`record_run` 幂等 / 多局累计（旧预期 160 已按灵钱语义更新）、三档大招购买 / 装备 / 淬炼费用 / 4 级上限、角色解锁 / 切换、存档往返与旧档回退。
 - `tests/test_audio_director.gd`：`failures=0`；46 个 SFX 全注册、池容量 4 / 50ms、随机 ±10%、6 轨对齐与循环、Boss 淡入 / 击杀回落、duck -6 dB 与多重 token 恢复。
 - `tests/test_audio_integration.gd`：64 PASS / 0 FAIL，真实 `game.tscn` 上的脚步 / 攻击 / 大招压低 / 对话压低 / Boss 层与狂暴 / 击杀后恢复。
@@ -219,7 +229,7 @@
 4. **音频**：46 音效 + 6 层配乐全运行时合成，无配音 / 人声 / 外录音乐；冷启动与桌面实测通过，但未在多声道 / 不同采样率设备上做硬件兼容矩阵。音频测试与视觉采集脚本退出时可能出现引擎 `ObjectDB instances were leaked at exit` 警告（SceneTree 生命周期遗留，退出码 0）；`gui_smoke` 与冷启动无该警告。
 5. **输入与平台**：键鼠已实测；网页版触屏适配已实现并在 Chromium 手机模拟（390×844 竖屏 / 844×390 横屏 / 多点触控）与桌面（1908×934）实测通过；原生 Android / iOS 工程未构建、真机未测；手柄轴向映射在 `project.godot` 保留但未测试；无键位重绑定 / 分辨率缩放 UI，未适配刘海 / 灵动岛等安全区；逻辑分辨率 1280×720。
 6. **发布物**：本轮在本地重新导出了 Web 版（`build/web/`，含触屏适配）并用 Chromium 验证；**未上传线上站点**，线上仍是旧版本；桌面发行包未重新打包；仓库内 `addons/maaack*` 模板插件、备用 `opening.tscn` / `options_menu` / `windows` 仍保留但主流程不直接使用。
-7. **局外规模**：当前 2 名侠客、3 个大招（各 3 条 4 级淬炼）；魂火只作记录累计，消费货币为灵钱；暂无更多地图、皮肤或成就系统。
+7. **局外规模**：当前 4 名侠客（孤刃客、绯月剑姬、铁山客、夜枭）、2 张地图（竹影血夜、赤炉机坊）、2 枚招募令（镇岳招募令 / 无相招募令，内部 id 仍为 `iron_edict / wraith_mask`）与 2 个通关成就；3 个大招（各 3 条 4 级淬炼）；魂火只作记录累计，消费货币为灵钱；暂无更多地图、皮肤。
 
 ## 11. 后续建议（按投入回报排序）
 

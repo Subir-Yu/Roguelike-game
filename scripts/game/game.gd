@@ -23,6 +23,9 @@ const ELITE_COIN := 3.0
 const HEAL_DROP_BASE := 0.015
 const HEAL_DROP_PER_LUCK := 0.0015
 const HEAL_DROP_CAP := 0.10
+const CURSE_DURATION := 8.0
+const FREEZE_DURATION := 4.0
+const BOSS_FREEZE_DURATION := 1.6
 
 const DIALOGUE_LINES := [
 	{"who": "孤刃客", "text": "血月照山门，今夜的路，比往常更长。"},
@@ -74,6 +77,14 @@ var _ult_pulse_cfg: Dictionary = {}
 var _elite_index: int = 0
 var _coin_frac: float = 0.0
 var _dialogue_index: int = 0
+var stage_id: String = GameData.STAGE_DEFAULT
+var stage_theme: String = "bamboo"
+var obstacles: Array = []
+var _obstacle_keys: Dictionary = {}
+var _obstacle_root: Node2D
+var _curse_timer: float = 0.0
+var _freeze_timer: float = 0.0
+var _boss_freeze_timer: float = 0.0
 
 var _ground: ArenaGround
 var _entity_root: Node2D
@@ -102,6 +113,7 @@ var _luck_label: Label
 var _kills_label: Label
 var _coins_label: Label
 var _loadout_panel: PanelContainer
+var _minimap: Control
 var _weapon_row: HBoxContainer
 var _passive_row: HBoxContainer
 var _time_prefix: Label
@@ -161,6 +173,21 @@ var _portrait_paused: bool = false
 func _ready() -> void:
 	# QA 可通过环境变量 MINGYUE_SEED 固定随机种子，以复现整局模拟；
 	# 正常运行不设置该变量时始终使用随机种子。
+	stage_id = GameData.STAGE_DEFAULT
+	var meta_stage: Node = get_node_or_null("/root/MetaProgression")
+	if meta_stage != null and meta_stage.has_method("get_selected_stage"):
+		var chosen_stage: String = str(meta_stage.get_selected_stage())
+		if GameData.STAGES.has(chosen_stage):
+			stage_id = chosen_stage
+	var env_stage := OS.get_environment("MINGYUE_STAGE")
+	if not env_stage.is_empty() and GameData.STAGES.has(env_stage):
+		stage_id = env_stage
+	stage_theme = str(GameData.stage_cfg(stage_id).get("theme", "bamboo"))
+	_curse_timer = 0.0
+	_freeze_timer = 0.0
+	_boss_freeze_timer = 0.0
+	obstacles.clear()
+	_obstacle_keys.clear()
 	var forced_seed := OS.get_environment("MINGYUE_SEED")
 	if forced_seed.is_empty():
 		rng.randomize()
@@ -189,7 +216,10 @@ func _ready() -> void:
 	state = State.RUNNING
 	AudioDirector.begin_run()
 	_refresh_audio_state()
-	_show_toast("夜路已启 • 活下去，直到天明", 3.2)
+	if stage_theme == "foundry":
+		_show_toast("赤炉机坊 • 击破深处无相石碑可得招募令 • 杀出生天", 3.4)
+	else:
+		_show_toast("竹影血夜 • 深处石碑藏有招募令 • 活下去，直到天明", 3.4)
 
 
 func _build_world() -> void:
@@ -201,6 +231,11 @@ func _build_world() -> void:
 	_pool_root.name = "Pools"
 	_pool_root.z_index = -20
 	add_child(_pool_root)
+
+	_obstacle_root = Node2D.new()
+	_obstacle_root.name = "Obstacles"
+	_obstacle_root.z_index = -10
+	add_child(_obstacle_root)
 
 	_pickup_root = Node2D.new()
 	_pickup_root.name = "Pickups"
@@ -215,6 +250,8 @@ func _build_world() -> void:
 	_fx_root.name = "Fx"
 	add_child(_fx_root)
 
+	_spawn_stage_stele()
+
 	player = Player.new()
 	player.name = "Player"
 	add_child(player)
@@ -222,6 +259,237 @@ func _build_world() -> void:
 	player.global_position = Vector2.ZERO
 	player.leveled_up.connect(_on_player_leveled_up)
 	player.stats_changed.connect(_on_player_stats_changed)
+
+
+# ============================================================== obstacles
+## 登记一个实体障碍（去重）；已摧毁的 key 不会因区块重建而重生。
+func register_obstacle(kind: String, pos: Vector2, params: Dictionary = {}) -> Obstacle:
+	if _obstacle_root == null:
+		return null
+	var key: String = str(params.get("key", "%s@%d,%d" % [kind, roundi(pos.x), roundi(pos.y)]))
+	if _obstacle_keys.has(key):
+		return null
+	_obstacle_keys[key] = true
+	var ob := Obstacle.new()
+	ob.name = "Obstacle_%s" % str(key).replace("@", "_").replace(",", "_").replace(".", "_")
+	var ob_params: Dictionary = params.duplicate()
+	var theme: String = str(ob_params.get("theme", stage_theme))
+	ob_params["theme"] = theme
+	ob.setup(self, kind, pos, ob_params)
+	if ob.destructible and not ob_params.has("outcome"):
+		var h: int = absi(int(ob_params.get("seed", absi(hash(key)))))
+		var roll: float = float(h % 1000) / 1000.0
+		var outcome: String = "heal"
+		if theme == "foundry":
+			if roll < 0.28:
+				outcome = "heal"
+			elif roll < 0.62:
+				outcome = "clear"
+			elif roll < 0.85:
+				outcome = "freeze"
+			else:
+				outcome = "curse"
+		else:
+			if roll < 0.38:
+				outcome = "heal"
+			elif roll < 0.64:
+				outcome = "clear"
+			elif roll < 0.85:
+				outcome = "freeze"
+			else:
+				outcome = "curse"
+		ob.data["outcome"] = outcome
+	_obstacle_root.add_child(ob)
+	obstacles.append(ob)
+	return ob
+
+
+func _spawn_stage_stele() -> void:
+	var cfg: Dictionary = GameData.stage_cfg(stage_id)
+	var relic_id: String = str(cfg.get("relic", ""))
+	if relic_id == "":
+		return
+	var cpos: Vector2 = cfg.get("tomb_pos", Vector2(-1880.0, 1720.0))
+	register_obstacle("stele", cpos, {
+		"theme": stage_theme, "relic_id": relic_id, "outcome": "relic",
+		"tomb_name": str(cfg.get("tomb_name", "古石碑")), "key": "stele_" + stage_id,
+	})
+
+
+## 把实体位置推出所有实体障碍的碰撞圆（主角与敌人都调用）。
+func resolve_entity_collision(pos: Vector2, radius: float) -> Vector2:
+	var result: Vector2 = pos
+	for ob in obstacles:
+		if not is_instance_valid(ob) or not ob.alive or not ob.solid:
+			continue
+		var diff: Vector2 = result - ob.global_position
+		var min_d: float = radius + ob.radius
+		if absf(diff.x) > min_d or absf(diff.y) > min_d:
+			continue
+		var d2: float = diff.length_squared()
+		if d2 < min_d * min_d:
+			var d: float = sqrt(maxf(d2, 0.000001))
+			var n: Vector2 = diff / d if d > 0.001 else Vector2.RIGHT
+			result = ob.global_position + n * min_d
+	return result
+
+
+func is_point_blocked(pos: Vector2) -> bool:
+	for ob in obstacles:
+		if not is_instance_valid(ob) or not ob.alive or not ob.solid:
+			continue
+		if pos.distance_squared_to(ob.global_position) < ob.radius * ob.radius:
+			return true
+	return false
+
+
+func is_spot_free(pos: Vector2, clearance: float = 40.0) -> bool:
+	for ob in obstacles:
+		if not is_instance_valid(ob) or not ob.alive:
+			continue
+		var d: float = ob.radius + clearance
+		if pos.distance_squared_to(ob.global_position) < d * d:
+			return false
+	if player != null and pos.distance_to(player.global_position) < clearance:
+		return false
+	return true
+
+
+## 线段扫掠检测：子弹/刀光/飞旋镖撞上实体障碍即止；玩家弹幕可击伤可破坏物。
+func block_projectile_at(from: Vector2, to: Vector2, radius: float, damage: float, team: String) -> bool:
+	var seg: Vector2 = to - from
+	var len2: float = seg.length_squared()
+	for ob in obstacles:
+		if not is_instance_valid(ob) or not ob.alive or not ob.solid:
+			continue
+		var t: float = 0.0 if len2 < 0.0001 else clampf((ob.global_position - from).dot(seg) / len2, 0.0, 1.0)
+		var closest: Vector2 = from + seg * t
+		var rr: float = ob.radius + radius * 0.5
+		if closest.distance_squared_to(ob.global_position) <= rr * rr:
+			if damage > 0.0 and team == "player" and ob.destructible:
+				ob.take_damage(damage)
+			return true
+	return false
+
+
+## 镇岳锤重击：范围伤害 + 击退，并震碎范围内的可破坏物。
+func hammer_slam(player_node: Node, center: Vector2, radius: float, damage: float, tint: Color = Color("#ffd98f")) -> void:
+	if player_node == null:
+		return
+	for e in enemies:
+		if not is_instance_valid(e) or not e.alive:
+			continue
+		var reach: float = radius + float(e.radius)
+		if e.center().distance_squared_to(center) <= reach * reach:
+			e.take_damage(damage)
+			if not e.is_boss and e.has_method("apply_knockback"):
+				e.apply_knockback((e.center() - center).normalized() * 34.0)
+	for ob in obstacles:
+		if not is_instance_valid(ob) or not ob.alive or not ob.destructible:
+			continue
+		var reach_ob: float = radius + ob.radius
+		if ob.global_position.distance_squared_to(center) <= reach_ob * reach_ob:
+			ob.take_damage(damage * 1.5)
+	spawn_fx("ring", center, {"color": tint, "radius": radius, "duration": 0.42})
+	spawn_fx("burst", center, {"color": tint, "radius": radius * 0.55, "count": 10, "duration": 0.35})
+	_shake = maxf(_shake, 0.14)
+
+
+func is_enemy_frozen(enemy: Node) -> bool:
+	if _freeze_timer > 0.0 and (enemy == null or not bool(enemy.is_boss)):
+		return true
+	if _boss_freeze_timer > 0.0 and enemy != null and bool(enemy.is_boss):
+		return true
+	return false
+
+
+func is_curse_active() -> bool:
+	return _curse_timer > 0.0
+
+
+## 可破坏物被击破：触发掉落/清场/凝滞/秽气 或 石碑中的招募令。
+func on_obstacle_destroyed(ob: Obstacle) -> void:
+	# 注意：Obstacle.take_damage 在回调前已将 ob.alive 置为 false，这里只校验实例有效。
+	if not is_instance_valid(ob) or ob.destroyed_rewarded:
+		return
+	ob.destroyed_rewarded = true
+	var pos: Vector2 = ob.global_position
+	var theme: String = str(ob.data.get("theme", stage_theme))
+	var outcome: String = str(ob.data.get("outcome", "heal"))
+	spawn_fx("burst", pos, {"color": Color("#ffd9a0") if theme == "bamboo" else Color("#8fd8ff"), "radius": 24.0, "count": 10, "duration": 0.42})
+	if ob.kind == "stele" or outcome == "relic":
+		var relic_id: String = str(ob.data.get("relic_id", ""))
+		var meta: Node = get_node_or_null("/root/MetaProgression")
+		var already: bool = meta != null and meta.has_method("has_relic") and bool(meta.has_relic(relic_id))
+		if relic_id != "" and not already:
+			AudioDirector.play_sfx("boss_die", -4.0)
+			spawn_fx("ring", pos, {"color": C_GOLD, "radius": 110.0, "duration": 0.8})
+			_shake = maxf(_shake, 0.3)
+			_spawn_pickup("relic", pos, {"relic_id": relic_id, "pop": 40.0})
+			_show_toast("%s 碎裂 • 招募令即将现世" % ob.display_name, 2.8)
+		else:
+			# 招募令已得：碑中另化清场灵药与回血葫芦，避免白跑。
+			AudioDirector.play_sfx("pickup_magnet")
+			_blast_clear(pos)
+			_spawn_pickup("heal", pos + Vector2(-18.0, 6.0), {"value": 26.0, "pop": 44.0})
+			_spawn_pickup("heal", pos + Vector2(18.0, 4.0), {"value": 26.0, "pop": 44.0})
+			_show_toast("%s • 碑中另有灵药，已化清场之机" % ob.display_name, 2.8)
+		return
+	match outcome:
+		"clear":
+			AudioDirector.play_sfx("boss_cast", -3.0)
+			spawn_fx("ring", pos, {"color": Color("#ffe0a0"), "radius": 90.0, "duration": 0.55})
+			_blast_clear(pos)
+			_show_toast("崩物清场！身周妖氛尽散", 2.4)
+		"freeze":
+			AudioDirector.play_sfx("ultimate_myriad")
+			_freeze_timer = maxf(_freeze_timer, FREEZE_DURATION)
+			_boss_freeze_timer = maxf(_boss_freeze_timer, BOSS_FREEZE_DURATION)
+			spawn_fx("ring", pos, {"color": Color("#a9e6ff"), "radius": 140.0, "duration": 0.6})
+			for e in enemies:
+				if is_instance_valid(e) and e.alive:
+					spawn_fx("sparkle", e.center(), {"color": Color("#bfefff"), "radius": 16.0, "duration": 0.35})
+			_show_toast("霜封 %d 秒 • 妖物凝滞" % int(FREEZE_DURATION), 2.4)
+		"curse":
+			AudioDirector.play_sfx("boss_enrage", -6.0)
+			_curse_timer = CURSE_DURATION
+			spawn_fx("ring", pos, {"color": Color("#c06bff"), "radius": 130.0, "duration": 0.7})
+			_shake = maxf(_shake, 0.2)
+			# 秽气立时引怪：玩家周围 4 只小怪涌来（负面但可控，不能把拆物变成自杀）
+			for i in range(4):
+				if enemies.size() >= MAX_ENEMIES:
+					break
+				var ang: float = TAU * float(i) / 4.0 + rng.randf_range(-0.2, 0.2)
+				var spos: Vector2 = (player.global_position if player != null else pos) + Vector2.RIGHT.rotated(ang) * rng.randf_range(300.0, 360.0)
+				_spawn_enemy(_pick_enemy_kind(), spos)
+			_show_toast("秽气翻涌！8 秒内怪物更密", 2.6)
+		_:
+			AudioDirector.play_sfx("pickup_heal")
+			_spawn_pickup("heal", pos + Vector2(-8.0, 4.0), {"value": 24.0, "pop": 40.0})
+			if theme == "foundry":
+				_spawn_pickup("heal", pos + Vector2(14.0, -2.0), {"value": 22.0, "pop": 44.0})
+			_show_toast("破物得药 • 回复气血", 2.0)
+
+
+## 清屏冲击：重创并击退玩家周围 360 范围内的敌人，不直接秒杀 Boss。
+func _blast_clear(origin: Vector2) -> void:
+	if player == null:
+		return
+	var center: Vector2 = player.global_position
+	var radius: float = 360.0
+	var dmg: float = 140.0 + elapsed * 0.6
+	spawn_fx("ring", center, {"color": Color("#ffd27a"), "radius": radius, "duration": 0.6})
+	spawn_fx("burst", center, {"color": Color("#fff0c0"), "radius": radius * 0.6, "count": 18, "duration": 0.5})
+	_shake = maxf(_shake, 0.32)
+	for e in enemies:
+		if not is_instance_valid(e) or not e.alive:
+			continue
+		if e.center().distance_squared_to(center) <= radius * radius:
+			var amount: float = dmg * (0.4 if e.is_boss else 1.0)
+			e.take_damage(amount)
+			if e.alive and not e.is_boss and e.has_method("apply_knockback"):
+				var push: Vector2 = e.center() - center
+				e.apply_knockback(push.normalized() * 56.0 if push.length() > 0.01 else Vector2.ZERO)
 
 
 # ================================================================= main loop
@@ -235,6 +503,9 @@ func _process(delta: float) -> void:
 	_spawn_accum += delta
 	_pool_text_cd = maxf(0.0, _pool_text_cd - delta)
 	_shake = maxf(0.0, _shake - delta)
+	_curse_timer = maxf(0.0, _curse_timer - delta)
+	_freeze_timer = maxf(0.0, _freeze_timer - delta)
+	_boss_freeze_timer = maxf(0.0, _boss_freeze_timer - delta)
 	_update_ultimate(delta)
 
 	if player.camera != null:
@@ -474,8 +745,9 @@ func _phase_id() -> String:
 
 func _update_spawning(delta: float) -> void:
 	# 精英按固定时间点切入：血刃舞姬（90s）/ 铁甲护院（280s）/ 寒符法师（470s）。
-	while _elite_index < GameData.ELITE_SCHEDULE.size() and elapsed >= float(GameData.ELITE_SCHEDULE[_elite_index]["time"]):
-		var conf: Dictionary = GameData.ELITE_SCHEDULE[_elite_index]
+	var elite_schedule: Array = GameData.stage_elites(stage_id)
+	while _elite_index < elite_schedule.size() and elapsed >= float(elite_schedule[_elite_index]["time"]):
+		var conf: Dictionary = elite_schedule[_elite_index]
 		_elite_index += 1
 		_spawn_elite(str(conf["kind"]), str(conf["name"]), float(conf["hp"]))
 	if enemies.size() >= MAX_ENEMIES:
@@ -507,6 +779,9 @@ func _spawn_interval() -> float:
 			base = lerpf(0.30, 0.24, clampf((elapsed - 660.0) / 60.0, 0.0, 1.0))
 	if _boss != null:
 		base *= 1.06
+	if _curse_timer > 0.0:
+		# 秽气翻涌：8 秒内刷怪间隔明显缩短（约三成），制造压力但不直接逼死玩家。
+		base *= 0.70
 	if final_boss_dead and elapsed >= GameData.RUN_DURATION:
 		base = 10.0
 	return base
@@ -535,6 +810,8 @@ func _spawn_wave() -> void:
 			squad_chance = 0.60
 	if pid != "dusk" and rng.randf() < clampf(progress * 0.5, 0.0, 0.45):
 		group += 1
+	if _curse_timer > 0.0:
+		group += 1
 	if rng.randf() < squad_chance:
 		_spawn_squad(group)
 		return
@@ -550,7 +827,7 @@ func _spawn_wave() -> void:
 func _spawn_squad(group: int) -> void:
 	var pool: Array = []
 	var total_weight: float = 0.0
-	for sq in GameData.SQUADS:
+	for sq in GameData.stage_squads(stage_id):
 		if elapsed >= float(sq["min_time"]) and elapsed < float(sq["max_time"]):
 			pool.append(sq)
 			total_weight += float(sq["weight"])
@@ -579,22 +856,10 @@ func _spawn_squad(group: int) -> void:
 func _pick_enemy_kind() -> String:
 	# 兵种池随阶段解锁：暮色仅山匪；血潮加入疾影刺客与邪教武僧；
 	# 剑意起加入铁甲护院（高甲）与寒符弟子（迟滞）；收命阶段重甲/寒符占比最高。
-	var weights: Dictionary = {}
-	match _phase_id():
-		"dusk":
-			weights = {"bandit": 1.0}
-		"climb":
-			var t: float = clampf((elapsed - 120.0) / 240.0, 0.0, 1.0)
-			# 爬升后半段开始混入寒符弟子（迟滞）与少量铁甲护院：在玩家成神兵前先上强度。
-			var hex_w: float = clampf((t - 0.45) / 0.55, 0.0, 1.0) * 0.18
-			var iron_w: float = clampf((t - 0.70) / 0.30, 0.0, 1.0) * 0.12
-			weights = {"bandit": lerpf(0.68, 0.44, t), "assassin": lerpf(0.14, 0.28, t), "monk": lerpf(0.10, 0.22, t), "hexer": hex_w, "iron_monk": iron_w}
-		"surge":
-			weights = {"bandit": 0.24, "assassin": 0.22, "monk": 0.16, "iron_monk": 0.17, "hexer": 0.21}
-		"peak":
-			weights = {"bandit": 0.16, "assassin": 0.22, "monk": 0.16, "iron_monk": 0.22, "hexer": 0.24}
-		"dawn":
-			weights = {"bandit": 0.14, "assassin": 0.22, "monk": 0.16, "iron_monk": 0.22, "hexer": 0.26}
+	# 第二关（iron_foundry）由 GameData.STAGE_ENEMY_WEIGHTS 提供未来机兵权重。
+	var weights: Dictionary = GameData.stage_enemy_weights(stage_id, _phase_id(), elapsed).duplicate()
+	if weights.is_empty():
+		weights = {"bandit": 1.0}
 	var total: float = 0.0
 	for k in weights.keys():
 		total += float(weights[k])
@@ -618,6 +883,7 @@ func _spawn_enemy(kind: String, pos: Vector2, hp_scale: float = 1.0, elite: bool
 		"dawn": phase_mult = 1.25
 	var hp_mult: float = (1.0 + elapsed / 84.0) * hp_scale * phase_mult
 	var dmg_mult: float = (1.0 + elapsed / 270.0) * (1.0 + (phase_mult - 1.0) * 0.6)
+	pos = resolve_entity_collision(pos, 15.0)
 	var e := Enemy.new()
 	e.setup(self, kind, hp_mult, dmg_mult, {}, elite)
 	e.position = pos
@@ -651,8 +917,9 @@ func _update_bosses() -> void:
 	for i in range(_bosses.size() - 1, -1, -1):
 		if not is_instance_valid(_bosses[i]) or not _bosses[i].alive:
 			_bosses.remove_at(i)
-	while boss_index < GameData.BOSS_SCHEDULE.size():
-		var conf: Dictionary = GameData.BOSS_SCHEDULE[boss_index]
+	var boss_schedule: Array = GameData.stage_boss_schedule(stage_id)
+	while boss_index < boss_schedule.size():
+		var conf: Dictionary = boss_schedule[boss_index]
 		if elapsed < float(conf["time"]):
 			break
 		_spawn_boss(conf)
@@ -686,7 +953,7 @@ func _spawn_tide(count: int) -> void:
 		_spawn_enemy(_pick_enemy_kind(), pos)
 		spawned += 1
 	if spawned > 0:
-		_show_toast("血潮来袭！", 2.4)
+		_show_toast("机群压境！" if stage_theme == "foundry" else "血潮来袭！", 2.4)
 		_shake = maxf(_shake, 0.16)
 		AudioDirector.play_sfx("boss_cast", -6.0)
 
@@ -720,6 +987,8 @@ func summon_boss_adds(pos: Vector2, is_final: bool) -> void:
 	spawn_fx("ring", pos + Vector2(0, -14), {"color": Color("#e06758"), "radius": 62.0, "duration": 0.6})
 	for i in range(count):
 		var kind: String = "monk" if (i == 0 or (is_final and i == count - 1)) else ("assassin" if i % 2 == 0 else "bandit")
+		if stage_theme == "foundry":
+			kind = "bulwark_frame" if (i == 0 or (is_final and i == count - 1)) else ("saber_android" if i % 2 == 0 else "patrol_bot")
 		var ang: float = TAU * float(i) / float(count) + rng.randf_range(-0.25, 0.25)
 		var spawn_pos: Vector2 = pos + Vector2.RIGHT.rotated(ang) * rng.randf_range(48.0, 78.0)
 		_spawn_enemy(kind, spawn_pos, 0.85)
@@ -732,7 +1001,10 @@ func announce_boss_enrage() -> void:
 		spawn_fx("ring", _boss.center(), {"color": Color("#ff5a4a"), "radius": 96.0, "duration": 0.8})
 		AudioDirector.set_boss_enraged(true)
 	AudioDirector.play_sfx("boss_enrage")
-	_show_toast("血月当空 • %s 狂暴！" % boss_name, 3.0)
+	if stage_theme == "foundry":
+		_show_toast("炉心过载 • %s 狂暴！" % boss_name, 3.0)
+	else:
+		_show_toast("血月当空 • %s 狂暴！" % boss_name, 3.0)
 	_shake = maxf(_shake, 0.3)
 
 
@@ -813,6 +1085,9 @@ func _prune_lists() -> void:
 	for i in range(_bosses.size() - 1, -1, -1):
 		if not is_instance_valid(_bosses[i]) or not _bosses[i].alive:
 			_bosses.remove_at(i)
+	for i in range(obstacles.size() - 1, -1, -1):
+		if not is_instance_valid(obstacles[i]) or not obstacles[i].alive:
+			obstacles.remove_at(i)
 	_boss = _bosses[_bosses.size() - 1] if not _bosses.is_empty() else null
 
 
@@ -900,6 +1175,8 @@ func collect_pickup(p: Pickup) -> void:
 		spawn_fx("sparkle", p.global_position, {"color": Color("#93e493"), "radius": 20.0, "duration": 0.32})
 		spawn_fx("ring", player.global_position + Vector2(0, -12), {"color": Color("#8fe08a"), "radius": 24.0, "duration": 0.32})
 		spawn_damage_number(player.global_position + Vector2(0, -42), "+%d" % int(round(p.value)), Color("#95e594"), false, 0.8)
+	elif p.pickup_type == "relic":
+		_collect_relic(p)
 	elif p.pickup_type == "magnet":
 		player.activate_magnet(10.0)
 		AudioDirector.play_sfx("pickup_magnet")
@@ -913,6 +1190,31 @@ func collect_pickup(p: Pickup) -> void:
 		AudioDirector.play_sfx("pickup_xp")
 		var col := Color("#ffe08a") if p.rarity == "heaven" else Color("#9fd7ff")
 		spawn_fx("sparkle", p.global_position, {"color": col, "radius": 13.0, "duration": 0.25})
+
+
+## 招募令：入手即写入局外存档，并提示可凭此令招募的侠客。
+func _collect_relic(p: Pickup) -> void:
+	var rid: String = p.relic_id
+	var meta: Node = get_node_or_null("/root/MetaProgression")
+	var granted: bool = false
+	if meta != null and meta.has_method("grant_relic") and rid != "":
+		granted = bool(meta.grant_relic(rid))
+	AudioDirector.play_sfx("pickup_magnet")
+	spawn_fx("ring", p.global_position, {"color": C_GOLD, "radius": 96.0, "duration": 0.7})
+	spawn_fx("burst", p.global_position, {"color": Color("#ffe6ac"), "radius": 34.0, "count": 16, "duration": 0.6})
+	_shake = maxf(_shake, 0.2)
+	if granted:
+		var names: Array[String] = []
+		for cid in GameData.CHARACTER_ORDER:
+			var c: Dictionary = GameData.CHARACTERS[cid]
+			if str(c.get("unlock_item", "")) == rid and meta != null and not bool(meta.has_character(cid)):
+				names.append(str(c.get("name", cid)))
+		var text: String = "获得招募令「%s」" % GameData.relic_name(rid)
+		if not names.is_empty():
+			text += " • 可在侠客录招募 %s" % "、".join(names)
+		_show_toast(text, 3.8)
+	else:
+		_show_toast("招募令「%s」已持有 • 可在侠客录招募侠客" % GameData.relic_name(rid), 3.2)
 
 
 ## 天工匣：优先把已满足配方且材料齐备的兵器直接合成（无视幸运判定）；
@@ -1013,7 +1315,7 @@ func _on_boss_killed(boss: Enemy) -> void:
 	_add_ultimate_charge(ULT_BOSS_GAIN)
 	# 多 Boss 可同时在场的年代不能再用 boss_index 反查赏金：按兵种找自己的那份。
 	var boss_coin: int = 6
-	for conf in GameData.BOSS_SCHEDULE:
+	for conf in GameData.stage_boss_schedule(stage_id):
 		if str(conf.get("kind", "")) == boss.kind:
 			boss_coin = int(conf.get("coins", boss_coin))
 			break
@@ -1040,9 +1342,9 @@ func _on_boss_killed(boss: Enemy) -> void:
 		})
 	if boss.is_final_boss:
 		if elapsed >= GameData.RUN_DURATION:
-			_show_toast("血衣宗主已伏诛！", 2.8)
+			_show_toast("%s 已伏诛！" % boss.display_name, 2.8)
 		else:
-			_show_toast("血衣宗主已伏诛！撑到天明即可脱身。", 3.2)
+			_show_toast("%s 已伏诛！撑到天明即可脱身。" % boss.display_name, 3.2)
 	else:
 		_show_toast("%s 已伏诛！" % boss.display_name, 2.4)
 
@@ -1268,14 +1570,19 @@ func _finish_run(victory: bool, hard_stop: bool = false) -> void:
 	_levelup_overlay.visible = false
 	_pause_overlay.visible = false
 	var result: Dictionary = MetaProgression.record_run({
-		"time": elapsed, "kills": kills, "victory": victory, "coins": coins,
+		"time": elapsed, "kills": kills, "victory": victory, "coins": coins, "stage": stage_id,
 	})
 	_setup_result_ui(victory, result)
 	if hard_stop and not victory:
 		# 拖到 12:00 仍未击杀血衣宗主：血月收命，直接判负（不能靠无限风筝蒙混过关）。
-		_result_title.text = "血月收命"
-		_result_title.add_theme_color_override("font_color", Color("#e9a590"))
-		_result_subtitle.text = "十二分钟已尽，血衣宗主仍在——夜路到此为止。"
+		if stage_theme == "foundry":
+			_result_title.text = "炉心寂灭"
+			_result_title.add_theme_color_override("font_color", Color("#e9a590"))
+			_result_subtitle.text = "十二分钟已尽，天工主宰仍在——赤炉长夜到此为止。"
+		else:
+			_result_title.text = "血月收命"
+			_result_title.add_theme_color_override("font_color", Color("#e9a590"))
+			_result_subtitle.text = "十二分钟已尽，血衣宗主仍在——夜路到此为止。"
 	_result_overlay.visible = true
 	_refresh_hud()
 	if _result_primary_button != null:
@@ -1286,7 +1593,10 @@ func _setup_result_ui(victory: bool, result: Dictionary) -> void:
 	if victory:
 		_result_title.text = "天明 • 凯旋"
 		_result_title.add_theme_color_override("font_color", C_GOLD)
-		_result_subtitle.text = "晨光刺破血雾，孤刃终得归鞘。"
+		if stage_theme == "foundry":
+			_result_subtitle.text = "炉火渐熄，铁雨之中仍有一刃未折。"
+		else:
+			_result_subtitle.text = "晨光刺破血雾，孤刃终得归鞘。"
 	else:
 		_result_title.text = "魂归长夜"
 		_result_title.add_theme_color_override("font_color", Color("#e9a590"))
@@ -1300,6 +1610,13 @@ func _setup_result_ui(victory: bool, result: Dictionary) -> void:
 	var extra: String = "魂火总计 %d" % MetaProgression.embers
 	if bool(result.get("new_best_time", false)):
 		extra += "    •    新纪录•最长存活"
+	var new_ach: String = str(result.get("new_achievement", ""))
+	if new_ach != "":
+		var ach_name: String = str(GameData.ACHIEVEMENTS.get(new_ach, {}).get("name", new_ach))
+		extra += "\n成就解锁 • %s" % ach_name
+		for sid in GameData.STAGE_ORDER:
+			if str(GameData.STAGES[sid].get("unlock", "")) == new_ach:
+				extra += "      新关卡 • %s" % GameData.stage_name(sid)
 	_result_best_label.text = extra
 
 
@@ -1513,6 +1830,11 @@ func _build_hud() -> void:
 	kill_panel.position = Vector2(1086, 18)
 	kill_panel.size = Vector2(172, 106)
 	_hud.add_child(kill_panel)
+	# ---- top-right: 迷你地图（周围地形/敌人雷达 + 远处石碑方位）
+	_minimap = MiniMap.new()
+	_minimap.position = Vector2(1086, 196)
+	_minimap.game = self
+	_hud.add_child(_minimap)
 	var kv := VBoxContainer.new()
 	kv.add_theme_constant_override("separation", 0)
 	kv.mouse_filter = Control.MOUSE_FILTER_IGNORE

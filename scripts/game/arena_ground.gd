@@ -8,8 +8,10 @@ extends Node2D
 const TILE := 64.0
 const CHUNK_TILES := 6
 const CHUNK_SIZE := TILE * float(CHUNK_TILES)  # 384 world px
+const TITLE_FONT = preload("res://assets/fonts/MaShanZheng-Regular.ttf")
 
 var game: Node = null
+var theme_id: String = "bamboo"
 var _tiles: Array = []
 var _last_center: Vector2 = Vector2(1e12, 1e12)
 var _chunks: Dictionary = {}
@@ -21,8 +23,9 @@ var _shimmer_accum: float = 0.0
 
 func setup(game_ref: Node) -> void:
 	game = game_ref
+	theme_id = str(game_ref.stage_theme) if game_ref != null and "stage_theme" in game_ref else "bamboo"
 	z_index = -100
-	for i in range(3):
+	for i in range(3 if theme_id == "bamboo" else 0):
 		var path := "res://assets/art/environment/moon_ground/frames/tile_%d.png" % i
 		var override_path := "res://assets/art/ai_generated/environment/moon_ground/tile_%d.png" % i
 		var tex = load(override_path) if ResourceLoader.exists(override_path) else load(path)
@@ -56,6 +59,10 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if theme_id == "foundry":
+		var fcenter: Vector2 = _last_center if _last_center.x < 1e11 else Vector2.ZERO
+		_draw_foundry(fcenter)
+		return
 	if _tiles.is_empty():
 		return
 	# ~10x6 tiles at camera zoom 2 + generous margin
@@ -78,6 +85,63 @@ func _draw() -> void:
 	_draw_path(center)
 	_draw_bridge(center)
 	_draw_huts(center)
+
+
+## 赤炉机坊：冷铁钢板地面、橙色热流管线、霓虹灯带与淡墨工业标记（武侠 × 未来工厂）。
+func _draw_foundry(center: Vector2) -> void:
+	var half := Vector2(350.0, 220.0)
+	draw_rect(Rect2(center.x - half.x - 80.0, center.y - half.y - 80.0, half.x * 2.0 + 160.0, half.y * 2.0 + 160.0), Color("#0a0f16"))
+	var cell := 64.0
+	var x0: int = int(floor((center.x - half.x) / cell)) - 1
+	var x1: int = int(ceil((center.x + half.x) / cell)) + 1
+	var y0: int = int(floor((center.y - half.y) / cell)) - 1
+	var y1: int = int(ceil((center.y + half.y) / cell)) + 1
+	for gy in range(y0, y1 + 1):
+		for gx in range(x0, x1 + 1):
+			var h: int = absi((gx * 73856093) ^ (gy * 19349663) ^ ((gx * gy) * 83492791))
+			var rect := Rect2(Vector2(gx * cell, gy * cell), Vector2(cell, cell))
+			var col: Color = Color("#111924") if h % 2 == 0 else Color("#0e141d")
+			if h % 7 == 0:
+				col = Color("#131d2a")
+			draw_rect(rect, col)
+			# 钢板拼缝
+			draw_line(rect.position, rect.position + Vector2(cell, 0.0), Color("#1c2a3a"), 1.4)
+			draw_line(rect.position, rect.position + Vector2(0.0, cell), Color("#1c2a3a"), 1.4)
+			# 铆钉
+			draw_circle(rect.position + Vector2(7.0, 7.0), 1.5, Color("#2a3a4c"))
+			draw_circle(rect.position + Vector2(cell - 7.0, 7.0), 1.5, Color("#2a3a4c"))
+			draw_circle(rect.position + Vector2(7.0, cell - 7.0), 1.5, Color("#2a3a4c"))
+			draw_circle(rect.position + Vector2(cell - 7.0, cell - 7.0), 1.5, Color("#2a3a4c"))
+			# 警示斜纹
+			if h % 11 == 3:
+				for i in range(4):
+					draw_line(rect.position + Vector2(8.0 + float(i) * 14.0, cell - 8.0), rect.position + Vector2(20.0 + float(i) * 14.0, 8.0), Color(0.95, 0.62, 0.2, 0.22), 3.0)
+			# 格栅
+			if h % 13 == 5:
+				for i in range(4):
+					draw_line(rect.position + Vector2(14.0 + float(i) * 12.0, 18.0), rect.position + Vector2(14.0 + float(i) * 12.0, cell - 16.0), Color("#22354a"), 2.4)
+	# 橙色热流管线（世界坐标锚定，随镜头滚动）
+	var pulse: float = 0.5 + 0.3 * sin(_time * 2.2)
+	var pipe_y: float = (floor((center.y - half.y - 60.0) / 768.0) + 0.0) * 768.0 + 384.0
+	while pipe_y <= center.y + half.y + 80.0:
+		draw_line(Vector2(center.x - 460.0, pipe_y), Vector2(center.x + 460.0, pipe_y), Color("#1b2a3a"), 10.0)
+		draw_line(Vector2(center.x - 460.0, pipe_y), Vector2(center.x + 460.0, pipe_y), Color(1.0, 0.62, 0.25, 0.20 + 0.16 * pulse), 2.6)
+		pipe_y += 768.0
+	# 霓虹灯带
+	var neon_y: float = floor((center.y - half.y - 40.0) / 384.0) * 384.0 + 192.0
+	while neon_y <= center.y + half.y + 60.0:
+		draw_line(Vector2(center.x - 430.0, neon_y), Vector2(center.x + 430.0, neon_y), Color(0.3, 0.85, 1.0, 0.07), 7.0)
+		draw_line(Vector2(center.x - 430.0, neon_y), Vector2(center.x + 430.0, neon_y), Color(0.55, 0.95, 1.0, 0.28 + 0.08 * sin(_time * 1.7)), 1.4)
+		neon_y += 384.0
+	# 淡墨大字：赤炉
+	var mark_x: float = floor((center.x - half.x) / 640.0) * 640.0 + 320.0
+	while mark_x <= center.x + half.x + 40.0:
+		var mark_y: float = floor((center.y - half.y) / 480.0) * 480.0 + 220.0
+		while mark_y <= center.y + half.y + 60.0:
+			draw_string(TITLE_FONT, Vector2(mark_x - 36.0, mark_y), "赤炉", HORIZONTAL_ALIGNMENT_LEFT, -1, 72, Color(0.55, 0.72, 0.9, 0.055))
+			draw_string(TITLE_FONT, Vector2(mark_x + 190.0, mark_y + 250.0), "机关", HORIZONTAL_ALIGNMENT_LEFT, -1, 48, Color(0.55, 0.72, 0.9, 0.045))
+			mark_y += 480.0
+		mark_x += 640.0
 
 
 # ---------------------------------------------------------------- landmarks
@@ -388,7 +452,50 @@ func _build_chunk(key: Vector2i) -> void:
 		_add_decor(holder, _lantern_frames, "burn", lantern_pos, 1.0, rng)
 	elif rng.randf() < 0.72 and not _too_close_to_start(lantern_pos) and not _near_landmark(lantern_pos):
 		_add_decor(holder, _lantern_frames, "burn", lantern_pos, rng.randf_range(0.92, 1.1), rng)
+	# 实体障碍：房屋（仅竹夜）、可破坏物与山石
+	if game != null and game.has_method("register_obstacle"):
+		if theme_id == "bamboo":
+			var hut_pos: Vector2 = _hut_pos(key)
+			if hut_pos.x < 1e11 and not _near_tomb(hut_pos):
+				game.register_obstacle("hut", hut_pos + Vector2(0.0, -17.0), {"key": "hut_%d_%d" % [key.x, key.y], "theme": theme_id, "seed": int(hash("moonlit_hut_v_%d_%d" % [key.x, key.y]))})
+		_register_chunk_props(key, origin)
 	_chunks[key] = {"node": holder}
+
+
+func _near_tomb(pos: Vector2) -> bool:
+	# 招募令石碑及其周围留出空地，不摆障碍也不放房屋。石碑在关外深处。
+	if game == null or not ("stage_id" in game):
+		return false
+	var cfg: Dictionary = GameData.stage_cfg(str(game.stage_id))
+	var cpos: Vector2 = cfg.get("tomb_pos", Vector2(1e12, 1e12))
+	return pos.distance_to(cpos) < 120.0
+
+
+## 每个区块按确定性种子投放可破坏物（箱/桶/机座）与山石，避免哨兵重复刷新：
+## 已登记过的 key 会被 game.register_obstacle 去重，被击破后也不会重生。
+func _register_chunk_props(key: Vector2i, origin: Vector2) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("stage_props_%d_%d" % [key.x, key.y])
+	var kinds: Array = ["crate", "barrel"] if theme_id == "bamboo" else ["crate", "barrel", "machine"]
+	for i in range(kinds.size()):
+		for _attempt in range(8):
+			var pos: Vector2 = origin + Vector2(rng.randf_range(40.0, CHUNK_SIZE - 40.0), rng.randf_range(44.0, CHUNK_SIZE - 36.0))
+			if _too_close_to_start(pos) or _near_landmark(pos) or _near_tomb(pos):
+				continue
+			if not game.is_spot_free(pos, 46.0):
+				continue
+			if game.register_obstacle(str(kinds[i]), pos, {"key": "prop_%d_%d_%d" % [key.x, key.y, i], "theme": theme_id, "seed": int(hash("ob_%d_%d_%d" % [key.x, key.y, i]))}) != null:
+				break
+	if theme_id == "bamboo":
+		for i in range(1):
+			for _attempt in range(8):
+				var pos: Vector2 = origin + Vector2(rng.randf_range(36.0, CHUNK_SIZE - 36.0), rng.randf_range(40.0, CHUNK_SIZE - 36.0))
+				if _too_close_to_start(pos) or _near_landmark(pos) or _near_tomb(pos):
+					continue
+				if not game.is_spot_free(pos, 52.0):
+					continue
+				if game.register_obstacle("rock", pos, {"key": "rock_%d_%d_%d" % [key.x, key.y, i], "theme": theme_id, "seed": int(hash("rk_%d_%d_%d" % [key.x, key.y, i]))}) != null:
+					break
 
 
 func _too_close_to_start(pos: Vector2) -> bool:
