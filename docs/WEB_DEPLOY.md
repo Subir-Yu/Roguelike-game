@@ -46,9 +46,10 @@
   ├── releases/
   │   ├── 20261230-1740/          # 首版（保留用于回滚）
   │   ├── 20261230-1748/          # 保留用于回滚
-  │   ├── 20261230-2148/          # 当前生效：12 分钟长局 / 进化与幸运 / 局外成长 / 三 Boss 独立素材
+  │   ├── 20261230-2148/          # 保留用于回滚：12 分钟长局 / 进化与幸运 / 局外成长 / 三 Boss 独立素材
+  │   ├── 20261231-1311/          # 当前生效：平衡性调整 + 五段式难度曲线 + 手机触屏 / 横屏适配
   │   └── <新时间戳>/              # 后续版本，每次新建一个目录
-  └── roguelike -> releases/20261230-2148   # 生效版本（符号链接）
+  └── roguelike -> releases/20261231-1311   # 生效版本（符号链接）
   ```
 
   Nginx 的 `root` 是 `/www/wwwroot/roguelike-site`，所以 URL `/roguelike/` 实际映射到 `roguelike-site/roguelike/`。切换版本只需原子替换符号链接，不替换整个目录，旧版本保留用于回滚。
@@ -166,7 +167,7 @@ sha256sum /tmp/index.wasm          # 应与本机 build/web/index.wasm 一致
 
 ## 8. 触屏 / 移动端适配（2026-12-31）
 
-**范围**：Web 导出（`web/shell.html` 自定义壳 + 运行时脚本）；原生 Android / iOS 工程未构建。**线上站点尚未上传这一版**（仍为 `20261230-2148`），本地 `build/web/` 已按以下实现重新导出并验证。
+**范围**：Web 导出（`web/shell.html` 自定义壳 + 运行时脚本）；原生 Android / iOS 工程未构建。本版已上线为 `20261231-1311`（2026-12-31 13:11，见第 9 节），本地 `build/web/` 已按以下实现重新导出并验证。
 
 ### 8.1 宿主页与竖屏处理（`web/shell.html`）
 
@@ -205,4 +206,12 @@ python3 -m http.server 8765 -d build/web
 - **手机横屏** 844×390：提示隐藏、无旋转；开始对局后左下摇杆拖动使角色移动，点「心绪」打开对话并出现触屏「继续 / 合上心绪」按钮；点「暂歇」弹出暂停面板、点「继续前行」恢复；点「孤月斩 / 绝技」未蓄满时按钮高亮并显示「蓄势 N%」（满能量实际释放、多点触控、升级卡片点选与对话按钮由 `tests/test_touch_adaptation.gd` 的 headless 触屏回归覆盖）。由横转竖时对局自动暂歇并显示提示，再转回横屏自动恢复；手动暂停保持暂停。
 - 无窗口回归（headless）：`MINGYUE_TOUCH=1` 的 `tests/test_touch_adaptation.gd` 63 PASS / 0 FAIL，`MINGYUE_TOUCH=0` 37 PASS / 0 FAIL；`test_progression_fusion` 45/0、`test_meta_progression` 49/0、`test_audio_director` failures=0、`test_audio_integration` 64/0、`gui_smoke` `FLOW_FAILURES=0`、`menu_meta_flow` `MENU_FLOW_FAILURES=0`、`sim_full_run` 通关（720.02s、kills=8597、level=42、coins=549）均通过。
 
-**边界**：仅在 Chromium 桌面与手机模拟（DevTools 触屏 / 设备尺寸）中验证，未在 iOS Safari / Android 真机实测；未处理刘海 / 灵动岛 / 圆角屏安全区（横屏时按钮贴近但未越出逻辑 1280×720 画布）；原生 Android / iOS 导出未构建；手柄未测；线上站点待发布本版。
+**边界**：仅在 Chromium 桌面与手机模拟（DevTools 触屏 / 设备尺寸）中验证，未在 iOS Safari / Android 真机实测；未处理刘海 / 灵动岛 / 圆角屏安全区（横屏时按钮贴近但未越出逻辑 1280×720 画布）；原生 Android / iOS 导出未构建；手柄未测；线上站点已于 2026-12-31 13:11 发布为 `20261231-1311`。
+
+## 9. 线上发布记录（2026-12-31 13:11，版本 `20261231-1311`）
+
+- 包含：平衡性调整与五段式难度曲线（提交 `097204e`）+ 手机触屏 / 横屏适配（提交 `30f0a39`，`web/shell.html`、`TouchMode`、`TouchControls`、`game.gd` 等）。
+- 发布：`COPYFILE_DISABLE=1 tar -C build/web -czf /tmp/roguelike-web-20261231-1311.tar.gz .`（20,707,361 字节）连同 `shasum -a 256` 清单上传到服务器 `/tmp/`；解压至 `/www/wwwroot/roguelike-site/releases/20261231-1311`（9 个文件，无 `*.import`），逐个 `sha256sum -c` 全部 OK，`chmod -R a+rX`，再 `ln -sfn releases/20261231-1311 roguelike.next && mv -Tf roguelike.next roguelike` 原子切换。未改动 Nginx 配置。
+- 线上校验（`https://wujiansy.top/roguelike/`）：`/roguelike` 301 → `/roguelike/`；HTML 200 + `Cache-Control: no-cache`；WASM `application/wasm` + `gzip` + `Vary: Accept-Encoding`。下载后 SHA-256 与本机发布清单一致：`index.html` = `dbb80083…`、`index.pck` = `199d7a18…`、`index.wasm` = `ff9a6dd1…`（与上版相同，仅脚本改动）、`index.js` = `c430d0e8…`；线上 `index.html` 已含新壳标记 `mingyue-focus` 与「请横屏游玩」文案。原站点 `/` 200、`/blog/` 200 正常。
+- 浏览器冒烟（ego-browser Chromium，桌面视口 1908×991）：约 73.9 秒进入 `game-ready`；宿主页 `host-mode game-ready`，`iframe src=https://wujiansy.top/roguelike/?frame=1`，帧内 canvas 存在，`MINGYUE_IS_TOUCH=false`、`MINGYUE_IS_PORTRAIT=false`、帧视口 1908×991；主菜单渲染正常，底部显示原键盘提示。
+- 回滚到上一线上版本：`ln -sfn releases/20261230-2148 /www/wwwroot/roguelike-site/roguelike.next && mv -Tf /www/wwwroot/roguelike-site/roguelike.next /www/wwwroot/roguelike-site/roguelike`（无需 reload Nginx）。
