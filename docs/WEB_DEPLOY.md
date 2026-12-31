@@ -48,9 +48,10 @@
   │   ├── 20261230-1748/          # 保留用于回滚
   │   ├── 20261230-2148/          # 保留用于回滚：12 分钟长局 / 进化与幸运 / 局外成长 / 三 Boss 独立素材
 │   ├── 20261231-1311/          # 保留用于回滚：平衡性调整 + 五段式难度曲线 + 手机触屏 / 横屏适配
-│   ├── 20261231-1747/          # 当前生效：国风×EDM 配乐（古筝/古琴/竹笛 + 128 BPM 鼓组）
+│   ├── 20261231-1747/          # 保留用于回滚：国风×EDM 配乐（古筝/古琴/竹笛 + 128 BPM 鼓组）
+│   ├── 20261231-2211/          # 当前生效：战斗性能优化 + Web 配乐/音效修复
 │   └── <新时间戳>/              # 后续版本，每次新建一个目录
-└── roguelike -> releases/20261231-1747   # 生效版本（符号链接）
+└── roguelike -> releases/20261231-2211   # 生效版本（符号链接）
   ```
 
   Nginx 的 `root` 是 `/www/wwwroot/roguelike-site`，所以 URL `/roguelike/` 实际映射到 `roguelike-site/roguelike/`。切换版本只需原子替换符号链接，不替换整个目录，旧版本保留用于回滚。
@@ -224,3 +225,11 @@ python3 -m http.server 8765 -d build/web
 - 线上校验（`https://wujiansy.top/roguelike/`）：`/roguelike` 301 → `/roguelike/`；HTML 200 + `Cache-Control: no-cache`；WASM `application/wasm` + `gzip` + `Vary: Accept-Encoding`；PCK `gzip` 生效。9 个文件下载后 SHA-256 与本机清单全部一致：`index.pck` = `3d716baa…`、`index.html` = `a7d7e671…`、`index.js` = `c430d0e8…`、`index.wasm` = `ff9a6dd1…`；线上 PCK 内含新配乐脚本 `res://scripts/audio/audio_music_library.gd`。原站点 `/` 200、`/blog/` 200、`/api/` 保持 404 JSON。
 - 浏览器冒烟（ego-browser Chromium，桌面视口 1908×934）：宿主页 `host-mode game-ready`、加载遮罩 `#loader` 已移除，iframe 源 `https://wujiansy.top/roguelike/?frame=1`，帧内 canvas 存在，`MINGYUE_IS_TOUCH=false`、`MINGYUE_IS_PORTRAIT=false`，主菜单渲染正常。
 - 回滚到上一线上版本：`ln -sfn releases/20261231-1311 /www/wwwroot/roguelike-site/roguelike.next && mv -Tf /www/wwwroot/roguelike-site/roguelike.next /www/wwwroot/roguelike-site/roguelike`（无需 reload Nginx）。
+
+## 11. 线上发布记录（2026-12-31 22:11，版本 `20261231-2211`）
+
+- 包含：提交 `ab171bc`（战斗性能优化：敌人空间网格、投射物/障碍物宽相位剪枝、缓存美术资源与 UI 样式、减少每帧 HUD / 控件刷新，`allow_hidpi=false` 与画布 `image-rendering: pixelated`；Web 配乐与音效修复：无多线程构建音乐起播修复、网页端「点击进入长夜」首次手势门解锁 AudioContext、Web 音频播放类型改为 Stream）。
+- 发布：Godot 4.8.stable 本地导出到 `build/web/`，清理 3 个自动生成的 `*.import` 后为 9 个文件、51,376,685 字节；`tar -C build/web -czf` 产包 28,331,852 字节（SHA-256 `16bd950e…`），连同 `sha256` 清单上传服务器 `/tmp/`。解压至 `/www/wwwroot/roguelike-site/releases/20261231-2211`，`sha256sum -c` 逐个 OK，`chmod -R a+rX` 后原子切换符号链接。Nginx 配置未改动。
+- 线上校验（`https://wujiansy.top/roguelike/`）：`/roguelike` 301 → `/roguelike/`；HTML 200 + `Cache-Control: no-cache`；WASM `application/wasm` + `gzip` + `Vary: Accept-Encoding`；PCK `gzip` 生效。9 个文件下载后 SHA-256 与本机发布文件夹全部一致：`index.pck` = `4d05be46…`、`index.html` = `7e4f6a8f…`、`index.js` = `c430d0e8…`、`index.wasm` = `ff9a6dd1…`。原站点 `/` 200、`/blog/` 200、`/api/` 保持 404 JSON。
+- 浏览器实测（无头 Chrome，桌面 1280×800，`--mute-audio`，禁用缓存冷加载约 93.5 秒）：宿主页 `host-mode game-ready`，iframe canvas 1258×702；点击前 `AudioContext` 为 `suspended`、主输出 RMS 为 0；真实鼠标点击后 `AudioContext` 变为 `running`，幕门淡出显示主菜单，之后约 5.5 秒内三个采样窗平均 RMS 为 `0.057 / 0.051 / 0.053`、最大 RMS `0.072 / 0.073 / 0.075`、峰值 `0.27–0.30`，控制台异常 0。探针浏览器已关闭，无残留进程。
+- 回滚到上一线上版本：`ln -sfn releases/20261231-1747 /www/wwwroot/roguelike-site/roguelike.next && mv -Tf /www/wwwroot/roguelike-site/roguelike.next /www/wwwroot/roguelike-site/roguelike`（无需 reload Nginx）。
