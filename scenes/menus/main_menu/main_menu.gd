@@ -1100,7 +1100,7 @@ func _rebuild_roster(preferred: Array = []) -> void:
 	panel.add_theme_stylebox_override("panel", _overlay_panel_style())
 	center.add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
 
 	box.add_child(_overlay_header("侠 客 录", "解锁江湖侠客，择一位共赴长夜"))
@@ -1160,7 +1160,7 @@ func _build_roster_card(cid: String) -> PanelContainer:
 	card.add_theme_stylebox_override("panel", sb)
 
 	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 5)
+	info.add_theme_constant_override("separation", 2)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_child(info)
 
@@ -1170,7 +1170,7 @@ func _build_roster_card(cid: String) -> PanelContainer:
 
 	var portrait := PanelContainer.new()
 	portrait.name = "Portrait"
-	portrait.custom_minimum_size = Vector2(86, 98)
+	portrait.custom_minimum_size = Vector2(96, 96)
 	portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	portrait.add_theme_stylebox_override("panel", _style(Color(0.02, 0.035, 0.06, 0.96), Color(col.r, col.g, col.b, 0.65 if owned else 0.35), 8, 2, 4, 4))
 	head.add_child(portrait)
@@ -1218,16 +1218,6 @@ func _build_roster_card(cid: String) -> PanelContainer:
 	for def in stat_defs:
 		grid.add_child(_hero_stat_cell(str(def[0]), str(def[1])))
 
-	var weapon_row := HBoxContainer.new()
-	weapon_row.add_theme_constant_override("separation", 8)
-	weapon_row.custom_minimum_size = Vector2(0, 24)
-	info.add_child(weapon_row)
-	var w_cap := _label("初始兵器", 14, Color(0.64, 0.71, 0.75, 0.95))
-	w_cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	weapon_row.add_child(w_cap)
-	var w_spacer := Control.new()
-	w_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	weapon_row.add_child(w_spacer)
 	var weapon_id: String = str(cfg.get("start_weapon", ""))
 	var weapon_name: String = weapon_id
 	var weapon_col: Color = C_GOLD
@@ -1235,9 +1225,42 @@ func _build_roster_card(cid: String) -> PanelContainer:
 		var wcfg: Dictionary = GameData.WEAPONS[weapon_id]
 		weapon_name = str(wcfg.get("name", weapon_id))
 		weapon_col = _cfg_color(wcfg, C_GOLD)
-	var w_val := _label(weapon_name, 15, weapon_col.lightened(0.12), FONT_PIXEL, 2)
-	w_val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	weapon_row.add_child(w_val)
+	var weapon_art_key := "weapons/%s" % weapon_id
+	var weapon_has_art: bool = ArtRegistry.override_available(weapon_art_key)
+	var weapon_tex: Texture2D = null
+	if GameData.WEAPONS.has(weapon_id):
+		weapon_tex = ArtRegistry.texture(weapon_art_key, "res://assets/art/ui/weapon_icons/%s.png" % weapon_id)
+	var weapon_card := PanelContainer.new()
+	weapon_card.name = "WeaponShowcase"
+	weapon_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	weapon_card.add_theme_stylebox_override("panel", _style(Color(0.025, 0.045, 0.07, 0.84), Color(weapon_col.r, weapon_col.g, weapon_col.b, 0.32), 7, 1, 6, 4))
+	info.add_child(weapon_card)
+	var weapon_row := HBoxContainer.new()
+	weapon_row.name = "WeaponRow"
+	weapon_row.custom_minimum_size = Vector2(0, 48)
+	weapon_row.add_theme_constant_override("separation", 8)
+	weapon_card.add_child(weapon_row)
+	if weapon_tex != null:
+		var w_art := TextureRect.new()
+		w_art.name = "WeaponArt"
+		w_art.texture = weapon_tex
+		w_art.custom_minimum_size = Vector2(48, 48)
+		w_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		w_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		w_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if weapon_has_art else CanvasItem.TEXTURE_FILTER_NEAREST
+		w_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		w_art.tooltip_text = "专属兵器 · %s" % weapon_name
+		w_art.set_meta("art_source", "ai" if weapon_has_art else "icon")
+		weapon_row.add_child(w_art)
+	var w_text := VBoxContainer.new()
+	w_text.add_theme_constant_override("separation", 0)
+	w_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	w_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	weapon_row.add_child(w_text)
+	var w_cap := _label("专属兵器", 12, Color(0.64, 0.71, 0.75, 0.92))
+	w_text.add_child(w_cap)
+	var w_val := _label(weapon_name, 17, weapon_col.lightened(0.14), FONT_PIXEL, 2)
+	w_text.add_child(w_val)
 
 	var req_met: bool = MetaProgression.character_requirement_met(cid)
 	var req_text: String = _character_req_text(cid)
@@ -1287,6 +1310,24 @@ func _build_roster_card(cid: String) -> PanelContainer:
 ## Portrait art arrives asynchronously (blade_dancer frames are generated in parallel), so only load
 ## when the PNG really exists; otherwise draw a colored glyph panel from the character's data colors.
 func _build_portrait_content(cid: String, cfg: Dictionary, owned: bool) -> Control:
+	# AI 半身立绘优先：art_key/portrait（夜枭 art_key 是 characters/night_owl，避免与敌方刺客混淆）。
+	var art_key: String = str(cfg.get("art_key", ""))
+	if art_key.is_empty():
+		art_key = "characters/%s" % cid
+	var portrait_key: String = art_key + "/portrait"
+	if ArtRegistry.override_available(portrait_key):
+		var ai_res: Resource = load(ArtRegistry.AI_OVERRIDE_ROOT + portrait_key + ".png")
+		if ai_res is Texture2D:
+			var art := TextureRect.new()
+			art.name = "PortraitArt"
+			art.texture = ai_res
+			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			art.modulate = Color(1, 1, 1, 1.0 if owned else 0.65)
+			art.set_meta("art_source", "ai")
+			return art
 	var col: Color = _cfg_color(cfg, C_JADE)
 	var frames_dir: String = str(cfg.get("frames", ""))
 	if frames_dir.is_empty():
@@ -1304,6 +1345,7 @@ func _build_portrait_content(cid: String, cfg: Dictionary, owned: bool) -> Contr
 			tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			tr.modulate = Color(1, 1, 1, 1.0 if owned else 0.62)
+			tr.set_meta("art_source", "frames")
 			return tr
 	var fallback := Control.new()
 	fallback.name = "PortraitGlyph"
@@ -1314,7 +1356,7 @@ func _build_portrait_content(cid: String, cfg: Dictionary, owned: bool) -> Contr
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fallback.add_child(bg)
-	var glyph := _label(str(cfg.get("glyph", "侠")), 104, col.lightened(0.12), FONT_TITLE, 8)
+	var glyph := _label(str(cfg.get("glyph", "侠")), 86, col.lightened(0.12), FONT_TITLE, 8)
 	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

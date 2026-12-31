@@ -125,12 +125,21 @@ func _run() -> void:
 	_check(ResourceLoader.exists(enemy_idle), "enemy assassin frames remain intact")
 	_check(_pixel_hash(enemy_idle) != _pixel_hash(str(ocfg.get("frames", "")).path_join("idle_0.png")), "player night owl art differs from enemy assassin art")
 
-	# 5) 侠客录头像取的是 cfg.frames/idle_0.png，必须能加载
-	for cid in ["hammerer", "assassin"]:
+	# 5) 四名可操作侠客：AI 半身立绘（art_key/portrait）、专属兵器图谱可用；
+	#    原有 idle_0 像素帧与 64px 兵器图标仍作为回退资源保留。
+	for cid in gd.CHARACTER_ORDER:
 		var cfg: Dictionary = gd.CHARACTERS.get(cid, {})
-		var portrait_path: String = str(cfg.get("frames", "")).path_join("idle_0.png")
-		var tex = load(portrait_path)
-		_check(tex is Texture2D and (tex as Texture2D).get_width() == 32, "%s roster portrait resource loads" % cid)
+		var art_key: String = str(cfg.get("art_key", ""))
+		var portrait_path: String = "res://assets/art/ai_generated/%s/portrait.png" % art_key
+		var portrait_tex = load(portrait_path) if ResourceLoader.exists(portrait_path) else null
+		_check(portrait_tex is Texture2D and (portrait_tex as Texture2D).get_width() >= 256 and (portrait_tex as Texture2D).get_width() == (portrait_tex as Texture2D).get_height(), "%s AI portrait override loads (square >=256)" % cid)
+		var fallback_path: String = str(cfg.get("frames", "")).path_join("idle_0.png")
+		_check(ResourceLoader.exists(fallback_path) and load(fallback_path) is Texture2D, "%s roster idle_0 fallback resource still loads" % cid)
+		var weapon_id: String = str(cfg.get("start_weapon", ""))
+		var weapon_path: String = "res://assets/art/ai_generated/weapons/%s.png" % weapon_id
+		var weapon_tex = load(weapon_path) if ResourceLoader.exists(weapon_path) else null
+		_check(weapon_tex is Texture2D and (weapon_tex as Texture2D).get_width() >= 256 and (weapon_tex as Texture2D).get_width() == (weapon_tex as Texture2D).get_height(), "%s exclusive weapon illustration loads (%s)" % [cid, weapon_id])
+		_check(ResourceLoader.exists("res://assets/art/ui/weapon_icons/%s.png" % weapon_id), "%s weapon pixel icon fallback stays intact" % weapon_id)
 
 	print("ROSTER_ART_RESULT passes=%d failures=%d" % [passes, failures])
 	quit(0 if failures == 0 else 1)

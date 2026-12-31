@@ -643,16 +643,39 @@ func _run() -> void:
 	# fallback branch, independent of whether art-meta has delivered blade_dancer frames yet
 	var cfg_missing: Dictionary = GameData.character_cfg("blade_dancer").duplicate(true)
 	cfg_missing["frames"] = "res://assets/art/characters/_no_such_hero/frames"
+	cfg_missing["art_key"] = "characters/_no_such_hero"
 	var fb: Control = menu._build_portrait_content("_no_such_hero", cfg_missing, false)
 	_check(fb != null and fb.name == "PortraitGlyph" and fb.get_child_count() == 2 and fb.get_child(1) is Label and str((fb.get_child(1) as Label).text) == "绯", "missing frame PNG falls back to colored glyph panel with hero glyph 绯")
 	if fb != null:
 		fb.free()
 	var cfg_empty: Dictionary = GameData.character_cfg("swordsman").duplicate(true)
 	cfg_empty["frames"] = ""
+	cfg_empty["art_key"] = "characters/_no_such_hero"
 	var fb2: Control = menu._build_portrait_content("swordsman", cfg_empty, true)
-	_check(fb2 != null and fb2.name == "PortraitArt" and (fb2 as TextureRect).texture != null, "empty frames config falls back to the default frames dir and loads the real art")
+	_check(fb2 != null and fb2.name == "PortraitArt" and (fb2 as TextureRect).texture != null and str(fb2.get_meta("art_source", "")) == "frames", "empty frames config falls back to the default pixel frames dir and loads the real art")
 	if fb2 != null:
 		fb2.free()
+	# AI 侠客立绘、专属兵器图谱与主菜单背景：四名可操作侠客均走覆盖资源
+	_check(ArtRegistry.override_available("ui/menu_backdrop"), "AI main menu backdrop override exists")
+	var menu_backdrop = menu.find_child("Backdrop", true, false)
+	_check(menu_backdrop is TextureRect and menu_backdrop.texture is Texture2D and str((menu_backdrop as TextureRect).texture.resource_path).ends_with("ai_generated/ui/menu_backdrop.png"), "main menu Backdrop uses the AI menu background")
+	for cid in GameData.CHARACTER_ORDER:
+		var ccfg: Dictionary = GameData.character_cfg(str(cid))
+		var art_key: String = str(ccfg.get("art_key", ""))
+		_check(art_key != "" and ArtRegistry.override_available(art_key + "/portrait"), "AI portrait override exists for %s (%s/portrait)" % [str(cid), art_key])
+		var wkey: String = "weapons/%s" % str(ccfg.get("start_weapon", ""))
+		_check(ArtRegistry.override_available(wkey), "AI weapon illustration exists for %s (%s)" % [str(cid), wkey])
+		var card_n = menu.find_child("HeroCard_%s" % str(cid), true, false)
+		var p_n = card_n.find_child("PortraitArt", true, false) if card_n != null else null
+		var p_ok: bool = p_n is TextureRect and (p_n as TextureRect).texture is Texture2D and str(p_n.get_meta("art_source", "")) == "ai"
+		if p_ok:
+			p_ok = (p_n as TextureRect).texture.get_width() >= 256
+		_check(p_ok, "%s roster card shows the AI portrait" % str(cid))
+		var w_art = card_n.find_child("WeaponArt", true, false) if card_n != null else null
+		var w_ok: bool = w_art is TextureRect and (w_art as TextureRect).texture is Texture2D and str(w_art.get_meta("art_source", "")) == "ai"
+		if w_ok:
+			w_ok = (w_art as TextureRect).texture.get_width() >= 256
+		_check(w_ok, "%s roster card shows the AI exclusive weapon illustration (%s)" % [str(cid), wkey])
 	await _capture("09_roster_poor")
 	await _dump_overlay_layout("roster_poor")
 	_check_overlay_layout("roster_poor")

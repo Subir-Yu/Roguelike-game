@@ -2,7 +2,8 @@
 """Validate AI-generated art overrides in assets/art/ai_generated/.
 
 Checks file names, frame dimensions, RGBA mode and transparency against the
-current code-generated fallback art. Boss portraits are square RGBA images
+current code-generated fallback art. Character portraits (bosses and the four
+playable heroes) and exclusive weapon illustrations are square RGBA images
 (>=256x256) and may keep an opaque illustration background. Never modifies
 any file.
 
@@ -28,10 +29,21 @@ def resolve_fallback(key: Path) -> Path | None:
     parts = key.parts
     if len(parts) == 2 and parts[0] == "vfx":
         return ART / "vfx" / key.name if (ART / "vfx" / key.name).exists() else None
+    if len(parts) == 2 and parts[0] == "weapons":
+        # 专属兵器图谱：原 64x64 像素图标仅作无 AI 图时的回退，不要求同尺寸。
+        icon = ART / "ui" / "weapon_icons" / f"{parts[1]}.png"
+        return icon if icon.exists() else None
     if parts == ("ui", "menu_backdrop"):
         return ART / "ui" / "menu_backdrop@4x.png"
     if len(parts) == 3 and parts[0] == "characters" and parts[2] == "portrait":
-        return ART / "characters" / parts[1] / "portrait.png"
+        # 六位 Boss 有专门的回退半身像；四名可操作侠客（含夜枭的 night_owl）回退到
+        # 各自的 idle_0 像素帧；只有敌人帧的 characters/assassin 不会被误认为侠客立绘。
+        folder = ART / "characters" / parts[1]
+        legacy = folder / "portrait.png"
+        if legacy.exists():
+            return legacy
+        idle = folder / "frames" / "idle_0.png"
+        return idle if idle.exists() else None
     if len(parts) == 3 and parts[0] == "characters":
         return ART / "characters" / parts[1] / "frames" / f"{parts[2]}.png"
     if len(parts) == 3 and parts[0] == "environment":
@@ -69,11 +81,19 @@ def validate(path: Path) -> tuple[list[str], list[str]]:
             elif len(key.parts) == 3 and key.parts[0] == "characters" and key.parts[2] == "portrait":
                 w, h = im.size
                 if w != h or w < 256:
-                    errors.append(f"{rel}: Boss 立绘需为边长不小于 256 的正方形（当前 {w}x{h}）")
+                    errors.append(f"{rel}: 角色立绘需为边长不小于 256 的正方形（当前 {w}x{h}）")
                 elif im.mode != "RGBA":
-                    errors.append(f"{rel}: Boss 立绘需为 RGBA（当前 {im.mode}）")
+                    errors.append(f"{rel}: 角色立绘需为 RGBA（当前 {im.mode}）")
                 else:
                     notes.append(f"{rel}: {w}x{h}（AI 立绘，允许不透明背景）")
+            elif len(key.parts) == 2 and key.parts[0] == "weapons":
+                w, h = im.size
+                if w != h or w < 256:
+                    errors.append(f"{rel}: 专属兵器图谱需为边长不小于 256 的正方形（当前 {w}x{h}）")
+                elif im.mode != "RGBA":
+                    errors.append(f"{rel}: 专属兵器图谱需为 RGBA（当前 {im.mode}）")
+                else:
+                    notes.append(f"{rel}: {w}x{h}（专属兵器图谱，允许不透明背景）")
             else:
                 if im.size != ref:
                     errors.append(f"{rel}: 尺寸应为 {ref[0]}x{ref[1]}，当前 {im.size[0]}x{im.size[1]}")

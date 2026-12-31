@@ -1,6 +1,6 @@
 # 《孤刃长夜》设计文档
 
-> 适用版本：Godot 4.8，本地最新版（12 分钟长局、20 兵器 / 10 心法、两关共六位数据驱动 Boss（AI 半身立绘 + 代码像素动画帧）、精英与磁铁、局外成长、纯代码音频）。
+> 适用版本：Godot 4.8，本地最新版（12 分钟长局、20 兵器 / 10 心法、两关共六位数据驱动 Boss（AI 半身立绘 + 代码像素动画帧）、四名可操作侠客（侠客录 AI 半身立绘 + 专属兵器图谱 + 代码像素行走帧）、AI 主菜单背景、精英与磁铁、局外成长、纯代码音频）。
 > 数值来源：`scripts/game/game_data.gd`、`player.gd`、`game.gd`、`enemy.gd`、`pickup.gd`、`scripts/autoload/meta_progression.gd`。改数值请直接改这些文件并同步 `tests/test_progression_fusion.gd` 与本文档。网页版站点是较早发布的版本（发布记录见 `docs/WEB_DEPLOY.md`）。
 
 ## 1. 一局怎么走
@@ -152,6 +152,8 @@
 
 **本地未发布扩展**：另有两名侠客——**铁山客 `hammerer`**（气血 170 / 移速 124 / 初始兵器 `war_hammer` 镇岳锤，可合成 `earth_breaker` 裂地崩山锤；高血高伤低攻速）与 **夜枭 `assassin`**（气血 68 / 移速 178 / 攻速 ×1.32 / 暴击 +12% / 初始兵器 `twin_fangs` 追魂双匕，可合成 `phantom_reapers` 无常双刃；高机动低血量）。两人解锁条件为灵钱 + 指定招募令或通关成就（`unlock_item = iron_edict / wraith_mask`，`unlock_achievement = clear_bamboo / clear_iron_foundry`）；旧信物 id 保持不变以兼容存档。第二关 **赤炉机坊 `iron_foundry`** 在通关竹影血夜（成就 `clear_bamboo`）后开放，主题 `foundry`，场景使用 `scripts/game/arena_ground.gd` 的 `foundry` 分支与赛博配乐 `cyborg_stage`。 两名新侠客均使用独立 32×32 像素帧（`assets/art/characters/hammerer/frames` 与 `assets/art/characters/night_owl/frames`，各 idle×2 + walk×4，`art_key` 分别为 `characters/hammerer` / `characters/night_owl`），不再复用旧侠客立绘或 `tint` 换色；帧由 `tools/art/generate_new_roster_art.py` 逐像素生成（无水印）。
 
+**侠客美术（2026-12-31 AI 立绘与专属兵器图谱）**：四名可操作侠客在侠客录中各有一张 **512×512 RGBA AI 半身立绘**（`assets/art/ai_generated/characters/<art_key>/portrait.png`，`art_key` 依次为 `swordsman` / `blade_dancer` / `hammerer` / `night_owl`，夜枭用 `night_owl` 而非角色 id `assassin`）和一张 **512×512 RGBA 专属兵器图谱**（`assets/art/ai_generated/weapons/moon_slash|peach_boomerang|war_hammer|twin_fangs.png`，覆盖键 `weapons/<start_weapon>`）。`_build_portrait_content` 优先显示 AI 立绘（`PortraitArt`，STRETCH_KEEP_ASPECT_COVERED，未拥有整体 0.65 暗化），否则回退到 `frames/idle_0.png` 的 32×32 像素帧，再否则回退到字形底板。卡片底部新增 `WeaponShowcase`（48×48 图谱缩略图 `WeaponArt` + 「专属兵器」小标与 17px 武器名），没有图谱时回退 `assets/art/ui/weapon_icons/<id>.png` 64px 图标；侠客录面板由 1025×655 调整为 **1065×633 @ (107,43)**（`info` 间距 5→2、卡片组间距 10→8），仍保持 1280×720 内无溢出。局内 HUD 的 64px 兵器图标与角色行走动画不使用立绘 / 图谱。主菜单背景优先读取 `assets/art/ai_generated/ui/menu_backdrop.png`（1920×1080 AI 月夜竹林，原 1280×720 像素图保留回退）。
+
 ### 6.1.1 招募令石碑与迷你地图
 
 - **石碑**：`STAGES[id].tomb_name / tomb_pos / relic` 配置。竹影血夜「镇岳石碑」位于 `(-1880,1720)`（距出生点约 2548），赤炉机坊「无相石碑」位于 `(1840,-1760)`（约 2574）；`Obstacle.kind = "stele"`（`scripts/game/obstacle.gd`，实体、可破坏、160 气血、radius 30，`_draw_stele` 随主题绘青石 / 金属碑体、须弥座、发光剑纹 / 电路与裂纹）。`game._spawn_stage_stele()` 在 `_build_world` 注册；`arena_ground.gd` 的 `_near_tomb` 在碑周围 120 内不放置箱桶 / 山石 / 小屋。
@@ -176,7 +178,7 @@
 
 - 主菜单按钮（左栏 `MenuButtons`，y=456 起）：首行「踏入长夜」通栏，下方两列网格依次为「修行阁」「侠客录」、「江湖状态」「关卡选择」、「成就信物」「江湖设置」，最后一行「退出江湖」。主菜单主体不再平铺战绩卡，标题 / 按钮 / 底部提示保持 1280×720 内不重叠。
 - **江湖状态**（`StatusOverlay` / `StatusPanel`）：点击「江湖状态」打开居中浮层（`_open_status()` → `_rebuild_status()`），九宫格 3×3 数据卡（每格 276×62）：魂火、持有金币、当前关卡、最长存活、最高斩敌、出征次数、通关次数、通关率、侠客收集；下方信息条显示「当前侠客 · 当前绝学」及已集招募令 / 已达成成就进度。`_refresh_menu_stats()` 会同时刷新 `_stat_values` 供状态浮层使用；空档时通关率显示「—」，其余为 0 / 默认侠客 / 默认关卡。ESC 或「返回」关闭并恢复主菜单焦点到「江湖状态」。
-- 修行阁 / 侠客录以全屏面板叠在菜单上，ESC 返回并自动保存；焦点在面板内循环，`W/S` 或方向键与鼠标都可操作；修行阁里购买 / 装备 / 淬炼后若灵钱不足会显示提示条而非静默失败。详情见 `scripts/menus/main_menu/main_menu.gd`。
+- 修行阁 / 侠客录以全屏面板叠在菜单上，ESC 返回并自动保存；焦点在面板内循环，`W/S` 或方向键与鼠标都可操作；修行阁里购买 / 装备 / 淬炼后若灵钱不足会显示提示条而非静默失败。侠客录卡片显示 AI 半身立绘与专属兵器图谱（原像素帧 / 64px 图标保留回退），实现见 `scripts/menus/main_menu/main_menu.gd` 的 `_build_portrait_content` 和 `_build_roster_card`。
 - 设置（音量 / 音乐 / 音效 / 全屏等）写入 `user://mingyue_settings.cfg`（`MINGYUE_SETTINGS_PATH` 可隔离），与存档分离。`AudioUI` 在 `AudioDirector` 总线变化时同步滑块。
 
 ## 7. 音频（纯代码合成）
@@ -213,7 +215,7 @@
 
 ## 10. 测试覆盖与已知边界
 
-已通过（Godot 4.8.stable；初版 Windows，2026-12-31 平衡性调整后无窗口与真实窗口流程在 macOS 重跑）：
+已通过（Godot 4.8.stable；初版 Windows，2026-12-31 平衡性调整后无窗口与真实窗口流程在 macOS 重跑；同日侠客 AI 立绘 / 专属兵器图谱 / 主菜单 AI 背景与侠客录改版后再次回归）：
 
 - `tests/test_progression_fusion.gd`：47 PASS / 0 FAIL。覆盖五段阶段 / 雾起 / 血潮 / 精英 / Boss 时间点、经验四次曲线严格递增、门槛与真实 `add_xp` 升级曲线、境界淬体、移速成长（踏月步 5% / 每重 +0.3%）、青竹剑阵每重 +1 剑、20 兵器 / 10 心法的种类与唯一合成映射、幸运 5 / 45 / 65 的合成率、材料齐备时合成牌出现与权重倾向、破境馈赠必出合成牌或高阶牌、心法权重、精英与 Boss 参数、六位 Boss 数据驱动招式（≥5 招 / 各自处决技 / 独立帧集）与 20 图标 / 31 卡图 / 绯月剑姬 / 磁铁资源存在。
 - `tests/test_stele_minimap.gd`：45 PASS / 0 FAIL，退出码 0。
@@ -221,9 +223,10 @@
 - `tests/test_meta_progression.gd`：49 PASS / 0 FAIL。覆盖灵钱累计、`record_run` 幂等 / 多局累计（旧预期 160 已按灵钱语义更新）、三档大招购买 / 装备 / 淬炼费用 / 4 级上限、角色解锁 / 切换、存档往返与旧档回退。
 - `tests/test_audio_director.gd`：`failures=0`；46 个 SFX 全注册、池容量 4 / 50ms、随机 ±10%、6 轨对齐与循环、Boss 淡入 / 击杀回落、duck -6 dB 与多重 token 恢复。
 - `tests/test_audio_integration.gd`：64 PASS / 0 FAIL，真实 `game.tscn` 上的脚步 / 攻击 / 大招压低 / 对话压低 / Boss 层与狂暴 / 击杀后恢复。
-- `tests/sim_full_run.gd`（seed 1，2026-12-31 难度曲线重做后）：`elapsed=720.02`、`kills=8597`、`level=42`、`coins=549`（调整前 5413，约 −90%）、`COINS_PERSISTED=true`、`SIM_EXIT=0`；阵容示例 `{moon_eclipse:1, money_storm:1, thunder_seal:5, pear_storm:1, bamboo_swords:3, gourd_venom:4}`、心法 `{swift_blade:3, gilded_luck:3, keen_eye:3, iron_robe:1, breath:2, light_step:2}`。
+- `tests/sim_full_run.gd`（seed 1，2026-12-31 侠客 AI 美术更新后重跑；无对局逻辑改动，结果与上一轮逐项一致）：`bamboo_night / swordsman` 阵亡 `elapsed=274.17`、`kills=1618`、`coins=78`、`level=22`、`hurt_by=enemy_shot`（`SIM_EXIT=1`）；`iron_foundry / assassin` 通关 `elapsed=720.02`、`kills=8191`、`coins=503`、`level=41`；`iron_foundry / blade_dancer` 通关 `elapsed=720.02`、`kills=8137`、`coins=444`、`level=42`；`iron_foundry / hammerer` 通关 `elapsed=720.02`、`kills=10223`、`coins=649`、`level=43`。四组均 `COINS_PERSISTED=true`。
 - `tests/gui_smoke.gd`：`FLOW_FAILURES=0`，退出码 0（设置自动保存、开始、暂停、升级选牌与属性变化、暂停重开、失败 / 胜利结算、再战、返回菜单与累计）。
-- `tests/menu_meta_flow.gd`：218 PASS / 0 FAIL，退出码 0（主菜单不含旧战绩卡 / 江湖状态浮层数据与焦点 / 修行阁 / 侠客录 / 焦点圈定 / 设置兼容 / 版式 / 存读档；1280×720 真实窗口，15 张截图）。
+- `tests/test_roster_art.gd`：38 PASS / 0 FAIL，退出码 0（四名侠客 AI 半身立绘与专属兵器图谱加载、方形 ≥256；原 idle_0 帧与 64px 兵器图标回退仍可用）。
+- `tests/menu_meta_flow.gd`：236 PASS / 0 FAIL，退出码 0（主菜单 AI 背景覆盖 / 不含旧战绩卡 / 江湖状态浮层数据与焦点 / 修行阁 / 侠客录四张卡显示 AI 立绘与专属兵器图谱 / 回退路径 / 焦点圈定 / 设置兼容 / 版式 / 存读档；1280×720 真实窗口，15 张截图）。
 - `tests/test_touch_adaptation.gd`：触屏模式 63 PASS / 0 FAIL、桌面模式 37 PASS / 0 FAIL，退出码 0（触屏检测、提示切换、虚拟摇杆注入、多点触控、大招 / 心绪 / 暂歇 / 对话按钮、升级与暂停浮层提示、不与 HUD 重叠、桌面忽略触屏输入）。
 - `tests/visual_capture.gd`：8 张 1280×720 实际渲染截图；人工查看无溢出。
 - 冷启动主菜单：`--headless --quit-after 120` 退出码 0，无 ERROR / WARNING。
@@ -231,8 +234,8 @@
 **已知边界（如实记录）**：
 
 1. **机器人不代表真人**：`sim_full_run.gd` 使用固定折线走位、不会主动识别并走出 Boss 地面预警；只回归默认种子 1，可用 `MINGYUE_STAGE` / `MINGYUE_CHARACTER` 指定关卡与角色（仅测试内存，不写回存档）。12 分钟难度、升级速率、合成节奏与 Boss 预警目前是「公式 + 自动化断言 + 单种子/多角色自动化验证」层面的可信，**仍缺真人试玩与多种子统计**。真人试玩后优先微调 `xp_needed`、`_spawn_interval` / `_spawn_wave`、`enemy` 缩放与灵钱价格。
-2. **角色与 Boss 美术**：绯月剑姬 / 铁山客 / 夜枭已有独立 6 帧；六位 Boss 各有 32 帧（idle / dash / slash / spin / cast / slam / hit / death，72×88）代码像素画 + **512×512 AI 半身立绘**（原 288×248 保留回退），已具备受击 / 死亡动画、蓄力同色光晕、冲锋残影与出场提示卡；但动画帧本体仍为代码像素画，招式仍共用动作帧，没有逐招专属动作、八向行走动画或皮肤；精英「血刃舞姬」与可选角色共用帧集（精英靠放大、暗色调制与名字区分）；`assets/art/characters/boss/` 为旧版 4 帧素材，已不被配置引用。
-3. **美术精度**：动画帧、场景、特效、20 图标 / 31 卡图（卡图 256×128、图标 64×64、Boss 72×88 × 32 帧 / 位）仍为 Pillow 代码生成的像素画；六位 Boss 的 512×512 半身立绘已由 AI 生图模型（`minimax-image-h3`，2048×2048 原图缩至目标尺寸）替换到 `assets/art/ai_generated/characters/<kind>/portrait.png`。AI 覆盖协议覆盖角色（含立绘） / 弹道 / 拾取物 / 特效 / 菜单背景 / 应用图标；升级卡与图标需直接换同名 PNG，见 `docs/ART_PIPELINE_AI_HANDOFF.md`。
+2. **角色与 Boss 美术**：四名侠客各有独立 6 帧 32×32 像素行走帧与 **512×512 AI 半身立绘**、**512×512 专属兵器图谱**（侠客录展示，原像素帧 / 64px 图标保留回退）；六位 Boss 各有 32 帧（idle / dash / slash / spin / cast / slam / hit / death，72×88）代码像素画 + **512×512 AI 半身立绘**（原 288×248 保留回退），已具备受击 / 死亡动画、蓄力同色光晕、冲锋残影与出场提示卡；但动画帧本体仍为代码像素画，Boss 招式仍共用动作帧，没有逐招专属动作、八向行走动画或皮肤；精英「血刃舞姬」与可选角色共用帧集（精英靠放大、暗色调制与名字区分）；`assets/art/characters/boss/` 为旧版 4 帧素材，已不被配置引用。
+3. **美术精度**：动画帧、场景、特效、局内 20 枚 64×64 兵器图标 / 31 张 256×128 升级卡插画（以及 Boss 72×88 × 32 帧 / 位）仍为 Pillow 代码生成的像素画；6 位 Boss 与 4 名侠客的 512×512 半身立绘、4 张 512×512 专属兵器图谱与 1 张 1920×1080 主菜单背景已由 AI 生图模型（`minimax-image-h3`，2048×2048 原图缩至目标尺寸，无水印）覆盖到 `assets/art/ai_generated/`。AI 覆盖协议覆盖角色（含 Boss / 侠客立绘） / 专属兵器图谱 `weapons/<id>` / 弹道 / 拾取物 / 特效 / 菜单背景 / 应用图标；升级卡与局内 64px 图标需直接换同名 PNG，见 `docs/ART_PIPELINE_AI_HANDOFF.md`。
 4. **音频**：46 音效 + 6 层配乐全运行时合成，无配音 / 人声 / 外录音乐；冷启动与桌面实测通过，但未在多声道 / 不同采样率设备上做硬件兼容矩阵。音频测试与视觉采集脚本退出时可能出现引擎 `ObjectDB instances were leaked at exit` 警告（SceneTree 生命周期遗留，退出码 0）；`gui_smoke` 与冷启动无该警告。
 5. **输入与平台**：键鼠已实测；网页版触屏适配已实现并在 Chromium 手机模拟（390×844 竖屏 / 844×390 横屏 / 多点触控）与桌面（1908×934）实测通过；原生 Android / iOS 工程未构建、真机未测；手柄轴向映射在 `project.godot` 保留但未测试；无键位重绑定 / 分辨率缩放 UI，未适配刘海 / 灵动岛等安全区；逻辑分辨率 1280×720。
 6. **发布物**：本轮在本地重新导出了 Web 版（`build/web/`，含触屏适配）并用 Chromium 验证；**未上传线上站点**，线上仍是旧版本；桌面发行包未重新打包；仓库内 `addons/maaack*` 模板插件、备用 `opening.tscn` / `options_menu` / `windows` 仍保留但主流程不直接使用。
@@ -242,6 +245,6 @@
 ## 11. 后续建议（按投入回报排序）
 
 1. **真人试玩 + 多随机种子机器统计**：记录不同构筑的通关率、到达 Boss 等级、后期存活曲线，再调 `GameData` / `game.gd` 的曲线常量；可把模拟机器人升级为「会躲预警 / 优先吃磁吸符」的启发式，并运行 10–20 个种子。
-2. **美术升级**：按 `docs/ART_PIPELINE_AI_HANDOFF.md` 统一画风；六位 Boss 半身立绘已接入 AI 图，下一步优先替换主菜单背景、主角 6 帧、普通敌人与 Boss 动作帧，随后替换 31 张卡图与 20 图标。确保每套一起换，避免像素 / 手绘混用。
+2. **美术升级**：按 `docs/ART_PIPELINE_AI_HANDOFF.md` 统一画风；六位 Boss 与四名侠客半身立绘、四张专属兵器图谱与主菜单背景已接入 AI 图；下一步优先替换主角 6 帧、普通敌人与 Boss 动作帧，随后替换 31 张卡图与局内 20 枚 64px 图标。确保每套一起换，避免像素 / 手绘混用。
 3. **内容扩展**：新增第 3 位侠客（可用现有 `GameData.CHARACTERS` 与 `characters/` 帧集结构）、更多基础兵器 / 心法 / 神兵（复制 WEAPON_ORDER、PASSIVES、卡图与图标），以及更多敌人种类 / 地图 / 事件。
 4. **发布回归**：重建 Web 导出并更新 `docs/WEB_DEPLOY.md` 流程与线上站点；补做手柄、不同分辨率、音频设备与长时稳定性回归。

@@ -2,7 +2,7 @@
 
 本文档写给“后续接入生图模型 / 人工美术”的使用者与 Agent。目标：**不改游戏逻辑，只靠放入图片文件，就能把当前代码生成的美术逐项替换为 AI 生成或手绘的高质量素材。**
 
-> 当前状态：角色动画、场景、图标、升级卡插画与特效主要是代码生成的像素美术；`assets/art/ai_generated/` 覆盖读取逻辑已生效，**已接入 6 张 AI Boss 半身立绘**（`characters/boss_guardian|boss_elder|boss_lord|boss_furnace|boss_core|boss_overseer/portrait.png`，512×512 RGBA，允许不透明背景，`minimax-image-h3` 生成 2048×2048 原图后缩至 512×512）。其余帧、卡图、图标与场景仍为 Pillow 代码生成像素画。
+> 当前状态：角色动画帧、场景、图标、升级卡插画与特效仍主要是代码生成的像素美术；`assets/art/ai_generated/` 已接入 **15 张 AI 图**（`minimax-image-h3`，无水印）：6 张 Boss 与 4 名可操作侠客的半身立绘（`characters/<key>/portrait.png`，各 512×512 RGBA，允许不透明背景）、4 张专属兵器图谱（`weapons/<weapon_id>.png`，各 512×512 RGBA，显示在侠客录卡片）与 1 张主菜单背景（`ui/menu_backdrop.png`，1920×1080 RGB，16:9），均由 2048×2048 原图缩至目标尺寸。其余帧、卡图、局内 64px 图标与场景仍为 Pillow 代码生成像素画。
 
 ---
 
@@ -10,10 +10,11 @@
 
 | 优先级 | 资源 | 放置位置 | 是否需要改代码 |
 | :---: | :--- | :--- | :--- |
-| A | 角色、敌人、Boss、弹道、拾取物、地面、场景摆件、特效 | `assets/art/ai_generated/<覆盖键>/<帧文件名>.png` | 不需要 |
-| B | 主菜单 / 开场背景 | `assets/art/ai_generated/ui/menu_backdrop.png` | 不需要 |
+| A | 角色、敌人、Boss、侠客、弹道、拾取物、地面、场景摆件、特效 | `assets/art/ai_generated/<覆盖键>/<帧文件名>.png` | 不需要 |
+| B | 主菜单 / 开场背景 | `assets/art/ai_generated/ui/menu_backdrop.png` | 不需要（已接入 1920×1080 AI 版） |
 | C | 应用图标 | 覆盖根目录 `icon.png`（256×256）；可选同步 `assets/art/ui/` | 不需要 |
-| D | 新增角色、武器、Boss 皮肤、立绘、配音等 | 新文件 + `GameData` / `ArtRegistry` 注册 | 需要 |
+| D | 新增角色、武器种类、Boss 皮肤、配音等 | 新文件 + `GameData` / `ArtRegistry` 注册 | 需要 |
+| E | 侠客录专属兵器图谱（`weapons/<weapon_id>.png`，512×512 RGBA，方形 ≥256） | `assets/art/ai_generated/weapons/<weapon_id>.png` | 不需要（回退为 64px 兵器图标） |
 
 覆盖读取由 `scripts/art/art_registry.gd` 完成：
 
@@ -44,6 +45,8 @@
 | 第四侠客·夜枭 | `characters/night_owl` | `idle_0.png`、`idle_1.png`、`walk_0.png`～`walk_3.png` | 32×32 | 局外解锁角色（260 灵钱 + 无相招募令或通关赤炉机坊）；瘦削、靛蓝鸮耳兜帽、泛青光的双目、银白刘海、扇开的羽披风、双手各一柄弯月双匕、身后向左拖曳的紫尾斗篷；独立帧不复用绯月剑姬，无 tint，`sprite_scale` 0.95。注意角色 id 仍是 `assassin`，但美术目录用 `night_owl`，避免与敌方疾影刺客的 `characters/assassin` 目录冲突 |
 
 > 动画配置的权威来源：`scripts/game/game_data.gd` 的 `ENEMIES`，主角在 `scripts/game/player.gd` 的 `_build_visuals()`。表中是当前值。
+
+**角色半身立绘覆盖键**：`characters/<art_key>/portrait`（放在 `ai_generated/characters/<art_key>/portrait.png`，要求正方形 RGBA 且边长 ≥256，允许不透明背景）。已接入 6 位 Boss（`boss_guardian` / `boss_elder` / `boss_lord` / `boss_furnace` / `boss_core` / `boss_overseer`）与 4 名侠客（`swordsman` / `blade_dancer` / `hammerer` / `night_owl`；夜枭角色 id 是 `assassin`，但 `art_key` 是 `characters/night_owl`）。Boss 提示卡通过 `ArtRegistry.texture("characters/<kind>/portrait", ...)` 读取，原 288×248 代码立绘作回退；侠客录 `_build_portrait_content` 先找 `AI_OVERRIDE_ROOT + art_key + "/portrait.png"`，否则加载 `cfg.frames/idle_0.png`（32×32 像素帧），再否则显示字形底板。**专属兵器图谱覆盖键**：`weapons/<start_weapon>`（已接入 `moon_slash` 明月斩、`peach_boomerang` 桃花飞旋镖、`war_hammer` 镇岳锤、`twin_fangs` 追魂双匕，512×512 RGBA，方形 ≥256，允许不透明背景），`ArtRegistry.texture("weapons/<id>", "res://assets/art/ui/weapon_icons/<id>.png")` 回退到 64px 图标；侠客录卡片在 `WeaponShowcase` 的 `WeaponArt` 48×48 缩略图中读取并配名称文案。局内 HUD 的 64px 兵器图标仍直接读 `assets/art/ui/weapon_icons/<weapon_id>.png`，不受覆盖键影响。
 
 ### 2.2 弹道
 
@@ -96,6 +99,7 @@
   - 主体（圆月、竹林、石灯笼、持刀远行者）放中右侧；左侧保持较暗、较空，方便压字；
   - **不要把“孤刃长夜”标题和按钮画进背景**，它们是代码叠加的独立 UI。
 - 首版背景是 `tools/art/generate_backdrop.py` 用代码生成的像素竹林夜月图，可作构图参考。AI 版可延续“东方武侠 × 月夜竹林”的氛围，但不强制像素风。
+- **已接入**：`assets/art/ai_generated/ui/menu_backdrop.png` 为 1920×1080 RGB AI 月夜竹林背景（`minimax-image-h3` 生成原图缩至 1920×1080）；主菜单 `_build_ui` 通过 `ArtRegistry.texture("ui/menu_backdrop", "res://assets/art/ui/menu_backdrop@4x.png")` 读取，左侧暗角/遮罩与标题、按钮由代码叠加；删除该覆盖 PNG 即回退到原 1280×720 像素背景。
 
 ### 2.7 应用图标（C 类）
 
@@ -107,6 +111,7 @@
 - 兵器图标：`assets/art/ui/weapon_icons/<weapon_id>.png`，64×64 RGBA，共 20 枚（10 基础 + 10 神兵，含本轮新增 `blood_blade`、`blood_river`、`coin_darts`、`money_storm`）。
 - 升级卡插画：`assets/art/ui/card_art/<card_id>.png`，256×128 RGBA，共 31 张（20 兵器 + 10 心法 + `rest`；本轮新增 `blood_blade`、`blood_river`、`coin_darts`、`money_storm`、`gilded_luck`、`soul_siphon`）。
 - 这些 UI 图由 `scripts/game/game.gd` 直接按 `res://assets/art/ui/...` 路径读取，**不经过 `ArtRegistry` 的 AI 覆盖协议**；若改用 AI 生图，直接替换同名 PNG 即可（保持尺寸、透明通道与卡面右侧留给文字的空间）。
+- 侠客录展示的**专属兵器图谱**（`weapons/<weapon_id>` → `ai_generated/weapons/<weapon_id>.png`）是独立的 AI 覆盖键，与上述局内 64px 兵器图标并存：前者为 512×512 大图展示、后者保留为回退和 HUD 图标。
 
 ---
 
@@ -149,7 +154,7 @@
 
 ## 4. 后续接入生图模型的推荐流程
 
-1. **先补最显眼的 3 项**：`ui/menu_backdrop` → `characters/swordsman`（6 帧）→ 主角 / Boss 弹道（见 §2.2）。三位 Boss 与新增弹道、兵器图标、升级卡图目前已是独立素材，但仍是 Pillow 代码生成的像素画；如果改用 AI 生图，应按整套风格一起替换，不要混用两种精度。
+1. **已补上最显眼的展示位**：`ui/menu_backdrop`、六位 Boss 与四名侠客的半身立绘（`characters/<key>/portrait`）、四张专属兵器图谱（`weapons/<weapon_id>`）。下一步优先 `characters/swordsman` 等**动作帧**（6 帧 / 套，32×32）→ 普通敌人与 Boss 动作帧 → 主角 / Boss 弹道（见 §2.2）→ 31 张升级卡插画与 20 枚局内 64px 兵器图标（这两类无覆盖层，需直接换同名 PNG）。同一角色 / 同一套动作应成组替换，避免像素与手绘精度混用；单张立绘或图谱可在保留像素动作的同时作为菜单展示。
 2. 由外部脚本调用生图模型，按本文章节 2 的键名与帧名保存 RGBA PNG 到 `assets/art/ai_generated/...`；多帧模型输出可用 PIL 切帧，透明背景建议先生成纯色底再抠图，最后缩小到目标尺寸（缩小像素图用 `Image.Resampling.NEAREST` 或按套图重采样）。
 3. 运行 `python tools/art/verify_art.py` 检查 `ai_generated/` 下每张图的文件名、尺寸、RGBA 与透明通道；它不会修改文件。
 4. `godot --headless --path . --import`，再运行游戏核对：菜单文字压在背景左侧是否清晰、角色脚底有没有错位、弹道朝向是否正确、血条和升级面板有没有被大图干扰。
@@ -157,11 +162,11 @@
 
 ### 当前实现情况与尚未预留的能力
 
-- 已落地：**20 枚兵器图标**（`assets/art/ui/weapon_icons/<weapon_id>.png`，64×64）与 **31 张升级卡插画**（`assets/art/ui/card_art/<card_id>.png`，256×128，覆盖 20 兵器 + 10 心法 + `rest`）；六套独立 Boss 帧集（`assets/art/characters/boss_guardian|boss_elder|boss_lord|boss_furnace|boss_core|boss_overseer/frames`，各 32 帧 72×88，代码生成）与 **6 张 AI 半身立绘**（同名目录下的 `portrait.png` 位于 `ai_generated/characters/<kind>/`，512×512 RGBA；原 288×248 代码立绘保留作回退）；绯月剑姬 6 帧（`characters/blade_dancer`，32×32）；磁吸符 2 帧（`pickups/magnet`，16×20）；三组扩展弹道帧（`fire_talisman`、`peach_boomerang`、`bamboo_sword`）。
+- 已落地：**20 枚兵器图标**（`assets/art/ui/weapon_icons/<weapon_id>.png`，64×64）与 **31 张升级卡插画**（`assets/art/ui/card_art/<card_id>.png`，256×128，覆盖 20 兵器 + 10 心法 + `rest`）；六套独立 Boss 帧集（`assets/art/characters/boss_guardian|boss_elder|boss_lord|boss_furnace|boss_core|boss_overseer/frames`，各 32 帧 72×88，代码生成）与 **15 张 AI 覆盖图**：6 张 Boss 半身立绘 + 4 张侠客半身立绘（`ai_generated/characters/<kind>/portrait.png`、`ai_generated/characters/swordsman|blade_dancer|hammerer|night_owl/portrait.png`，各 512×512 RGBA；原 288×248 Boss 立绘与英雄 32×32 `frames/idle_0.png` 保留作回退）、4 张专属兵器图谱（`ai_generated/weapons/<weapon_id>.png`，512×512 RGBA，回退为 64px 图标）与 1 张主菜单背景（`ai_generated/ui/menu_backdrop.png`，1920×1080 RGB，回退为原 1280×720 像素图）；四名英雄各有 6 帧 32×32 行走帧（`swordsman` / `blade_dancer` / `hammerer` / `night_owl`）；磁吸符 2 帧（`pickups/magnet`，16×20）；三组扩展弹道帧（`fire_talisman`、`peach_boomerang`、`bamboo_sword`）。
 - 生成脚本分工：基础图标 / 卡图 / Boss 帧 / 扩展弹道由 `tools/art/generate_expansion_art.py` 生成；本轮新增的 4 枚兵器图标、6 张卡图、绯月剑姬 6 帧与磁吸符 2 帧由 `tools/art/generate_meta_art.py` 生成（支持 `--only icons|cards|character|pickups`）。
-- `ArtRegistry` 与 `verify_art.py` 的 AI 覆盖只覆盖 §2 表中的角色 / 弹道 / 拾取物 / 特效 / 菜单背景 / 应用图标；**升级卡插画与兵器图标没有 `ai_generated/` 覆盖层**，要换成 AI 生图需直接替换 `assets/art/ui/weapon_icons` 与 `card_art` 下的同名 PNG（保持尺寸与透明通道），或扩展 `game.gd` 的加载路径。
+- `ArtRegistry` 与 `verify_art.py` 的 AI 覆盖覆盖 §2 表中的角色（含 Boss / 侠客立绘） / 专属兵器图谱 / 弹道 / 拾取物 / 特效 / 菜单背景；**升级卡插画与局内 64px 兵器图标没有 `ai_generated/` 覆盖层**，要换成 AI 生图需直接替换 `assets/art/ui/weapon_icons` 与 `card_art` 下的同名 PNG（保持尺寸与透明通道），或扩展 `game.gd` 的加载路径。侠客录用的专属兵器图谱已由 `weapons/<weapon_id>` 键单独支持。
 - 生图 API 客户端 / 自动任务队列（当前只预留文件协议，不绑定具体模型或厂商）。
-- 对话头像、其他角色的半身立绘（Boss 六人的 AI 半身立绘已落地）、高分辨率手绘版升级卡与图标；目前升级卡为 2× 逻辑分辨率（256×128）的代码像素插画。
+- 对话头像、更多 / NPC 角色的半身立绘（Boss 六人与四名可操作侠客的 AI 半身立绘已落地）、高分辨率手绘版升级卡与局内图标；目前升级卡为 2× 逻辑分辨率（256×128）的代码像素插画。
 - 音频已改为运行时纯代码合成（`scripts/audio/audio_*`），不再从 `assets/audio` 读取外部文件；本交接文档不再负责音频资源规格。
 
 ---
@@ -174,10 +179,10 @@
 | `tools/art/generate_expansion_art.py` | 生成扩展内容：三位独立 Boss 的 4 帧（待机 2 + 施法 2）、16 枚兵器图标、25 张升级卡插画、三组新弹道帧与对照 contact sheets；纯 Python + Pillow，支持 `--only bosses|icons|cards|projectiles|sheets` |
 | `tools/art/generate_meta_art.py` | 生成本轮成长系统素材：绯月剑姬 6 帧、磁吸符 2 帧、4 枚新兵器图标、6 张新卡图；纯 Python + Pillow，支持 `--only icons|cards|character|pickups`（与上一支脚本合计 20 枚图标 / 31 张卡图） |
 | `tools/art/specs/*.json` | 上述规格，可作为重绘或换皮时的像素结构参考 |
-| `tools/art/generate_backdrop.py` | 生成主菜单 / 开场的像素夜月竹林背景与图标（当前已随仓库提供成品） |
+| `tools/art/generate_backdrop.py` | 生成主菜单 / 开场的像素夜月竹林背景与图标（原像素图保留作回退；当前主菜单优先使用 `ai_generated/ui/menu_backdrop.png`） |
 | `tools/art/generate_new_roster_art.py` | 生成铁山客（`hammerer`）与夜枭（`night_owl`）的 32×32 独立角色帧（idle×2 + walk×4）与对照图 `tools/art/preview_new_roster.png`；纯 Python + Pillow（需用打包的 Python 3.12），巨锤 / 光头黑须 / 鸮耳兜帽 / 发光青眼 / 羽披风 / 双匕 / 紫尾斗篷均为逐像素绘制，无水印、无 AI 生图依赖 |
 | `tools/art/generate_vfx.py` | 生成 `vfx/glow.png`、`shadow.png`、`boss_telegraph.png` |
-| `tools/art/verify_art.py` | 校验 `ai_generated/` 覆盖图是否与当前帧规格匹配（不依赖 Godot；`characters/<kind>/portrait` 映射到 `assets/art/characters/<kind>/portrait.png`，立绘允许不透明 RGBA，尺寸 ≥256 且为正方形）；已有 6 张 AI Boss 立绘通过校验，不检查 `ui/weapon_icons` 与 `ui/card_art` |
+| `tools/art/verify_art.py` | 校验 `ai_generated/` 覆盖图是否与当前帧规格匹配（不依赖 Godot）：角色立绘 `characters/<kind>/portrait` 优先回退到 `assets/art/characters/<kind>/portrait.png`（Boss 6 人），否则回退到 `assets/art/characters/<kind>/frames/idle_0.png`（侠客 `swordsman` / `blade_dancer` / `hammerer` / `night_owl`）；立绘均要求 RGBA、正方形 ≥256，允许不透明背景。`weapons/<id>` 回退到 `assets/art/ui/weapon_icons/<id>.png`，要求 RGBA、正方形 ≥256；`ui/menu_backdrop.png` 要求 16:9 且至少 1280×720。现有 **15 个覆盖文件全部通过**；不检查 `ui/weapon_icons` 本身与 `ui/card_art` |
 | `assets/art/**` | 已导入的游戏素材（PNG + Godot `.import`） |
 | `assets/art/ai_generated/README.md` | 覆盖目录的快速提示 |
 

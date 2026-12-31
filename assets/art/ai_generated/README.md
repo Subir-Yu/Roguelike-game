@@ -10,4 +10,11 @@
 
 需要透明的版本请使用 RGBA PNG，并按文档保持原画布尺寸。
 
-当前已接入 6 张 AI Boss 半身立绘：`characters/boss_guardian|boss_elder|boss_lord|boss_furnace|boss_core|boss_overseer/portrait.png`（512×512 RGBA，允许不透明背景，游戏内显示在 88×88 的 Boss 出场提示卡框内）；其余素材继续使用 `assets/art/` 下的代码像素原图。
+当前已接入 15 张 AI 图（均由 `minimax-image-h3` 生成、无水印，2048×2048 原图经 LANCZOS 缩至目标尺寸）：
+
+- **Boss 半身立绘 6 张**：`characters/boss_guardian|boss_elder|boss_lord|boss_furnace|boss_core|boss_overseer/portrait.png`（512×512 RGBA，允许不透明背景，游戏内显示在 88×88 的 Boss 出场提示卡框内；`assets/art/characters/<kind>/portrait.png` 原图保留回退）。
+- **侠客半身立绘 4 张**：`characters/swordsman|blade_dancer|hammerer|night_owl/portrait.png`（512×512 RGBA；夜枭的 `art_key` 是 `characters/night_owl`，不与敌方刺客共用；显示在侠客录 96×96 头像框内，原 `frames/idle_0.png` 保留回退）。
+- **专属兵器图谱 4 张**：`weapons/moon_slash|peach_boomerang|war_hammer|twin_fangs.png`（512×512 RGBA；覆盖键 `weapons/<weapon_id>`，显示在侠客录卡片底部的 `WeaponShowcase` 48×48 缩略图；原 `assets/art/ui/weapon_icons/<id>.png` 64px 图标保留为回退和局内 HUD 图标）。
+- **主菜单背景 1 张**：`ui/menu_backdrop.png`（1920×1080 RGB，16:9；覆盖 `ui/menu_backdrop`，原 `assets/art/ui/menu_backdrop@4x.png` 1280×720 像素图保留回退）。
+
+其余角色动画帧、升级卡插画、局内兵器图标、场景与特效继续使用 `assets/art/` 下的代码像素原图（另有相关的 32×32 行走帧 / 64px 图标回退）。`tools/art/verify_art.py` 会校验以上全部覆盖键与尺寸，规则见 `docs/ART_PIPELINE_AI_HANDOFF.md`。

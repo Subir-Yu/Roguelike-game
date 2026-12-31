@@ -1,6 +1,6 @@
 # 测试与验证说明
 
-工程使用 Godot 4.8（GDScript，GL Compatibility）。初版所有结果均在 **Windows 桌面、Godot 4.8.stable、1280×720** 下取得（2026-12-30）；2026-12-31 平衡性调整后，无窗口测试与整局模拟在 **macOS、Godot 4.8.stable、headless** 下重跑；同日完成 Boss 受击 / 死亡动画 + 半身立绘、对局镜头 1.5× / 每拨 ×1.3 与主菜单「江湖状态」改造后，在 **macOS（Godot 4.8.stable，headless / 真实窗口）** 再次全量回归；同日稍后接入六位 Boss 的 AI 半身立绘（512×512 RGBA）并强化动作表现（蓄力同色光晕 + 冲锋残影）后再次回归（见各节当前结果）。整局模拟与大部分无窗口测试在约 2–4 分钟内完成；全部脚本不依赖第三方测试框架。
+工程使用 Godot 4.8（GDScript，GL Compatibility）。初版所有结果均在 **Windows 桌面、Godot 4.8.stable、1280×720** 下取得（2026-12-30）；2026-12-31 平衡性调整后，无窗口测试与整局模拟在 **macOS、Godot 4.8.stable、headless** 下重跑；同日完成 Boss 受击 / 死亡动画 + 半身立绘、对局镜头 1.5× / 每拨 ×1.3 与主菜单「江湖状态」改造后，在 **macOS（Godot 4.8.stable，headless / 真实窗口）** 再次全量回归；同日稍后接入六位 Boss 的 AI 半身立绘（512×512 RGBA）并强化动作表现（蓄力同色光晕 + 冲锋残影）后再次回归；当日最后一轮接入四名侠客的 AI 半身立绘（512×512 RGBA）、四张 512×512 专属兵器图谱、1920×1080 AI 主菜单背景并改版侠客录卡片（1065×633）后再次全量回归（见各节当前结果）。整局模拟与大部分无窗口测试在约 2–4 分钟内完成；全部脚本不依赖第三方测试框架。
 
 > **重要：先隔离存档再跑测试。** 任何真实对局流程（`_finish_run` → `MetaProgression.record_run`）都会写入存档，GUI 测试还会写音量设置。请始终把 `MINGYUE_SAVE_PATH` / `MINGYUE_SETTINGS_PATH` / `MINGYUE_QA_OUT` 指向一次性临时目录；不要指向 `user://mingyue_progress.cfg`。`gui_smoke.gd` 与 `menu_meta_flow.gd` 在缺少隔离变量时会直接拒绝运行；`sim_full_run.gd` 不会自动拒绝，必须由你传入隔离路径。
 
@@ -21,23 +21,23 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 
 ## 1. 脚本一览与当前结果
 
-| 脚本 | 类型 | 当前结果（2026-12-31 Boss AI 立绘 + 动作强化后重跑） |
+| 脚本 | 类型 | 当前结果（2026-12-31 侠客 AI 立绘 / 专属兵器图谱 / 主菜单 AI 背景与侠客录改版后重跑） |
 | :--- | :--- | :--- |
-| `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **47 PASS / 0 FAIL**，退出码 0（2026-12-31 Boss AI 立绘 + 动作强化后重跑） |
+| `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **47 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_boss_telegraph.gd` | Boss 数据驱动招式 / 地面预警 / 走位躲避，headless | **42 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_stele_minimap.gd` | 石碑 / 招募令 / 迷你地图，headless | **45 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
-| `tests/test_roster_art.gd` | 新侠客专属美术回归（铁山客 / 夜枭），headless | **24 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/test_roster_art.gd` | 侠客专属美术回归（四名侠客 AI 立绘 / 专属兵器图谱 / 像素帧与图标回退），headless | **38 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_meta_progression.gd` | 局外逻辑 + 存档读写，headless | **49 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 单独重跑） |
 | `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_touch_adaptation.gd` | 触屏 / 桌面双模式输入与提示适配，headless | `MINGYUE_TOUCH=1`：**63 PASS / 0 FAIL**；`MINGYUE_TOUCH=0`：**37 PASS / 0 FAIL**；退出码 0（2026-12-31 重跑） |
-| `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | 镜头 1.5× / 每拨 ×1.3 / Boss 动作强化后重跑，4 组 seed 1 并发结果与上次逐项一致：孤刀客·竹影血夜 `victory=false` 274.17s 阵亡 kills=1618 level=22 coins=78（`hurt_by=enemy_shot`，`SIM_EXIT=1`）；夜枭·赤炉机坊 720.02s 通关 kills=8191 / 41 级 / 503 钱；绯月剑姬·赤炉机坊 720.02s 通关 kills=8137 / 42 级 / 444 钱；铁山客·赤炉机坊 720.02s 通关 kills=10223 / 43 级 / 649 钱。均 `COINS_PERSISTED=true` |
+| `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | 侠客 AI 立绘 / 专属兵器图谱 / 主菜单 AI 背景后重跑（无对局逻辑改动），4 组 seed 1 并发结果与上次逐项一致：孤刀客·竹影血夜 `victory=false` 274.17s 阵亡 kills=1618 level=22 coins=78（`hurt_by=enemy_shot`，`SIM_EXIT=1`）；夜枭·赤炉机坊 720.02s 通关 kills=8191 / 41 级 / 503 钱；绯月剑姬·赤炉机坊 720.02s 通关 kills=8137 / 42 级 / 444 钱；铁山客·赤炉机坊 720.02s 通关 kills=10223 / 43 级 / 649 钱。均 `COINS_PERSISTED=true` |
 | `tests/gui_smoke.gd` | 真实窗口鼠标 / 键盘 GUI 流程 | `FLOW_FAILURES=0`，退出码 0，6 张流程截图（2026-12-31 重跑） |
-| `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 江湖状态 / 修行阁 / 侠客录流程 | **218 PASS / 0 FAIL**，退出码 0，15 张截图（2026-12-31 重跑） |
+| `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 江湖状态 / 修行阁 / 侠客录流程 | **236 PASS / 0 FAIL**，退出码 0，15 张截图（2026-12-31 侠客录 AI 美术改版后重跑） |
 | `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/`（2026-12-31 Boss 动作强化后重跑；Boss 出场提示卡已显示 AI 立绘） |
 | `tests/capture_boss_moves.gd` | Boss 招式地面预警真实渲染采集 | 退出码 0，12 张 1280×720 截图 `tests/shots/telegraph_<boss>_<move>.png`（2026-12-31 新增） |
 | `tests/capture_showcase.gd` | README 展示截图采集（可选） | 2026-12-31 重跑退出码 0，输出 `gameplay` / `levelup` / `boss` 3 张到 `MINGYUE_QA_OUT`（含 Boss 出场提示卡；人工查看 `boss` 确认显示 AI 半身立绘） |
-| `tools/art/verify_art.py` | 美术覆盖校验（Python + Pillow） | `6 个覆盖文件通过校验；失败 0`，退出码 0（6 张 512×512 RGBA Boss 半身立绘） |
+| `tools/art/verify_art.py` | 美术覆盖校验（Python + Pillow） | `15 个覆盖文件通过校验；失败 0`，退出码 0（6 张 Boss 512×512 RGBA 立绘 + 4 张侠客立绘 + 4 张专属兵器图谱 + 1 张 1920×1080 主菜单背景） |
 
 ### `test_progression_fusion.gd` —— 成长 / 合成 / 美术回归
 
@@ -50,9 +50,17 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 ### Boss 美术与动作表示（2026-12-31 下半场）
 
 - 六位 Boss 的 `assets/art/ai_generated/characters/<kind>/portrait.png` 为 512×512 RGBA AI 半身立绘（`minimax-image-h3` 生成，原图 2048×2048 后 LANCZOS 缩至 512）；原 `assets/art/characters/<kind>/portrait.png`（288×248）保留为回退。`art_registry.gd` 的 `texture("characters/<kind>/portrait", fallback)` 自动优先使用覆盖图，Boss 出场提示卡与菜单提示卡无需额外改动。
-- `tools/art/verify_art.py` 新增立绘规则：`characters/<kind>/portrait` 映射到 `assets/art/characters/<kind>/portrait.png`，仅要求 RGBA、正方形且边长 ≥256，不要求透明底；实际运行输出 `6 个覆盖文件通过校验；失败 0`。
+- `tools/art/verify_art.py` 新增立绘规则：`characters/<kind>/portrait` 映射到 `assets/art/characters/<kind>/portrait.png`，仅要求 RGBA、正方形且边长 ≥256，不要求透明底；当时运行输出 `6 个覆盖文件通过校验；失败 0`（2026-12-31 收尾轮扩展侠客立绘 / 兵器图谱 / 背景后累计 15 个覆盖文件，见上表）。
 - Boss 蓄力时 `enemy.gd` 的 `_charge_aura` 按该招 `_telegraph_color` 在脚下显示脉动光晕；带冲锋招式的四位 Boss（血衣护法 / 血衣宗主 / 熔炉执法者 / 天工主宰）冲刺阶段每 0.07s 由 `Game.spawn_boss_afterimage` 在 `_fx_root` 生成 z=-1 的动作残影，0.24s 淡出并放大 1.06×。已用临时窗口脚本逐 Boss 验证：6 人蓄力光晕可见（alpha 0.33–0.53）、4 位冲锋 Boss 均生成 3 个残影；截图目视正常（临时脚本不入库）。
 - 全量回归（headless + 真实窗口）在本次改动后重跑，结果见上表。
+
+### 侠客 AI 立绘 / 专属兵器图谱 / 主菜单 AI 背景（2026-12-31 收尾）
+
+- 四名可操作侠客的 `assets/art/ai_generated/characters/{swordsman,blade_dancer,hammerer,night_owl}/portrait.png`（`night_owl` 即玩家 id `assassin` 的 `art_key`）与专属兵器图谱 `assets/art/ai_generated/weapons/{moon_slash,peach_boomerang,war_hammer,twin_fangs}.png` 均为 512×512 RGBA AI 图（`minimax-image-h3` 生成 2048×2048 原图后 LANCZOS 缩小，无水印；原图与提示词不存入仓库，成图按上述路径落盘）。旧 `assets/art/characters/<art_key>/frames/idle_0.png`（32×32）与 `assets/art/ui/weapon_icons/<weapon>.png`（64×64）保留回退，局内 HUD / 行走帧仍用像素图。
+- 主菜单 `scenes/menus/main_menu/main_menu.gd` 的 `Backdrop` 通过 `ArtRegistry.texture("ui/menu_backdrop", "res://assets/art/ui/menu_backdrop@4x.png")` 读取 `assets/art/ai_generated/ui/menu_backdrop.png`（1920×1080 RGB）。侠客录 `_build_portrait_content` 优先显示 AI 立绘（`PortraitArt` TextureRect，STRETCH_KEEP_ASPECT_COVERED，未拥有 0.65 暗化），无覆盖时回退旧 `frames/idle_0.png`；`_build_roster_card` 武器行改为 `WeaponShowcase`（48×48 `WeaponArt` + 「专属兵器」小标与武器名），覆盖键 `weapons/<start_weapon>`，回退 64px 兵器图标。侠客录面板由 1025×655 调整为 **1065×633 @ (107,43)**。
+- `tools/art/verify_art.py` 新增规则并扩展候选遍历：角色立绘 `characters/<folder>/portrait` 先回退 `characters/<folder>/portrait.png`（Boss），否则回退 `characters/<folder>/frames/idle_0.png`（侠客）；`weapons/<id>` 回退 `assets/art/ui/weapon_icons/<id>.png`，要求 RGBA、正方形、≥256；`ui/menu_backdrop.png` 要求 16:9 且宽 ≥1280、高 ≥720。实际运行输出 `15 个覆盖文件通过校验；失败 0`。
+- `tests/menu_meta_flow.gd` 新增主菜单背景覆盖、四名侠客立绘 / 专属兵器图谱的覆盖与节点断言，并保留回退路径用例（缺失 art_key / frames 仍回退）；`tests/test_roster_art.gd` 第 5 节由“夜枭 / 铁山客专属帧”扩展为四名侠客 AI 立绘 / 图谱 + 回退校验。
+- 本轮回归：headless 全部通过（见上表）；真实窗口 `gui_smoke` `FLOW_FAILURES=0`，`menu_meta_flow` **236 PASS / 0 FAIL**。窗口日志中的 `ObjectDB instances were leaked at exit` 仍为已知退出期警告。
 
 ### `test_boss_telegraph.gd` —— Boss 招式与地面预警回归
 
@@ -86,14 +94,14 @@ MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg path/to/Godot --headless --path . --scrip
 
 实例化真实 `scenes/game/game.tscn`；脚本自己把 `MINGYUE_SAVE_PATH` 指向 `user://qa/...` 隔离存档并在结束清掉。覆盖：真实移动触发脚步；20 种兵器（通过合法配置）/ 大招 / 对话 / Boss 出生 / 半血施法 / 狂暴 / 击杀恢复的事件接线；对话压低与关闭恢复；大招持续期间压低与结束恢复；Boss 出现配乐淡入、击杀后回落；测试结束不会把 Boss / 压低 token / 配乐状态留在下一次运行。共 64 项。
 
-### `test_roster_art.gd` —— 新侠客专属美术回归
+### `test_roster_art.gd` —— 侠客专属美术回归
 
 ```bash
 MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg MINGYUE_SETTINGS_PATH=/tmp/qa/settings.cfg \
   path/to/Godot --headless --path . --script tests/test_roster_art.gd
 ```
 
-无窗口校验：`GameData.CHARACTERS` 中 `hammerer.frames/art_key` 指向 `assets/art/characters/hammerer`（`characters/hammerer`），玩家 `assassin`（夜枭）指向 `assets/art/characters/night_owl`（`characters/night_owl`），两者覆盖键与孤刃客、绯月剑姬不同，且配置里不再有 `tint` 复用补丁；两人各 6 张 32×32 透明底帧（idle_0/1、walk_0..3）可加载、像素非空；四名可玩角色 `idle_0` 的像素哈希两两不同；每名新角色的 6 帧像素哈希互不相同（待机呼吸与四向行走确实在变）；夜枭玩家帧不覆盖敌方疾影刺客的 `characters/assassin/frames`；侠客录头像加载路径（`cfg.frames/idle_0.png`）可用。当前 24 项 PASS / 0 FAIL。美术源文件由 `tools/art/generate_new_roster_art.py` 生成（逐像素手绘，不用 AI 生图，因此无水印），对照图见 `tools/art/preview_new_roster.png`。
+无窗口校验：`GameData.CHARACTERS` 中 `hammerer.frames/art_key` 指向 `assets/art/characters/hammerer`（`characters/hammerer`），玩家 `assassin`（夜枭）指向 `assets/art/characters/night_owl`（`characters/night_owl`），两者覆盖键与孤刃客、绯月剑姬不同，且配置里不再有 `tint` 复用补丁；两人各 6 张 32×32 透明底帧（idle_0/1、walk_0..3）可加载、像素非空；四名可玩角色 `idle_0` 的像素哈希两两不同；每名新角色的 6 帧像素哈希互不相同（待机呼吸与四向行走确实在变）；夜枭玩家帧不覆盖敌方疾影刺客的 `characters/assassin/frames`；侠客录头像加载路径（`cfg.frames/idle_0.png`）可用；四名侠客的 AI 半身立绘（`ai_generated/characters/<art_key>/portrait.png`）与专属兵器图谱（`ai_generated/weapons/<start_weapon>.png`）均可由 `ArtRegistry.texture` / `CanvasTexture` 正常加载、为 ≥256 的正方形 RGBA，且原 idle_0 像素帧与 64px 兵器图标回退仍然可用。当前 **38 项 PASS / 0 FAIL**。行走帧源文件由 `tools/art/generate_new_roster_art.py` 生成（逐像素手绘、无水印），对照图见 `tools/art/preview_new_roster.png`；半身立绘与兵器图谱由 `minimax-image-h3` 生成（无水印，见 `assets/art/ai_generated/README.md`）。
 
 ### `test_stele_minimap.gd` —— 招募令石碑 / 迷你地图回归
 
@@ -163,7 +171,7 @@ SIM_EXIT=0
 & $godot --path . --resolution 1280x720 --script tests/menu_meta_flow.gd
 ```
 
-必须提供隔离的 `MINGYUE_SAVE_PATH`；`MINGYUE_SETTINGS_PATH` 与 `MINGYUE_QA_OUT` 用于隔离设置与截图，否则脚本会拒绝或写入 `user://qa`（建议全部显式给）。覆盖：空档主菜单布局与新结构（旧 `RecordRow` / `ProfileRow` 不再存在，标题块与按钮网格不重叠）、打开 **江湖状态** 浮层核对九项空档文案（通关率 `—` 等）与收集进度 1/4、焦点圈定在「返回」、`ESC` 关闭并回到「江湖状态」按钮；注资并写入战绩（魂火 1366 / 金币 80 / 最长存活 73s / 斩敌 57 / 出征 4 / 通关 1）后重开状态浮层核对 9 个数据与 25% 通关率、真实鼠标点击「返回」关闭并回焦；修行阁初始仅孤月斩 / 灵钱不足态、注资后参悟赤霄敕并自动装备、确认扣款 / 按钮文案 / 数值变化、淬炼三条线（扣款 / 升级 / 满级显示）、满级再点无扣款、余额不足提示、侠客录初始锁定态、注资 180 后解锁绯月剑姬并自动切换、返回主菜单后只保留标题与入口（不再平铺战绩卡，也不显示已装备侠客 / 大招）、重载场景与重载 `MetaProgression.load_progress` 后金币 / 已购大招 / 淬炼等级 / 已选侠客 / 当前大招全部保留、重载后再开江湖状态核对金币 320 / 魂火 1366 / 斩敌 57 / 侠客收集 2/4 / 当前关卡，设置兼容（旧配置不崩）、1280×720 版式边界、焦点圈定与 ESC 关闭。共 **218 PASS / 0 FAIL**（2026-12-31 主菜单改造后在 macOS 真实窗口重跑通过，`MENU_FLOW_FAILURES=0`）；15 张截图（`01_menu_fresh`、`02_status_fresh`、`03_study_poor`、`04_study_rich`、`05_study_upgraded`、`06_study_bought`、`07_study_equipped`、`08_study_maxed`、`09_roster_poor`、`10_roster_rich`、`11_roster_unlocked`、`12_menu_after`、`13_menu_reloaded`、`13b_status_reloaded`、`14_study_insufficient_notice`）。`10_roster_rich.png` 的名称已修复为「桃花飞旋镖」。测试须在运行 `godot --headless --path . --import` 导入新 Boss 立绘后执行。
+必须提供隔离的 `MINGYUE_SAVE_PATH`；`MINGYUE_SETTINGS_PATH` 与 `MINGYUE_QA_OUT` 用于隔离设置与截图，否则脚本会拒绝或写入 `user://qa`（建议全部显式给）。覆盖：空档主菜单布局与新结构（旧 `RecordRow` / `ProfileRow` 不再存在，标题块与按钮网格不重叠）、主菜单 `Backdrop` 使用 `ai_generated/ui/menu_backdrop.png`、打开 **江湖状态** 浮层核对九项空档文案（通关率 `—` 等）与收集进度 1/4、焦点圈定在「返回」、`ESC` 关闭并回到「江湖状态」按钮；注资并写入战绩（魂火 1366 / 金币 80 / 最长存活 73s / 斩敌 57 / 出征 4 / 通关 1）后重开状态浮层核对 9 个数据与 25% 通关率、真实鼠标点击「返回」关闭并回焦；修行阁初始仅孤月斩 / 灵钱不足态、注资后参悟赤霄敕并自动装备、确认扣款 / 按钮文案 / 数值变化、淬炼三条线（扣款 / 升级 / 满级显示）、满级再点无扣款、余额不足提示、侠客录初始锁定态（四名侠客卡片均显示 AI 立绘 `PortraitArt` 与 48×48 专属兵器图谱 `WeaponArt`，缺失美术键 / 帧时回退路径仍通过）、注资 180 后解锁绯月剑姬并自动切换（立绘不再暗化）、返回主菜单后只保留标题与入口（不再平铺战绩卡，也不显示已装备侠客 / 大招）、重载场景与重载 `MetaProgression.load_progress` 后金币 / 已购大招 / 淬炼等级 / 已选侠客 / 当前大招全部保留、重载后再开江湖状态核对金币 320 / 魂火 1366 / 斩敌 57 / 侠客收集 2/4 / 当前关卡，设置兼容（旧配置不崩）、1280×720 版式边界、焦点圈定与 ESC 关闭。共 **236 PASS / 0 FAIL**（2026-12-31 侠客 AI 美术与侠客录改版后在 macOS 真实窗口重跑通过，`MENU_FLOW_FAILURES=0`，新版侠客录面板 1065×633 @ (107,43) 在 1280×720 内无溢出）；15 张截图（`01_menu_fresh`、`02_status_fresh`、`03_study_poor`、`04_study_rich`、`05_study_upgraded`、`06_study_bought`、`07_study_equipped`、`08_study_maxed`、`09_roster_poor`、`10_roster_rich`、`11_roster_unlocked`、`12_menu_after`、`13_menu_reloaded`、`13b_status_reloaded`、`14_study_insufficient_notice`）。`10_roster_rich.png` 的名称已修复为「桃花飞旋镖」。测试须在运行 `godot --headless --path . --import` 导入新 AI 立绘 / 兵器图谱 / 背景后执行。
 
 ### `visual_capture.gd` —— 对局视觉采集
 
@@ -192,17 +200,17 @@ HOME=/tmp/mingyue_qa MINGYUE_SETTINGS_PATH=/tmp/mingyue_qa/settings.cfg MINGYUE_
 # 冷启动主菜单 120 帧后退出，检查启动日志无 ERROR / WARNING
 & $godot --path . --headless --quit-after 120
 
-# 仅校验 assets/art/ai_generated 覆盖层；当前无覆盖目录 → 直接退出 0
+# 仅校验 assets/art/ai_generated 覆盖层；当前 15 个覆盖文件全部通过
 python tools/art/verify_art.py
 ```
 
 ## 3. 已知警告与常见坑（不是回归失败）
 
 - **`ObjectDB instances were leaked at exit`**：`test_audio_director`、`test_audio_integration`、`sim_full_run`、`visual_capture`、`menu_meta_flow` 等 `SceneTree` 脚本退出时会出现（本轮：sim 65、menu 12）。来源是脚本 / 采样流 / 节点在引擎退出顺序下的生命周期；均退出码 0。`gui_smoke` 与冷启动主菜单日志无此警告。不要用 grep 到 `WARNING` 就判断测试失败，要看 `AUDIO_TEST_SUMMARY` / `*_FAILURES` / `SIM_EXIT` / 退出码。
-- **时序敏感型用例的偶发失败**：`test_audio_director.gd` 里「55ms spacing passes the 50ms cooldown every time」用真实墙钟 `OS.delay_usec` 检查 50ms 冷却，在 CPU 高负载（与整局模拟 / 窗口测试并发）时偶发 `accepted=52/53` 而失败，单独重跑即 `failures=0`（2026-12-31 本轮并发回归时复现 1 次，单独重跑 2 次均通过）；`menu_meta_flow.gd` 的真实窗口点击同样可能在并发负载下丢焦点，单独重跑得到 `MENU_FLOW_FAILURES=0`、218 项全过。两者都是测试脚手架时序问题，不是游戏逻辑错误。
+- **时序敏感型用例的偶发失败**：`test_audio_director.gd` 里「55ms spacing passes the 50ms cooldown every time」用真实墙钟 `OS.delay_usec` 检查 50ms 冷却，在 CPU 高负载（与整局模拟 / 窗口测试并发）时偶发 `accepted=52/53` 而失败，单独重跑即 `failures=0`（2026-12-31 本轮并发回归时复现 1 次，单独重跑 2 次均通过）；`menu_meta_flow.gd` 的真实窗口点击同样可能在并发负载下丢焦点，单独重跑得到 `MENU_FLOW_FAILURES=0`、236 项全过。两者都是测试脚手架时序问题，不是游戏逻辑错误。
 - **没有 `--headless` 的脚本**：`gui_smoke.gd`、`menu_meta_flow.gd`、`visual_capture.gd`、`capture_showcase.gd` 必须用真实窗口运行；`--headless` 下会报显示 / 渲染相关错误或拿不到截图。无窗口脚本不要传分辨率参数。
 - **存档隔离**：本轮曾因测试在未设置隔离存档的情况下调用 `_finish_run`，把测试战绩写进真实 `user://mingyue_progress.cfg`（已删除该次污染）。现在 `gui_smoke` / `menu_meta_flow` 强制要求隔离变量，`test_audio_integration` / `visual_capture` 自行指向 `user://qa/`；跑 `sim_full_run`、`test_meta_progression` 或自定义脚本时请自行设置 `MINGYUE_SAVE_PATH`。测试结束后可检查 `$env:USERPROFILE\AppData\Roaming\Godot\app_userdata\<项目名>\mingyue_progress.cfg` 未被本轮测试修改。
 - **Windows 控制台编码**：输出含中文日志时若出现乱码，可先执行 `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`；不影响退出码与断言。
-- **截图版本**：`docs/screenshots/` 中的图片由真实窗口采集，2026-12-31 本轮已更新 `main_menu.png`、新增 `status.png`，并刷新 `gameplay.png`、`boss.png`、`levelup.png`、`study.png`、`roster.png`；`tests/shots/` 每次跑会覆盖。`docs/screenshots/roster.png` 取自 `11_roster_unlocked` 的新截图（旧图在 `10_roster_rich` 中有「回」字方块的残影，勿混用）。
+- **截图版本**：`docs/screenshots/` 中的图片由真实窗口采集，2026-12-31 最后一轮侠客 AI 美术更新了 `main_menu.png`、`status.png`、`study.png`（AI 背景叠加）与 `roster.png`（取自新版 `11_roster_unlocked`：四侠客立绘与专属兵器图谱，1065×633 面板）；`gameplay.png`、`boss.png`、`levelup.png` 沿用同日 Boss 美术更新后的版本（当时对局逻辑已与最终版一致）；`tests/shots/` 每次跑会覆盖。
 - **整局模拟时间**：约 2 分钟（Godot 内 `time_scale=3` 推进 720 秒），首次执行不要误以为卡死；日志每 10 秒打印一次进度行。实际耗时取决于机器。
 - **`verify_art.py` 不校验图标 / 卡图**：它只查 `assets/art/ai_generated/` 覆盖键；图标与卡图的完整性由 `tests/test_progression_fusion.gd` 与 `tools/art/generate_*.py` 的计数断言覆盖。
