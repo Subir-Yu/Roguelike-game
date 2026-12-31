@@ -4,7 +4,7 @@ extends SceneTree
 ##   MINGYUE_SAVE_PATH=<tmp>/progress.cfg MINGYUE_SETTINGS_PATH=<tmp>/settings.cfg \
 ##   MINGYUE_QA_OUT=<tmp>/shots godot --path . --resolution 1280x720 --script tests/menu_meta_flow.gd
 ## 覆盖：修行阁（参悟/装备/淬炼/满级/金币不足）、侠客录（解锁/切换/立绘兜底/禁用态）、
-## 焦点圈定与返回、设置兼容、1280x720 版式边界、存档耐用性回读。
+## 江湖状态浮层（九项数据/收集详情）、焦点圈定与返回、设置兼容、1280x720 版式边界、存档耐用性回读。
 
 var menu
 var meta: Node
@@ -130,6 +130,8 @@ func _focus_owner_key() -> String:
 		return "main:study"
 	if fo == _roster_button_ref():
 		return "main:roster"
+	if fo == menu._status_button:
+		return "main:status"
 	if fo == menu._options_button:
 		return "main:options"
 	if fo == menu._start_button:
@@ -225,20 +227,14 @@ func _dump_layout(tag: String) -> void:
 
 func _check_menu_layout(tag: String) -> void:
 	var tb: Control = menu._title_block
-	var rr: Control = menu.find_child("RecordRow", true, false)
-	var pr: Control = menu.find_child("ProfileRow", true, false)
 	var mb: Control = menu.find_child("MenuButtons", true, false)
+	var nav: Control = menu.find_child("NavGrid", true, false)
+	var sb: Control = menu.find_child("StatusButton", true, false)
 	layout_log.clear()
 	_rect_line("title_block", tb)
 	for ch in tb.get_children():
 		if ch is Control:
 			_rect_line("  title_child:%s" % str(ch.get_class()), ch as Control)
-	_rect_line("RecordRow", rr)
-	for ch in rr.get_children():
-		_rect_line("  record_chip", ch as Control)
-	_rect_line("ProfileRow", pr)
-	for ch in pr.get_children():
-		_rect_line("  profile_chip", ch as Control)
 	_rect_line("MenuButtons", mb)
 	for ch in mb.get_children():
 		if ch is GridContainer:
@@ -251,16 +247,17 @@ func _check_menu_layout(tag: String) -> void:
 	_rect_line("footer_credit", footer)
 	var hint = menu.find_child("*", false, false)
 	_dump_layout(tag)
-	_check(rr.get_global_rect().end.y <= pr.get_global_rect().position.y + 0.5, "%s: RecordRow bottom (%0.f) above ProfileRow top (%0.f)" % [tag, rr.get_global_rect().end.y, pr.get_global_rect().position.y])
-	_check(pr.get_global_rect().end.y <= mb.get_global_rect().position.y + 0.5, "%s: ProfileRow bottom (%0.f) above MenuButtons top (%0.f)" % [tag, pr.get_global_rect().end.y, mb.get_global_rect().position.y])
+	_check(menu.find_child("RecordRow", true, false) == null and menu.find_child("ProfileRow", true, false) == null, "%s: old record/profile chips removed from main menu" % tag)
+	_check(sb != null and nav != null and sb.get_parent() == nav, "%s: StatusButton sits inside NavGrid" % tag)
+	_check(tb.get_global_rect().end.y <= mb.get_global_rect().position.y + 0.5, "%s: title block bottom (%0.f) above MenuButtons top (%0.f)" % [tag, tb.get_global_rect().end.y, mb.get_global_rect().position.y])
 	_check(mb.get_global_rect().end.y <= 678.0, "%s: MenuButtons bottom (%0.f) above the bottom divider at y=678" % [tag, mb.get_global_rect().end.y])
 	_check(footer.get_global_rect().end.y <= 720.0, "%s: footer credit bottom (%0.f) inside the screen" % [tag, footer.get_global_rect().end.y])
 	var overlap := false
 	for ch in tb.get_children():
-		if ch is Control and (ch as Control).get_global_rect().intersects(rr.get_global_rect()):
+		if ch is Control and (ch as Control).get_global_rect().intersects(mb.get_global_rect()):
 			overlap = true
-			print("  title child overlaps RecordRow: ", (ch as Control).get_class(), " ", (ch as Control).get_global_rect())
-	_check(not overlap, "%s: title block children do not intersect RecordRow" % tag)
+			print("  title child overlaps MenuButtons: ", (ch as Control).get_class(), " ", (ch as Control).get_global_rect())
+	_check(not overlap, "%s: title block children do not intersect MenuButtons" % tag)
 	_check_bounds(menu, tag)
 
 
@@ -361,22 +358,73 @@ func _run() -> void:
 
 	# ------------------------------------------------------------ fresh profile
 	_check(meta.coins == 0 and meta.get_equipped_ultimate() == "lone_moon" and meta.get_selected_character() == "swordsman", "fresh profile: coins 0, lone_moon equipped, swordsman selected")
-	_check(_chip("coins") == "0", "menu chip 金币 shows 0 (got %s)" % _chip("coins"))
-	_check(_chip("character") == "<no chip>" and _chip("ultimate") == "<no chip>", "main menu no longer shows equipped hero/ultimate chips")
+	_check(_chip("coins") == "<no chip>" and _chip("character") == "<no chip>" and _chip("ultimate") == "<no chip>", "main menu itself keeps no stat chips")
 	await _capture("01_menu_fresh")
 	_check_menu_layout("menu_fresh")
 	_check(_find_button(menu, "修行阁") != null, "修行阁 button exists")
 	_check(_find_button(menu, "侠客录") != null, "侠客录 button exists")
+	_check(_find_button(menu, "江湖状态") != null, "江湖状态 button exists")
 	_check(_find_button(menu, "踏入长夜》") != null and _find_button(menu, "江湖设置") != null and _find_button(menu, "退出江湖") != null, "original start/settings/quit buttons kept")
+
+	# ------------------------------------------------------------ status overlay (fresh profile)
+	await _click_text("江湖状态")
+	await _wait(0.25)
+	_check(menu._status_overlay != null, "status overlay opens from real click on 江湖状态")
+	if menu._status_overlay != null:
+		var sp: Control = menu._status_overlay.find_child("StatusPanel", true, false)
+		_check(sp != null, "status panel exists")
+		if sp != null:
+			var spr := sp.get_global_rect()
+			_check(spr.position.x >= 24.0 and spr.position.y >= 24.0 and spr.end.x <= 1256.0 and spr.end.y <= 696.0, "status panel %s stays inside 1280x720 with margin" % str(spr))
+		_check(_chip("coins") == "0" and _chip("embers") == "0" and _chip("best_time") == "00:00" and _chip("best_kills") == "0", "status fresh chips coin/ember/time/kills (got %s/%s/%s/%s)" % [_chip("coins"), _chip("embers"), _chip("best_time"), _chip("best_kills")])
+		_check(_chip("stage") == GameData.stage_name(meta.get_selected_stage()), "status chip 当前关卡 mirrors selection (got %s)" % _chip("stage"))
+		_check(_chip("total_runs") == str(meta.total_runs) and _chip("victories") == str(meta.victories), "status chips 出征次数/通关次数 mirror meta")
+		_check(_chip("win_rate") == "—", "win rate is — with zero runs (got %s)" % _chip("win_rate"))
+		_check(_chip("characters") == "1 / %d" % GameData.CHARACTER_ORDER.size(), "status chip 侠客收集 shows 1 / total (got %s)" % _chip("characters"))
+		_check(_chip("character") == "<no chip>" and _chip("ultimate") == "<no chip>", "status keeps nine chips only")
+		_check(_focus_owner_key() == "back", "status overlay focuses back (got %s)" % _focus_owner_key())
+		await _capture("02_status_fresh")
+		_check_bounds(menu._status_overlay, "status_fresh")
+		var escaped_st: Array[String] = []
+		for i in range(4):
+			await _press_key(KEY_TAB)
+			await _wait(0.05)
+			var fks := _focus_owner_key()
+			if fks != "back":
+				escaped_st.append("tab=%s" % fks)
+		_check(escaped_st.is_empty(), "status overlay keyboard focus stays on back (escaped: %s)" % ", ".join(escaped_st))
+		await _press_key(KEY_ESCAPE)
+		await _wait(0.15)
+		_check(menu._status_overlay == null, "ESC closes status overlay")
+		_check(_focus_owner_key() == "main:status", "focus returns to 江湖状态 after ESC (got %s)" % _focus_owner_key())
+		_check(_chip("coins") == "<no chip>" and menu._stat_values.is_empty(), "stat chips removed from main menu after closing status")
+		_check(menu._fade_rect.mouse_filter == Control.MOUSE_FILTER_IGNORE and menu._fade_rect.color.a == 0.0, "dim layer restored after closing status")
 
 	# ------------------------------------------------------------ seeded profile chips
 	meta.coins = 80
 	meta.embers = 1366
 	meta.best_time = 73.0
 	meta.best_kills = 57
+	meta.total_runs = 4
+	meta.victories = 1
 	menu._refresh_menu_stats()
-	_check(_chip("embers") == "1366" and _chip("best_time") == "01:13" and _chip("best_kills") == "57", "record chips refresh (ember=%s time=%s kills=%s)" % [_chip("embers"), _chip("best_time"), _chip("best_kills")])
-	_check(_chip("coins") == "80", "coins chip refreshed to 80 (got %s)" % _chip("coins"))
+	_check(_chip("coins") == "<no chip>", "refresh without open status keeps main menu chip-free")
+	await _click_text("江湖状态")
+	await _wait(0.25)
+	_check(menu._status_overlay != null, "status overlay reopens for seeded profile")
+	if menu._status_overlay != null:
+		_check(_chip("embers") == "1366" and _chip("best_time") == "01:13" and _chip("best_kills") == "57", "record chips refresh on open (ember=%s time=%s kills=%s)" % [_chip("embers"), _chip("best_time"), _chip("best_kills")])
+		_check(_chip("coins") == "80", "coins chip shows 80 when status opens (got %s)" % _chip("coins"))
+		_check(_chip("total_runs") == "4" and _chip("victories") == "1" and _chip("win_rate") == "25%", "runs/victories/win rate chips (%s/%s/%s)" % [_chip("total_runs"), _chip("victories"), _chip("win_rate")])
+		# real click on 返回 closes the overlay and restores focus
+		var back_btn: Button = _key_btn("back")
+		_check(back_btn != null, "status overlay has a back button")
+		if back_btn != null:
+			await _click(back_btn)
+			await _wait(0.2)
+		_check(menu._status_overlay == null, "status closes from real click on 返回")
+		_check(_focus_owner_key() == "main:status", "focus returns to 江湖状态 after 返回 (got %s)" % _focus_owner_key())
+		_check(_chip("coins") == "<no chip>", "seeded status close clears chips again")
 
 	# ------------------------------------------------------------ study: poor state
 	await _click_text("修行阁")
@@ -422,7 +470,7 @@ func _run() -> void:
 	_check(menu._study_overlay == null, "ESC closes study overlay")
 	_check(menu._fade_rect.mouse_filter == Control.MOUSE_FILTER_IGNORE and menu._fade_rect.color.a == 0.0, "dim layer restored after closing study")
 	_check(_focus_owner_key() == "main:study", "focus returns to 修行阁 button after ESC (got %s)" % _focus_owner_key())
-	_check(menu._stat_values["coins"].text == "80", "menu coins chip intact after closing (got %s)" % _chip("coins"))
+	_check(_chip("coins") == "<no chip>" and menu._stat_values.is_empty(), "main menu stays chip-free after closing study (got %s)" % _chip("coins"))
 
 	# ------------------------------------------------------------ study: rich state
 	meta.coins = 520
@@ -477,7 +525,7 @@ func _run() -> void:
 	_check(_notice().contains("伤害") and _notice().contains("1/4") and _notice().contains("55"), "upgrade notice mentions 伤害 1/4 55 (got: %s)" % _notice())
 	_check(_key_btn("study:up:lone_moon:damage").text == "升级 110", "next damage upgrade cost doubles to 110 (got %s)" % _key_btn("study:up:lone_moon:damage").text)
 	_check(_focus_owner_key() == "study:up:lone_moon:damage", "focus stays on the same upgrade button after rebuild (got %s)" % _focus_owner_key())
-	_check(_chip("coins") == "465", "menu chip behind overlay updated to 465 (got %s)" % _chip("coins"))
+	_check(_chip("coins") == "<no chip>" and menu._stat_values.is_empty(), "main menu stays chip-free after upgrade (got %s)" % _chip("coins"))
 
 	await _click_btn("study:up:lone_moon:charge")
 	_check(meta.coins == 425 and meta.ultimate_upgrade_level("lone_moon", "charge") == 1, "charge upgrade costs 40 (coins=%d level=%d)" % [meta.coins, meta.ultimate_upgrade_level("lone_moon", "charge")])
@@ -654,7 +702,7 @@ func _run() -> void:
 	_check(meta.has_character("blade_dancer") and meta.get_selected_character() == "blade_dancer", "unlock buys blade_dancer and selects her")
 	_check(meta.coins == 320, "unlock costs 180 (coins=%d)" % meta.coins)
 	_check(_notice().contains("已解锁") and _notice().contains("绯月剑姬") and _notice().contains("180"), "unlock notice (got: %s)" % _notice())
-	_check(_chip("coins") == "320" and _chip("character") == "<no chip>", "menu coins chip updated after unlock, no hero chip (coins=%s)" % _chip("coins"))
+	_check(_chip("coins") == "<no chip>" and _chip("character") == "<no chip>", "main menu keeps no chips after unlock (coins chip=%s)" % _chip("coins"))
 	_check(_key_btn("roster:act:blade_dancer").disabled and _key_btn("roster:act:blade_dancer").text.replace(" ", "") == "当前出战", "blade_dancer CTA becomes 当 前 出 战 disabled")
 	act_sword = _key_btn("roster:act:swordsman")
 	_check(act_sword.disabled == false and act_sword.text.replace(" ", "") == "选择出战", "swordsman CTA becomes enabled 选 择 出 战 (got %s)" % act_sword.text)
@@ -686,7 +734,7 @@ func _run() -> void:
 	_check(menu._roster_overlay == null, "roster closes from real click on 返回")
 	_check(_focus_owner_key() == "main:roster", "focus returns to 侠客录 after 返回 (got %s)" % _focus_owner_key())
 	_check(menu._fade_rect.mouse_filter == Control.MOUSE_FILTER_IGNORE and menu._fade_rect.color.a == 0.0, "dim layer restored after 返回")
-	_check(_chip("coins") == "320" and _chip("character") == "<no chip>" and _chip("ultimate") == "<no chip>", "menu chips after roster: only coins=%s" % _chip("coins"))
+	_check(_chip("coins") == "<no chip>" and _chip("character") == "<no chip>" and _chip("ultimate") == "<no chip>" and menu._stat_values.is_empty(), "main menu stays chip-free after roster (coins chip=%s)" % _chip("coins"))
 	await _capture("12_menu_after")
 	_check_menu_layout("menu_after")
 
@@ -756,9 +804,21 @@ func _run() -> void:
 	menu = current_scene
 	_check(menu != null and menu.has_method("_open_study"), "menu reloads from saved progress")
 	if menu != null and menu.has_method("_open_study"):
-		_check(_chip("coins") == "320" and _chip("character") == "<no chip>" and _chip("ultimate") == "<no chip>", "reloaded menu chips: only coins=%s" % _chip("coins"))
+		_check(_chip("coins") == "<no chip>" and _chip("character") == "<no chip>" and _chip("ultimate") == "<no chip>", "reloaded main menu itself is chip-free")
 		await _capture("13_menu_reloaded")
 		_check_menu_layout("menu_reloaded")
+		await _click_text("江湖状态")
+		await _wait(0.25)
+		if menu._status_overlay != null:
+			_check(_chip("coins") == "320" and _chip("embers") == "1366" and _chip("best_kills") == "57", "reloaded status shows saved coins/embers/kills (%s/%s/%s)" % [_chip("coins"), _chip("embers"), _chip("best_kills")])
+			_check(_chip("characters") == "2 / %d" % GameData.CHARACTER_ORDER.size(), "reloaded status counts unlocked blade_dancer (got %s)" % _chip("characters"))
+			_check(_chip("stage") == GameData.stage_name(meta.get_selected_stage()), "reloaded status shows selected stage (got %s)" % _chip("stage"))
+			await _capture("13b_status_reloaded")
+			await _press_key(KEY_ESCAPE)
+			await _wait(0.15)
+			_check(menu._status_overlay == null and _focus_owner_key() == "main:status", "reloaded status closes with ESC (focus=%s)" % _focus_owner_key())
+		else:
+			_check(false, "reloaded status overlay opens")
 		await _click_text("修行阁")
 		await _wait(0.3)
 		if menu._study_overlay != null:

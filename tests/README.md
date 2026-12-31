@@ -1,6 +1,6 @@
 # 测试与验证说明
 
-工程使用 Godot 4.8（GDScript，GL Compatibility）。初版所有结果均在 **Windows 桌面、Godot 4.8.stable、1280×720** 下取得（2026-12-30）；2026-12-31 平衡性调整后，无窗口测试与整局模拟在 **macOS、Godot 4.8.stable、headless** 下重跑（见各节当前结果）。整局模拟与大部分无窗口测试在约 2–4 分钟内完成；全部脚本不依赖第三方测试框架。
+工程使用 Godot 4.8（GDScript，GL Compatibility）。初版所有结果均在 **Windows 桌面、Godot 4.8.stable、1280×720** 下取得（2026-12-30）；2026-12-31 平衡性调整后，无窗口测试与整局模拟在 **macOS、Godot 4.8.stable、headless** 下重跑；同日完成 Boss 受击 / 死亡动画 + 半身立绘、对局镜头 1.5× / 每拨 ×1.3 与主菜单「江湖状态」改造后，在 **macOS（Godot 4.8.stable，headless / 真实窗口）** 再次全量回归（见各节当前结果）。整局模拟与大部分无窗口测试在约 2–4 分钟内完成；全部脚本不依赖第三方测试框架。
 
 > **重要：先隔离存档再跑测试。** 任何真实对局流程（`_finish_run` → `MetaProgression.record_run`）都会写入存档，GUI 测试还会写音量设置。请始终把 `MINGYUE_SAVE_PATH` / `MINGYUE_SETTINGS_PATH` / `MINGYUE_QA_OUT` 指向一次性临时目录；不要指向 `user://mingyue_progress.cfg`。`gui_smoke.gd` 与 `menu_meta_flow.gd` 在缺少隔离变量时会直接拒绝运行；`sim_full_run.gd` 不会自动拒绝，必须由你传入隔离路径。
 
@@ -31,12 +31,12 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 | `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 重跑） |
 | `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_touch_adaptation.gd` | 触屏 / 桌面双模式输入与提示适配，headless | `MINGYUE_TOUCH=1`：**63 PASS / 0 FAIL**；`MINGYUE_TOUCH=0`：**37 PASS / 0 FAIL**；退出码 0（2026-12-31 重跑） |
-| `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | 4 组 seed 1 结果：孤刀客·竹影血夜 `SIM_EXIT=0` 720.02s 通关 kills=9477 level=44 coins=387；夜枭·赤炉机坊 `SIM_EXIT=0` 通关 8029 kills/43 级/336 钱；绯月剑姬·赤炉机坊 `SIM_EXIT=0` 通关 8830 kills/43 级/364 钱；铁山客·赤炉机坊 `SIM_EXIT=1` 401.27s 阵亡 level=25 coins=88（`hurt_by=enemy_shot`）。均 `COINS_PERSISTED=true` |
+| `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | 镜头 1.5× / 每拨 ×1.3 / Boss 动作改造后，4 组 seed 1 并发结果：孤刀客·竹影血夜 `victory=false` 274.17s 阵亡 kills=1618 level=22 coins=78（`hurt_by=enemy_shot`，`SIM_EXIT=1`）；夜枭·赤炉机坊 720.02s 通关 kills=8191 / 41 级 / 503 钱；绯月剑姬·赤炉机坊 720.02s 通关 kills=8137 / 42 级 / 444 钱；铁山客·赤炉机坊 720.02s 通关 kills=10223 / 43 级 / 649 钱。均 `COINS_PERSISTED=true` |
 | `tests/gui_smoke.gd` | 真实窗口鼠标 / 键盘 GUI 流程 | `FLOW_FAILURES=0`，退出码 0，6 张流程截图（2026-12-31 重跑） |
-| `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 修行阁 / 侠客录流程 | **188 PASS / 0 FAIL**，退出码 0，14 张截图（2026-12-31 重跑） |
-| `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/`（2026-12-31 Boss 改版后重跑） |
+| `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 江湖状态 / 修行阁 / 侠客录流程 | **218 PASS / 0 FAIL**，退出码 0，15 张截图（2026-12-31 主菜单改造后重跑） |
+| `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/`（2026-12-31 镜头 / Boss 动作改造后重跑） |
 | `tests/capture_boss_moves.gd` | Boss 招式地面预警真实渲染采集 | 退出码 0，12 张 1280×720 截图 `tests/shots/telegraph_<boss>_<move>.png`（2026-12-31 新增） |
-| `tests/capture_showcase.gd` | 旧版 README 展示截图采集（可选） | 本轮未重新运行；以 `visual_capture` + `gui_smoke` + `menu_meta_flow` 为最新截图来源 |
+| `tests/capture_showcase.gd` | README 展示截图采集（可选） | 2026-12-31 重跑退出码 0，输出 `gameplay` / `levelup` / `boss` 3 张到 `MINGYUE_QA_OUT`（含 Boss 出场提示卡） |
 | `tools/art/verify_art.py` | 美术覆盖校验（Python + Pillow） | 无 `ai_generated/` 覆盖目录时退出码 0 |
 
 ### `test_progression_fusion.gd` —— 成长 / 合成 / 美术回归
@@ -114,31 +114,31 @@ MINGYUE_TOUCH=0 MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg path/to/Godot --headless 
 & $godot --headless --path . --fixed-fps 60 --script tests/sim_full_run.gd
 ```
 
-**必须**通过 `MINGYUE_SAVE_PATH` 指向临时档（脚本不会替你保护真实存档）；`MINGYUE_SEED` 未设置时使用种子 1；可选 `MINGYUE_STAGE`（`bamboo_night` / `iron_foundry`）与 `MINGYUE_CHARACTER`（`swordsman` / `blade_dancer` / `hammerer` / `assassin`），仅在测试内存中切换关卡与角色，不写存档。以 60 FPS 固定步长 + 3 倍速运行到结算，不渲染。2026-12-31 Boss 数据驱动招式改版后（seed 1，macOS headless，四组并发）结果为：
+**必须**通过 `MINGYUE_SAVE_PATH` 指向临时档（脚本不会替你保护真实存档）；`MINGYUE_SEED` 未设置时使用种子 1；可选 `MINGYUE_STAGE`（`bamboo_night` / `iron_foundry`）与 `MINGYUE_CHARACTER`（`swordsman` / `blade_dancer` / `hammerer` / `assassin`），仅在测试内存中切换关卡与角色，不写存档。以 60 FPS 固定步长 + 3 倍速运行到结算，不渲染。2026-12-31 镜头 1.5× / 每拨 ×1.3 / Boss 受击与死亡动作改造后（seed 1，macOS headless，四组并发）结果为：
 
 ```text
 === bamboo_night / swordsman
-COINS_PERSISTED=true run_coins=387 total_coins=387
-RESULT state=3 victory=true elapsed=720.02 kills=9477 coins=387 level=44 hurt_by=enemy_shot
-SIM_EXIT=0
-
-=== iron_foundry / hammerer
-COINS_PERSISTED=true run_coins=88 total_coins=88
-RESULT state=3 victory=false elapsed=401.27 kills=1991 coins=88 level=25 hurt_by=enemy_shot
+COINS_PERSISTED=true run_coins=78 total_coins=78
+RESULT state=3 victory=false elapsed=274.17 kills=1618 coins=78 level=22 hurt_by=enemy_shot
 SIM_EXIT=1
 
+=== iron_foundry / hammerer
+COINS_PERSISTED=true run_coins=649 total_coins=649
+RESULT state=3 victory=true elapsed=720.02 kills=10223 coins=649 level=43 hurt_by=enemy_shot
+SIM_EXIT=0
+
 === iron_foundry / assassin
-COINS_PERSISTED=true run_coins=336 total_coins=336
-RESULT state=3 victory=true elapsed=720.02 kills=8029 coins=336 level=43 hurt_by=enemy_shot
+COINS_PERSISTED=true run_coins=503 total_coins=503
+RESULT state=3 victory=true elapsed=720.02 kills=8191 coins=503 level=41 hurt_by=enemy_shot
 SIM_EXIT=0
 
 === iron_foundry / blade_dancer
-COINS_PERSISTED=true run_coins=364 total_coins=364
-RESULT state=3 victory=true elapsed=720.02 kills=8830 coins=364 level=43 hurt_by=enemy_shot
+COINS_PERSISTED=true run_coins=444 total_coins=444
+RESULT state=3 victory=true elapsed=720.02 kills=8137 coins=444 level=42 hurt_by=enemy_shot
 SIM_EXIT=0
 ```
 
-此外 `MINGYUE_STAGE=iron_foundry` + 孤刀客（默认）在改版后跑出 `victory=false elapsed=300.82 kills=1427 coins=69 level=22 hurt_by=contact:saber_android`（SIM_EXIT=1）。`hurt_by` 由 `player.last_damage_source` 提供（仅 QA 诊断）：`contact:<kind>`、`dash:<kind>:<move>`、`cone/zone/circle/self:<kind>:<move>`、`enemy_shot` 等。四个角色中三人能通关 12 分钟，铁山客在第 6 分钟被电弧主控的飞弹击杀，说明新 Boss 的弹幕对慢速近战更苛刻——机器人不会躲预警与弹幕，这不算真人平衡结论，但「Boss 改版后 1 个角色组合模拟失败」是已知事实。
+对比：同一批组合在改造前（镜头 2.0× / 每拨未乘 1.3）分别是孤刀客·竹影血夜通关 720.02s/kills 9477/lv44/387 钱、夜枭·赤炉机坊 8029/43/336、绯月剑姬·赤炉机坊 8830/43/364、铁山客·赤炉机坊 401.27s 阵亡 1991/25/88。可见单种子下机器人结果波动很大：镜头缩小后可视范围与节奏改变、每拨 ×1.3 提高压力与经验来源，铁山客由负转胜而孤刀客在 4 分钟被远处弹幕击杀（`hurt_by=enemy_shot`，脚本不会躲弹幕）。`hurt_by` 由 `player.last_damage_source` 提供（仅 QA 诊断）：`contact:<kind>`、`dash:<kind>:<move>`、`cone/zone/circle/self:<kind>:<move>`、`enemy_shot` 等。这不算真人平衡结论；如要据此调难度，应在多个种子 / 角色上做统计后再调 `WAVE_GROUP_MULT`、`CAMERA_ZOOM` 或阶段公式。
 
 脚本在开局记录 `coins_before = MetaProgression.coins`，结束时断言 `MetaProgression.coins == coins_before + game.coins` 并把结果打印为 `COINS_PERSISTED=...`；不一致则退出码非 0。**不要把 `--time_scale` 设得更高来加速**（弹道会穿透目标）。该机器人只会折线风筝，不会躲 Boss 弹幕；一个种子通关只证明流程可完成，不代表真人难度已调好。
 
@@ -156,7 +156,7 @@ SIM_EXIT=0
 & $godot --path . --resolution 1280x720 --script tests/menu_meta_flow.gd
 ```
 
-必须提供隔离的 `MINGYUE_SAVE_PATH`；`MINGYUE_SETTINGS_PATH` 与 `MINGYUE_QA_OUT` 用于隔离设置与截图，否则脚本会拒绝或写入 `user://qa`（建议全部显式给）。覆盖：空档主菜单布局与统计、修行阁初始仅孤月斩 / 灵钱不足态、注资后参悟赤霄敕并自动装备、确认扣款 / 按钮文案 / 数值变化、淬炼三条线（扣款 / 升级 / 满级显示）、满级再点无扣款、余额不足提示、侠客录初始锁定态、注资 180 后解锁绯月剑姬并自动切换、返回主菜单后只保留灵钱（不再显示已装备侠客 / 大招）、重载场景与重载 `MetaProgression.load_progress` 后金币 / 已购大招 / 淬炼等级 / 已选侠客 / 当前大招全部保留、设置兼容（旧配置不崩）、1280×720 版式边界、焦点圈定与 ESC 关闭。共 **188 PASS / 0 FAIL**（2026-12-31 按新大招数值更新断言后在 macOS 真实窗口重跑通过）；14 张截图（`01_menu_fresh`、`03_study_poor`、`04_study_rich`、`05_study_upgraded`、`06_study_bought`、`07_study_equipped`、`08_study_maxed`、`09_roster_poor`、`10_roster_rich`、`11_roster_unlocked`、`12_menu_after`、`13_menu_reloaded`、`14_study_insufficient_notice`）。`10_roster_rich.png` 的名称已修复为「桃花飞旋镖」。
+必须提供隔离的 `MINGYUE_SAVE_PATH`；`MINGYUE_SETTINGS_PATH` 与 `MINGYUE_QA_OUT` 用于隔离设置与截图，否则脚本会拒绝或写入 `user://qa`（建议全部显式给）。覆盖：空档主菜单布局与新结构（旧 `RecordRow` / `ProfileRow` 不再存在，标题块与按钮网格不重叠）、打开 **江湖状态** 浮层核对九项空档文案（通关率 `—` 等）与收集进度 1/4、焦点圈定在「返回」、`ESC` 关闭并回到「江湖状态」按钮；注资并写入战绩（魂火 1366 / 金币 80 / 最长存活 73s / 斩敌 57 / 出征 4 / 通关 1）后重开状态浮层核对 9 个数据与 25% 通关率、真实鼠标点击「返回」关闭并回焦；修行阁初始仅孤月斩 / 灵钱不足态、注资后参悟赤霄敕并自动装备、确认扣款 / 按钮文案 / 数值变化、淬炼三条线（扣款 / 升级 / 满级显示）、满级再点无扣款、余额不足提示、侠客录初始锁定态、注资 180 后解锁绯月剑姬并自动切换、返回主菜单后只保留标题与入口（不再平铺战绩卡，也不显示已装备侠客 / 大招）、重载场景与重载 `MetaProgression.load_progress` 后金币 / 已购大招 / 淬炼等级 / 已选侠客 / 当前大招全部保留、重载后再开江湖状态核对金币 320 / 魂火 1366 / 斩敌 57 / 侠客收集 2/4 / 当前关卡，设置兼容（旧配置不崩）、1280×720 版式边界、焦点圈定与 ESC 关闭。共 **218 PASS / 0 FAIL**（2026-12-31 主菜单改造后在 macOS 真实窗口重跑通过，`MENU_FLOW_FAILURES=0`）；15 张截图（`01_menu_fresh`、`02_status_fresh`、`03_study_poor`、`04_study_rich`、`05_study_upgraded`、`06_study_bought`、`07_study_equipped`、`08_study_maxed`、`09_roster_poor`、`10_roster_rich`、`11_roster_unlocked`、`12_menu_after`、`13_menu_reloaded`、`13b_status_reloaded`、`14_study_insufficient_notice`）。`10_roster_rich.png` 的名称已修复为「桃花飞旋镖」。测试须在运行 `godot --headless --path . --import` 导入新 Boss 立绘后执行。
 
 ### `visual_capture.gd` —— 对局视觉采集
 
@@ -177,7 +177,7 @@ HOME=/tmp/mingyue_qa MINGYUE_SETTINGS_PATH=/tmp/mingyue_qa/settings.cfg MINGYUE_
 
 ### `capture_showcase.gd`（旧展示采集，可选）
 
-旧版用导出的 3 张展示图脚本（输出 `gameplay.png` / `levelup.png` / `boss.png` 到 `MINGYUE_QA_OUT` 或 `user://qa`）。本轮截图已改由 `visual_capture`（对局）+ `gui_smoke`（结算 / 暂停 / 设置）+ `menu_meta_flow`（主菜单 / 修行阁 / 侠客录）采集，未再运行它；保留作快速场景布置参考。
+输出 `gameplay.png` / `levelup.png` / `boss.png` 到 `MINGYUE_QA_OUT` 或 `user://qa`。2026-12-31 改造后已重跑（退出码 0，`SHOWCASE_OK`），用于目视确认 1.5× 镜头下的对局与 Boss 出场提示卡；README 正式展示图以 `visual_capture` + `menu_meta_flow` 采集的版本为准。
 
 ## 2. 冷启动与美术校验
 
@@ -192,10 +192,10 @@ python tools/art/verify_art.py
 ## 3. 已知警告与常见坑（不是回归失败）
 
 - **`ObjectDB instances were leaked at exit`**：`test_audio_director`、`test_audio_integration`、`sim_full_run`、`visual_capture`、`menu_meta_flow` 等 `SceneTree` 脚本退出时会出现（本轮：sim 65、menu 12）。来源是脚本 / 采样流 / 节点在引擎退出顺序下的生命周期；均退出码 0。`gui_smoke` 与冷启动主菜单日志无此警告。不要用 grep 到 `WARNING` 就判断测试失败，要看 `AUDIO_TEST_SUMMARY` / `*_FAILURES` / `SIM_EXIT` / 退出码。
-- **时序敏感型用例的偶发失败**：`test_audio_director.gd` 里「55ms spacing passes the 50ms cooldown every time」用真实墙钟 `OS.delay_usec` 检查 50ms 冷却，在 CPU 高负载（与整局模拟 / 窗口测试并发）时偶发 `accepted=52/53` 而失败，单独重跑即 `failures=0`；`menu_meta_flow.gd` 的真实窗口点击同样可能在并发负载下丢焦点（例如参悟按钮），单独重跑得到 `MENU_FLOW_FAILURES=0`、188 项全过。两者都是测试脚手架时序问题，不是游戏逻辑错误。
+- **时序敏感型用例的偶发失败**：`test_audio_director.gd` 里「55ms spacing passes the 50ms cooldown every time」用真实墙钟 `OS.delay_usec` 检查 50ms 冷却，在 CPU 高负载（与整局模拟 / 窗口测试并发）时偶发 `accepted=52/53` 而失败，单独重跑即 `failures=0`（2026-12-31 本轮并发回归时复现 1 次，单独重跑 2 次均通过）；`menu_meta_flow.gd` 的真实窗口点击同样可能在并发负载下丢焦点，单独重跑得到 `MENU_FLOW_FAILURES=0`、218 项全过。两者都是测试脚手架时序问题，不是游戏逻辑错误。
 - **没有 `--headless` 的脚本**：`gui_smoke.gd`、`menu_meta_flow.gd`、`visual_capture.gd`、`capture_showcase.gd` 必须用真实窗口运行；`--headless` 下会报显示 / 渲染相关错误或拿不到截图。无窗口脚本不要传分辨率参数。
 - **存档隔离**：本轮曾因测试在未设置隔离存档的情况下调用 `_finish_run`，把测试战绩写进真实 `user://mingyue_progress.cfg`（已删除该次污染）。现在 `gui_smoke` / `menu_meta_flow` 强制要求隔离变量，`test_audio_integration` / `visual_capture` 自行指向 `user://qa/`；跑 `sim_full_run`、`test_meta_progression` 或自定义脚本时请自行设置 `MINGYUE_SAVE_PATH`。测试结束后可检查 `$env:USERPROFILE\AppData\Roaming\Godot\app_userdata\<项目名>\mingyue_progress.cfg` 未被本轮测试修改。
 - **Windows 控制台编码**：输出含中文日志时若出现乱码，可先执行 `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`；不影响退出码与断言。
-- **旧截图**：`docs/screenshots/` 中的图片由真实窗口采集并已更新到 2026-12-30 21:21–21:27 版本；`tests/shots/` 每次跑会覆盖。`docs/screenshots/roster.png` 必须是 21:27 之后的重跑图（旧图在 10_roster_rich 中有「回」字方块的残影，勿混用）。
+- **截图版本**：`docs/screenshots/` 中的图片由真实窗口采集，2026-12-31 本轮已更新 `main_menu.png`、新增 `status.png`，并刷新 `gameplay.png`、`boss.png`、`levelup.png`、`study.png`、`roster.png`；`tests/shots/` 每次跑会覆盖。`docs/screenshots/roster.png` 取自 `11_roster_unlocked` 的新截图（旧图在 `10_roster_rich` 中有「回」字方块的残影，勿混用）。
 - **整局模拟时间**：约 2 分钟（Godot 内 `time_scale=3` 推进 720 秒），首次执行不要误以为卡死；日志每 10 秒打印一次进度行。实际耗时取决于机器。
 - **`verify_art.py` 不校验图标 / 卡图**：它只查 `assets/art/ai_generated/` 覆盖键；图标与卡图的完整性由 `tests/test_progression_fusion.gd` 与 `tools/art/generate_*.py` 的计数断言覆盖。

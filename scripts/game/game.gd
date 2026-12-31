@@ -7,8 +7,9 @@ enum State { RUNNING, LEVEL_UP, PAUSED, RESULT, DIALOGUE }
 const VIEW_W := 1280.0
 const VIEW_H := 720.0
 const MAX_ENEMIES := 180
+const WAVE_GROUP_MULT := 1.3
 const MAX_ENEMY_PROJECTILES := 70
-const BOSS_HUD_OFFSET := 330.0
+const BOSS_HUD_OFFSET := 445.0
 const ULT_MAX := 100.0
 const ULT_PASSIVE_GAIN := 0.9
 const ULT_KILL_GAIN := 1.6
@@ -99,6 +100,12 @@ var _hit_flash: float = 0.0
 var _pool_text_cd: float = 0.0
 var _toast_timer: float = 0.0
 var _toast_duration: float = 1.0
+var _boss_intro_timer: float = 0.0
+var _boss_intro_card: PanelContainer
+var _boss_intro_portrait: TextureRect
+var _boss_intro_tag: Label
+var _boss_intro_name: Label
+var _boss_intro_sub: Label
 
 # UI nodes
 var _ui_root: Control
@@ -526,6 +533,7 @@ func _process(delta: float) -> void:
 	_separate_enemies()
 	_prune_lists()
 	_update_toast(delta)
+	_update_boss_intro(delta)
 	_refresh_hud()
 
 	if elapsed >= GameData.RUN_DURATION:
@@ -814,6 +822,8 @@ func _spawn_wave() -> void:
 		"dawn":
 			group = 7 + (1 if elapsed > 695.0 else 0)
 			squad_chance = 0.56
+	# 镜头拉远后一屏可见范围更大：单波怪量同比例上调，保持甚至加强怪潮的压迫感。
+	group = int(ceil(float(group) * WAVE_GROUP_MULT))
 	if pid != "dusk" and rng.randf() < clampf(progress * 0.5, 0.0, 0.45):
 		group += 1
 	if _curse_timer > 0.0:
@@ -825,7 +835,7 @@ func _spawn_wave() -> void:
 		if enemies.size() >= MAX_ENEMIES:
 			break
 		var ang: float = rng.randf_range(0.0, TAU)
-		var radius: float = rng.randf_range(405.0, 465.0)
+		var radius: float = rng.randf_range(510.0, 590.0)
 		var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * radius
 		_spawn_enemy(_pick_enemy_kind(), pos)
 
@@ -854,7 +864,7 @@ func _spawn_squad(group: int) -> void:
 			break
 		var kind: String = str(comp[i % comp.size()])
 		var ang: float = base_ang + TAU * float(i) / float(count) + rng.randf_range(-0.18, 0.18)
-		var radius: float = rng.randf_range(405.0, 465.0)
+		var radius: float = rng.randf_range(510.0, 590.0)
 		var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * radius
 		_spawn_enemy(kind, pos)
 
@@ -902,7 +912,7 @@ func _spawn_elite(kind: String, display: String, hp_mult: float) -> void:
 	if player == null:
 		return
 	var ang: float = rng.randf_range(0.0, TAU)
-	var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * 430.0
+	var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * 560.0
 	# Enemy.setup 的 elite 分支已含 6.5 倍气血与完整视觉放大；这里的 hp_mult
 	# 表示“相对同时段普通怪的总倍率”，所以传入前先除掉那 6.5 倍。
 	var e: Enemy = _spawn_enemy(kind, pos, hp_mult / 6.5, true)
@@ -954,7 +964,7 @@ func _spawn_tide(count: int) -> void:
 		if enemies.size() >= MAX_ENEMIES:
 			break
 		var ang: float = TAU * float(i) / float(count) + rng.randf_range(-0.15, 0.15)
-		var radius: float = rng.randf_range(360.0, 410.0)
+		var radius: float = rng.randf_range(495.0, 555.0)
 		var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * radius
 		_spawn_enemy(_pick_enemy_kind(), pos)
 		spawned += 1
@@ -984,6 +994,36 @@ func _spawn_boss(conf: Dictionary) -> void:
 	spawn_fx("ring", pos + Vector2(0, -16), {"color": ring_color, "radius": 88.0, "duration": 0.8})
 	_shake = maxf(_shake, 0.22)
 	_show_toast("%s 现身！" % boss.display_name, 2.8)
+	_show_boss_intro(boss)
+
+
+## 强敌登场：在左下（触屏在左上）弹出 Boss 半身立绘卡片，数秒后淡出。
+func _show_boss_intro(boss: Enemy) -> void:
+	if _boss_intro_card == null or boss == null or not is_instance_valid(boss):
+		return
+	var portrait_path: String = "res://assets/art/characters/%s/portrait.png" % boss.kind
+	_boss_intro_portrait.texture = ArtRegistry.texture("characters/%s/portrait" % boss.kind, portrait_path)
+	_boss_intro_name.text = boss.display_name
+	if boss.is_final_boss:
+		_boss_intro_tag.text = "最 终 决 战"
+		_boss_intro_tag.add_theme_color_override("font_color", Color("#ff8f73"))
+	else:
+		_boss_intro_tag.text = "强 敌 现 身"
+		_boss_intro_tag.add_theme_color_override("font_color", Color("#ffc46b"))
+	_boss_intro_card.visible = true
+	_boss_intro_card.modulate.a = 1.0
+	_boss_intro_timer = 3.4
+
+
+func _update_boss_intro(delta: float) -> void:
+	if _boss_intro_card == null or not _boss_intro_card.visible:
+		return
+	_boss_intro_timer -= delta
+	if _boss_intro_timer <= 0.0:
+		_boss_intro_card.visible = false
+		_boss_intro_timer = 0.0
+	elif _boss_intro_timer < 0.5:
+		_boss_intro_card.modulate.a = clampf(_boss_intro_timer / 0.5, 0.0, 1.0)
 
 
 func summon_boss_adds(pos: Vector2, is_final: bool) -> void:
@@ -1310,7 +1350,7 @@ func on_enemy_killed(enemy: Enemy) -> void:
 			_spawn_pickup("magnet", enemy.global_position + Vector2(rng.randf_range(-10.0, 10.0), 8.0), {"pop": 66.0})
 		if rng.randf() < minf(HEAL_DROP_CAP, HEAL_DROP_BASE + luck * HEAL_DROP_PER_LUCK):
 			_spawn_pickup("heal", enemy.global_position + Vector2(rng.randf_range(-14.0, 14.0), rng.randf_range(-8.0, 8.0)), {"value": 24.0, "pop": 44.0})
-	enemy.queue_free()
+	enemy.play_death()
 
 
 func _on_boss_killed(boss: Enemy) -> void:
@@ -1881,6 +1921,41 @@ func _build_hud() -> void:
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.visible = false
 	_hud.add_child(_toast_label)
+
+	# ---- Boss 登场半身立绘横幅
+	_boss_intro_card = _panel(_style(Color(0.045, 0.03, 0.035, 0.94), Color(0.78, 0.46, 0.28, 0.92), 8, 8, 8, 2))
+	_boss_intro_card.name = "BossIntroCard"
+	_boss_intro_card.position = Vector2(22, 132) if TouchMode.is_touch() else Vector2(22, 494)
+	_boss_intro_card.size = Vector2(372, 108)
+	_boss_intro_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_intro_card.visible = false
+	_hud.add_child(_boss_intro_card)
+	var intro_row := HBoxContainer.new()
+	intro_row.add_theme_constant_override("separation", 10)
+	intro_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_intro_card.add_child(intro_row)
+	var portrait_frame := PanelContainer.new()
+	portrait_frame.add_theme_stylebox_override("panel", _style(Color(0.1, 0.07, 0.09, 0.95), Color(0.55, 0.36, 0.24, 0.9), 6, 2, 2, 1))
+	portrait_frame.custom_minimum_size = Vector2(88, 88)
+	portrait_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_row.add_child(portrait_frame)
+	_boss_intro_portrait = TextureRect.new()
+	_boss_intro_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_boss_intro_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_boss_intro_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait_frame.add_child(_boss_intro_portrait)
+	var intro_text := VBoxContainer.new()
+	intro_text.add_theme_constant_override("separation", 0)
+	intro_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	intro_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_row.add_child(intro_text)
+	_boss_intro_tag = _label("强 敌 现 身", 15, Color("#ffc46b"), null, 2)
+	intro_text.add_child(_boss_intro_tag)
+	_boss_intro_name = _label("", 27, Color("#ffe4b5"), TITLE_FONT, 3)
+	_boss_intro_name.clip_text = true
+	intro_text.add_child(_boss_intro_name)
+	_boss_intro_sub = _label("红影涨满前，先离开预警圈。", 14, Color("#d7c5ab"), null, 2)
+	intro_text.add_child(_boss_intro_sub)
 
 	# ---- top-right: kill count & coins
 	var kill_panel := _panel(_style(Color(0.035, 0.062, 0.10, 0.86), Color(0.45, 0.35, 0.24, 0.85), 8, 12, 8, 1))

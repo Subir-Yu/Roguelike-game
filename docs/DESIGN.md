@@ -51,7 +51,7 @@
 
 - **五段式阶段**（`GameData.PHASES` / `phase_for(elapsed)`）：暮色初临 0–120s（教学缓冲，只出零散山匪）、血潮渐起 120–360s（爬坡最吃力的阶段）、剑意冲霄 360–600s（神兵成型爽感期）、宗主临世 600–660s（高潮 Boss 战）、血月收命 660–720s（终局压测）。顶部 HUD 与 Boss 条会显示当前阶段名与「距下一事件」倒计时。
 - **出怪间隔**：按阶段分段——暮色 `lerp(0.95, 0.78)`、血潮 `lerp(0.76, 0.44)`、剑意 `lerp(0.46, 0.36)`、宗主 0.33、收命 `lerp(0.30, 0.24)` 秒；Boss 存活时 ×1.06；最终 Boss 已死且 `elapsed >= 720` 时设为 10 秒（停止实质刷怪）。`_update_spawning` 每帧最多补 8 拨；同屏上限 `MAX_ENEMIES = 180`。
-- **单拨数量**：暮色 1 只（70 秒后 35% 概率 +1）；血潮 `2 + floor((elapsed-120)/60)`；剑意 `5 + floor((elapsed-360)/90)`；宗主 7；收命 8（695 秒后 9）。非暮色阶段再按 `clamp(progress×0.5, 0, 0.45)` 概率 +1。每个敌人刷在玩家周围 405–465px 环上。
+- **单拨数量**：暮色 1 只（70 秒后 35% 概率 +1）；血潮 `2 + floor((elapsed-120)/60)`；剑意 `5 + floor((elapsed-360)/90)`；宗主 7；收命 8（695 秒后 9）。非暮色阶段再按 `clamp(progress×0.5, 0, 0.45)` 概率 +1；`_spawn_wave` 最终将每拨人数乘 `WAVE_GROUP_MULT = 1.3`（向上取整），再进入混编小队或普通刷怪。每个敌人刷在玩家周围 405–465px 环上；Boss 生成在玩家右侧 `BOSS_HUD_OFFSET = 445px`（镜头缩小、可见半径变大后仍保证出现在屏幕外，避免贴脸瞬现）；秽气拆物按玩家周围 300–360px 环刷怪。镜头缩放 `GameData.CAMERA_ZOOM = 1.5`（`player.gd` 的 Camera2D），相比旧 2.0 角色 / 敌人占屏缩小约 25%、可见世界面积约 1.78 倍，因此在相同敌人数量下屏幕内更密。
 - **混编小队**：血潮起每拨按概率整队出混编小队（`GameData.SQUADS`）：血潮 `0.28 + 0.12×progress`、剑意 0.42、宗主 0.52、收命 0.60；小队人数 = `min(max(group, 队伍人数), 12)`。队伍模板随阶段解锁：`[bandit,bandit,assassin]`（120–360s）、`[bandit,monk,assassin]`（180–480s）、`[iron_monk,hexer,assassin]`（300–620s）、`[monk,hexer,bandit]`（420–720s）、`[iron_monk,hexer,monk,assassin]`（600s 后）。
 - **敌人种类权重**（`_pick_enemy_kind`）：暮色仅山匪；血潮 `t=clamp((elapsed-120)/240,0,1)`，山匪 `0.68→0.44`、刺客 `0.14→0.28`、武僧 `0.10→0.22`，后半段混入寒符弟子（`t>0.45` 后线性升至 0.18）与少量铁甲护院（`t>0.70` 后升至 0.12）；剑意 / 宗主 / 收命分别为山匪 0.24/0.16/0.14、刺客 0.22/0.22/0.22、武僧 0.16/0.16/0.16、铁甲护院 0.17/0.22/0.22、寒符弟子 0.21/0.24/0.26，归一化抽签。铁甲护院护甲 7（随 `elapsed/420` 抬升，受伤按 `max(伤害×0.25, 伤害-护甲)`）；寒符弟子远程符火 7 伤、命中后移速 ×0.62 持续 2.2 秒。
 - **个体缩放**：阶段系数 `0.90 / 1.08 / 1.0 / 1.12 / 1.25`；普通与精英 `hp_mult=(1+elapsed/84)×hp_scale×phase_mult`、`dmg_mult=(1+elapsed/270)×(1+(phase_mult-1)×0.6)`（精英另乘 6.5 基础气血及 `_spawn_elite` 传入倍率；Boss 见 §4）。普通怪移速另乘 `1 + clamp(elapsed/900, 0, 0.55)`，最多 +55%。
@@ -127,7 +127,7 @@
 | Boss5 电弧主控（06:00） | 3000 / 56 / 19×时间系数，缩放 1.20 | `arc_volley` 扇形电弧弹、`thunder_field` 连锁落雷区、`arc_overload` 自身范围过载、`static_whip` 扇形电鞭、`thunder_strike` 锁定玩家落点的大圆雷击；半血解锁处决技 |
 | Boss6 天工主宰（10:00） | 8400 / 58 / 22×时间系数，缩放 1.40 | `edict_dash` 直线冲锋（420×96，0.46s）、`heaven_cleave` 大扇形斩、`gear_storm` 自身范围、`heaven_fall` 连锁地裂、`golden_wheel` 环射（半血解锁）；半血另有处决技 |
 
-**数据驱动招式与预警**：每个 Boss 的招式定义在 `GameData.ENEMIES[kind].moves`（每位 6 招，含 1 个 `execution_only` 处决技），按 `min_range / max_range` 距离窗口、权重与阶段抽取；同一招连续被选时权重 ×0.25 防复读，`enrage_only` 需狂暴，`execution_only` 仅在半血以下出现。每招都有 0.55–1.0s 前摇与 `Telegraph` 地面预警（`scripts/game/telegraph.gd`），预警与伤害判定共用同一组几何参数：圆 `radius`、扇形 `half_angle + length`、直线 `length + width`、自身范围 `radius`、连锁 `zones` 各段 `center + radius + (wt + delay)`；**填充进度走满才结算**，暂停 / 升级选牌期间不推进。处决技在 `tests/test_boss_telegraph.gd` 有半血前后与伤害时机断言。冲锋类招式在 `_execute_boss_move` 时把冲刺速度设为 `length / dash_time`（`_dash_speed_px`），因此实际位移精确等于预警线长（旧版按 5× 速度移动会冲出线尾，已修）；轨迹仍由 `_move_with_collision` 处理，不能穿实体障碍。六位 Boss 各有 23 帧 72×88 像素动画（idle 4 / dash 4 / slash 3 / spin 4 / cast 4 / slam 4），由 `tools/gen_boss_art.py` 生成；`attack_anims` 将招式 `anim` 映射到对应帧集，旧版 `pattern / cast_anims` 已移除。
+**数据驱动招式与预警**：每个 Boss 的招式定义在 `GameData.ENEMIES[kind].moves`（每位 6 招，含 1 个 `execution_only` 处决技），按 `min_range / max_range` 距离窗口、权重与阶段抽取；同一招连续被选时权重 ×0.25 防复读，`enrage_only` 需狂暴，`execution_only` 仅在半血以下出现。每招都有 0.55–1.0s 前摇与 `Telegraph` 地面预警（`scripts/game/telegraph.gd`），预警与伤害判定共用同一组几何参数：圆 `radius`、扇形 `half_angle + length`、直线 `length + width`、自身范围 `radius`、连锁 `zones` 各段 `center + radius + (wt + delay)`；**填充进度走满才结算**，暂停 / 升级选牌期间不推进。处决技在 `tests/test_boss_telegraph.gd` 有半血前后与伤害时机断言。冲锋类招式在 `_execute_boss_move` 时把冲刺速度设为 `length / dash_time`（`_dash_speed_px`），因此实际位移精确等于预警线长（旧版按 5× 速度移动会冲出线尾，已修）；轨迹仍由 `_move_with_collision` 处理，不能穿实体障碍。六位 Boss 各有 32 帧 72×88 像素动画（idle 4 / dash 4 / slash 3 / spin 4 / cast 4 / slam 4 / hit 3 / death 6）与一张 288×248 半身立绘 `portrait.png`，由 `tools/gen_boss_art.py` 生成；`attack_anims` 将招式 `anim` 映射到对应帧集，旧版 `pattern / cast_anims` 已移除。受击：`Enemy.take_damage` 在存活、Boss、非施法 / 非冲刺且 `_hit_anim_cd <= 0` 时记录 0.2s `_hit_anim_timer`（0.7s 冷却）并播放 `hit`，期间不切回移动动画；死亡：`Game.on_enemy_killed` 调 `Enemy.play_death()`，Boss 播 `death` 0.64s 后由 `_process` 自行 `queue_free`，不再立即释放。Boss 首次生成时调用 `Game._show_boss_intro(boss)`：在左下（兵器栏上方）显示 `BossIntroCard` 3.4s（末 0.5s 淡出），含 `ArtRegistry.texture("characters/<kind>/portrait")`、标签「强敌现身」/「最终决战」、名字与招式口诀提示；不阻塞操作、不改对局状态机。
 
 共同机制：Boss 接触伤害与符弹伤害随出场时间抬升 `1 + clamp(elapsed/600, 0, 1.5)×0.8`（最多 ×2.2）；半血触发一次召唤（普通 Boss 4 只、终局 Boss 5 只；`hp_scale=0.85`）；被击杀后掉 2 个治疗葫芦（各 30）、1 个磁吸符、5 枚天品魂火（合计经验 = `boss.xp_value × 经验倍率 × 1.6`），并按其 `BOSS_SCHEDULE*.coins` 加 6 / 10 / 16 灵钱、6 点大招能量。前摇与出手时播 `boss_cast` 音效；终局 Boss 击杀后提示「撑到天明即可脱身」，不再安排新 Boss，普通怪继续刷新并照常给经验 / 掉落；12:00 时 `final_boss_dead` 为真才触发胜利，否则直接落败。`boss_index` 按 `GameData.stage_boss_schedule(stage_id)` 推进，阶段条同样读取当前关卡的下一名 Boss（旧版误用竹林表导致赤炉机坊显示错误 Boss 名，已修）。同一关卡的三名 Boss 可同场并存（`_bosses` 列表，`_boss` 为最后生成且仍存活者）。终局 Boss 狂暴（`FINAL_BOSS_TIME=660` 起仍存活）：移速与接触伤害 ×1.25、施法冷却 ×0.72、符弹伤害 ×1.25，预警前摇 ×0.86，广播 `boss_enraged` 并切换配乐层增益。
 
@@ -174,7 +174,8 @@
 
 ### 6.3 修行阁与侠客录入口
 
-- 主菜单按钮：「踏入长夜」「修行阁」「侠客录」「江湖设置」「退出江湖」。主菜单卡片只显示魂火、最长存活、最高斩敌、金币（不再展示当前侠客与已装备大招，它们在侠客录 / 修行阁内查看）。
+- 主菜单按钮（左栏 `MenuButtons`，y=456 起）：首行「踏入长夜」通栏，下方两列网格依次为「修行阁」「侠客录」、「江湖状态」「关卡选择」、「成就信物」「江湖设置」，最后一行「退出江湖」。主菜单主体不再平铺战绩卡，标题 / 按钮 / 底部提示保持 1280×720 内不重叠。
+- **江湖状态**（`StatusOverlay` / `StatusPanel`）：点击「江湖状态」打开居中浮层（`_open_status()` → `_rebuild_status()`），九宫格 3×3 数据卡（每格 276×62）：魂火、持有金币、当前关卡、最长存活、最高斩敌、出征次数、通关次数、通关率、侠客收集；下方信息条显示「当前侠客 · 当前绝学」及已集招募令 / 已达成成就进度。`_refresh_menu_stats()` 会同时刷新 `_stat_values` 供状态浮层使用；空档时通关率显示「—」，其余为 0 / 默认侠客 / 默认关卡。ESC 或「返回」关闭并恢复主菜单焦点到「江湖状态」。
 - 修行阁 / 侠客录以全屏面板叠在菜单上，ESC 返回并自动保存；焦点在面板内循环，`W/S` 或方向键与鼠标都可操作；修行阁里购买 / 装备 / 淬炼后若灵钱不足会显示提示条而非静默失败。详情见 `scripts/menus/main_menu/main_menu.gd`。
 - 设置（音量 / 音乐 / 音效 / 全屏等）写入 `user://mingyue_settings.cfg`（`MINGYUE_SETTINGS_PATH` 可隔离），与存档分离。`AudioUI` 在 `AudioDirector` 总线变化时同步滑块。
 
@@ -222,7 +223,7 @@
 - `tests/test_audio_integration.gd`：64 PASS / 0 FAIL，真实 `game.tscn` 上的脚步 / 攻击 / 大招压低 / 对话压低 / Boss 层与狂暴 / 击杀后恢复。
 - `tests/sim_full_run.gd`（seed 1，2026-12-31 难度曲线重做后）：`elapsed=720.02`、`kills=8597`、`level=42`、`coins=549`（调整前 5413，约 −90%）、`COINS_PERSISTED=true`、`SIM_EXIT=0`；阵容示例 `{moon_eclipse:1, money_storm:1, thunder_seal:5, pear_storm:1, bamboo_swords:3, gourd_venom:4}`、心法 `{swift_blade:3, gilded_luck:3, keen_eye:3, iron_robe:1, breath:2, light_step:2}`。
 - `tests/gui_smoke.gd`：`FLOW_FAILURES=0`，退出码 0（设置自动保存、开始、暂停、升级选牌与属性变化、暂停重开、失败 / 胜利结算、再战、返回菜单与累计）。
-- `tests/menu_meta_flow.gd`：188 PASS / 0 FAIL，退出码 0（修行阁 / 侠客录 / 焦点圈定 / 设置兼容 / 版式 / 存读档；1280×720 真实窗口，14 张截图）。
+- `tests/menu_meta_flow.gd`：218 PASS / 0 FAIL，退出码 0（主菜单不含旧战绩卡 / 江湖状态浮层数据与焦点 / 修行阁 / 侠客录 / 焦点圈定 / 设置兼容 / 版式 / 存读档；1280×720 真实窗口，15 张截图）。
 - `tests/test_touch_adaptation.gd`：触屏模式 63 PASS / 0 FAIL、桌面模式 37 PASS / 0 FAIL，退出码 0（触屏检测、提示切换、虚拟摇杆注入、多点触控、大招 / 心绪 / 暂歇 / 对话按钮、升级与暂停浮层提示、不与 HUD 重叠、桌面忽略触屏输入）。
 - `tests/visual_capture.gd`：8 张 1280×720 实际渲染截图；人工查看无溢出。
 - 冷启动主菜单：`--headless --quit-after 120` 退出码 0，无 ERROR / WARNING。
@@ -230,12 +231,13 @@
 **已知边界（如实记录）**：
 
 1. **机器人不代表真人**：`sim_full_run.gd` 使用固定折线走位、不会主动识别并走出 Boss 地面预警；只回归默认种子 1，可用 `MINGYUE_STAGE` / `MINGYUE_CHARACTER` 指定关卡与角色（仅测试内存，不写回存档）。12 分钟难度、升级速率、合成节奏与 Boss 预警目前是「公式 + 自动化断言 + 单种子/多角色自动化验证」层面的可信，**仍缺真人试玩与多种子统计**。真人试玩后优先微调 `xp_needed`、`_spawn_interval` / `_spawn_wave`、`enemy` 缩放与灵钱价格。
-2. **角色与 Boss 美术**：绯月剑姬 / 铁山客 / 夜枭已有独立 6 帧；六位 Boss 各有 23 帧（idle / dash / slash / spin / cast / slam，72×88）代码像素画，但同一套动作帧在各招式间复用，没有专属受击 / 死亡 / 八向行走动画、半身立绘或皮肤；精英「血刃舞姬」与可选角色共用帧集（精英靠放大、暗色调制与名字区分）；`assets/art/characters/boss/` 为旧版 4 帧素材，已不被配置引用。
-3. **美术精度**：136 张图全部为 Pillow 代码生成像素画（含 20 图标 / 31 卡图，卡图 256×128、图标 64×64、Boss 72×88 × 23 帧 / 位），未接 AI 生图或手绘大图；AI 覆盖协议只覆盖角色 / 弹道 / 拾取物 / 特效 / 菜单背景 / 应用图标。升级卡与图标需直接换同名 PNG，见 `docs/ART_PIPELINE_AI_HANDOFF.md`。
+2. **角色与 Boss 美术**：绯月剑姬 / 铁山客 / 夜枭已有独立 6 帧；六位 Boss 各有 32 帧（idle / dash / slash / spin / cast / slam / hit / death，72×88）代码像素画 + 288×248 半身立绘，已具备受击、死亡动画与出场提示卡；但招式仍共用动作帧，没有逐招专属动作、八向行走动画或皮肤；精英「血刃舞姬」与可选角色共用帧集（精英靠放大、暗色调制与名字区分）；`assets/art/characters/boss/` 为旧版 4 帧素材，已不被配置引用。
+3. **美术精度**：全部美术为 Pillow 代码生成像素画（含 20 图标 / 31 卡图，卡图 256×128、图标 64×64、Boss 72×88 × 32 帧 / 位 + 半身立绘），未接 AI 生图或手绘大图；AI 覆盖协议只覆盖角色 / 弹道 / 拾取物 / 特效 / 菜单背景 / 应用图标。升级卡与图标需直接换同名 PNG，见 `docs/ART_PIPELINE_AI_HANDOFF.md`。
 4. **音频**：46 音效 + 6 层配乐全运行时合成，无配音 / 人声 / 外录音乐；冷启动与桌面实测通过，但未在多声道 / 不同采样率设备上做硬件兼容矩阵。音频测试与视觉采集脚本退出时可能出现引擎 `ObjectDB instances were leaked at exit` 警告（SceneTree 生命周期遗留，退出码 0）；`gui_smoke` 与冷启动无该警告。
 5. **输入与平台**：键鼠已实测；网页版触屏适配已实现并在 Chromium 手机模拟（390×844 竖屏 / 844×390 横屏 / 多点触控）与桌面（1908×934）实测通过；原生 Android / iOS 工程未构建、真机未测；手柄轴向映射在 `project.godot` 保留但未测试；无键位重绑定 / 分辨率缩放 UI，未适配刘海 / 灵动岛等安全区；逻辑分辨率 1280×720。
 6. **发布物**：本轮在本地重新导出了 Web 版（`build/web/`，含触屏适配）并用 Chromium 验证；**未上传线上站点**，线上仍是旧版本；桌面发行包未重新打包；仓库内 `addons/maaack*` 模板插件、备用 `opening.tscn` / `options_menu` / `windows` 仍保留但主流程不直接使用。
-7. **局外规模**：当前 4 名侠客（孤刃客、绯月剑姬、铁山客、夜枭）、2 张地图（竹影血夜、赤炉机坊）、2 枚招募令（镇岳招募令 / 无相招募令，内部 id 仍为 `iron_edict / wraith_mask`）与 2 个通关成就；3 个大招（各 3 条 4 级淬炼）；魂火只作记录累计，消费货币为灵钱；暂无更多地图、皮肤。
+7. **画面与压力**：镜头缩放当前固定为 `GameData.CAMERA_ZOOM = 1.5`，未提供玩家可调缩放；`WAVE_GROUP_MULT = 1.3` 让每拨怪更多，配合 1.5× 镜头能在一屏看到更多敌人，但也提高前中期压力与经验 / 灵钱产出；旧配色 / 逐招动作 / 八向行走仍待美术迭代。
+8. **局外规模**：当前 4 名侠客（孤刃客、绯月剑姬、铁山客、夜枭）、2 张地图（竹影血夜、赤炉机坊）、2 枚招募令（镇岳招募令 / 无相招募令，内部 id 仍为 `iron_edict / wraith_mask`）与 2 个通关成就；3 个大招（各 3 条 4 级淬炼）；魂火只作记录累计，消费货币为灵钱；暂无更多地图、皮肤。
 
 ## 11. 后续建议（按投入回报排序）
 

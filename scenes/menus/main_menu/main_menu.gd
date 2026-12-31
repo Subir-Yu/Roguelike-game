@@ -1,8 +1,8 @@
 extends Control
 ## 孤刃长夜 — 主菜单
 ## 基于 Maaack/Godot-Game-Template 的目录与场景约定重构：
-## 背景 / 标题 / 开始 / 修行阁 / 侠客录 / 设置 / 退出
-## + 魂火、金币、当前侠客、已装备大招与最佳纪录展示。
+## 背景 / 标题 / 开始 / 修行阁 / 侠客录 / 江湖状态 / 关卡选择 / 成就信物 / 设置 / 退出
+## 主界面只保留入口；魂火、金币、纪录与收集详情收进「江湖状态」浮层。
 
 const GAME_SCENE := "res://scenes/game/game.tscn"
 const SETTINGS_PATH := "user://mingyue_settings.cfg"
@@ -27,6 +27,7 @@ var _study_overlay: Control = null
 var _roster_overlay: Control = null
 var _stages_overlay: Control = null
 var _achievements_overlay: Control = null
+var _status_overlay: Control = null
 var _overlay_notice: String = ""
 var _overlay_notice_ok: bool = true
 var _stat_values: Dictionary = {}
@@ -38,6 +39,7 @@ var _study_button: Button
 var _roster_button: Button
 var _stages_button: Button
 var _achievements_button: Button
+var _status_button: Button
 var _options_button: Button
 var _quit_button: Button
 var _title_block: Control
@@ -308,29 +310,10 @@ func _build_ui() -> void:
 	tagline.add_theme_constant_override("shadow_offset_y", 2)
 	_title_block.add_child(tagline)
 
-	# ---- record strip (first row: run records; second row: wallet / hero / ultimate)
-	var stats_row := HBoxContainer.new()
-	stats_row.name = "RecordRow"
-	stats_row.position = Vector2(88, 366)
-	stats_row.add_theme_constant_override("separation", 14)
-	add_child(stats_row)
-	_stat_values["embers"] = _add_stat_chip(stats_row, "魂 火", str(MetaProgression.embers), C_GOLD, "累计魂火：每局结算按存活时长与斩敌累积", 172.0, 56.0)
-	_stat_values["best_time"] = _add_stat_chip(stats_row, "最长存活", GameData.format_time(MetaProgression.best_time), C_PAPER, "单个对局的最长存活时间", 172.0, 56.0)
-	_stat_values["best_kills"] = _add_stat_chip(stats_row, "最高斩敌", str(MetaProgression.best_kills), C_PAPER, "单个对局的最多斩敌数", 172.0, 56.0)
-
-	var profile_row := HBoxContainer.new()
-	profile_row.name = "ProfileRow"
-	profile_row.position = Vector2(88, 430)
-	profile_row.add_theme_constant_override("separation", 14)
-	add_child(profile_row)
-	_stat_values["coins"] = _add_stat_chip(profile_row, "金币", str(MetaProgression.coins), C_COIN, "持有金币：击败敌人与通关获得，可在修行阁、侠客录消费", 150.0, 56.0)
-	_stat_values["stage"] = _add_stat_chip(profile_row, "当前关卡", GameData.stage_name(MetaProgression.get_selected_stage()), C_JADE, "当前选择的关卡：在「关卡选择」中切换下一局的江湖。", 268.0, 56.0)
-	_refresh_menu_stats()
-
 	# ---- buttons
 	var buttons := VBoxContainer.new()
 	buttons.name = "MenuButtons"
-	buttons.position = Vector2(88, 494)
+	buttons.position = Vector2(88, 456)
 	buttons.add_theme_constant_override("separation", 8)
 	add_child(buttons)
 	_start_button = _make_button("踏 入 长 夜   》", true, 340, 44)
@@ -353,6 +336,11 @@ func _build_ui() -> void:
 	_roster_button.tooltip_text = "解锁与选择出战的侠客，查看其属性与初始兵器。"
 	_roster_button.pressed.connect(_open_roster)
 	nav.add_child(_roster_button)
+	_status_button = _make_button("江 湖 状 态", false, 164, 36, true)
+	_status_button.name = "StatusButton"
+	_status_button.tooltip_text = "查看魂火、金币、存活纪录、通关次数与收集进度。"
+	_status_button.pressed.connect(_open_status)
+	nav.add_child(_status_button)
 	_stages_button = _make_button("关 卡 选 择", false, 164, 36, true)
 	_stages_button.name = "StagesButton"
 	_stages_button.tooltip_text = "选择下一局挑战的关卡：通关前一关方可解锁下一关。"
@@ -444,6 +432,24 @@ func _refresh_menu_stats() -> void:
 	_set_stat_value("best_kills", str(MetaProgression.best_kills), C_PAPER)
 	_set_stat_value("coins", str(MetaProgression.coins), C_COIN)
 	_set_stat_value("stage", GameData.stage_name(MetaProgression.get_selected_stage()), C_JADE)
+	_set_stat_value("total_runs", str(MetaProgression.total_runs), C_PAPER)
+	_set_stat_value("victories", str(MetaProgression.victories), C_JADE)
+	_set_stat_value("win_rate", _win_rate_text(), C_PAPER)
+	_set_stat_value("characters", "%d / %d" % [_owned_character_count(), GameData.CHARACTER_ORDER.size()], C_GOLD)
+
+
+func _win_rate_text() -> String:
+	if MetaProgression.total_runs <= 0:
+		return "—"
+	return "%d%%" % int(round(float(MetaProgression.victories) * 100.0 / float(MetaProgression.total_runs)))
+
+
+func _owned_character_count() -> int:
+	var owned: int = 0
+	for cid in GameData.CHARACTER_ORDER:
+		if MetaProgression.has_character(str(cid)):
+			owned += 1
+	return owned
 
 
 func _set_stat_value(key: String, value: String, color: Color) -> void:
@@ -468,7 +474,7 @@ func _on_focus_entered() -> void:
 
 
 func _has_overlay() -> bool:
-	return _settings_overlay != null or _study_overlay != null or _roster_overlay != null or _stages_overlay != null or _achievements_overlay != null
+	return _settings_overlay != null or _study_overlay != null or _roster_overlay != null or _stages_overlay != null or _achievements_overlay != null or _status_overlay != null
 
 
 func _on_start_pressed() -> void:
@@ -503,6 +509,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif _achievements_overlay != null:
 		_close_achievements()
+		get_viewport().set_input_as_handled()
+	elif _status_overlay != null:
+		_close_status()
 		get_viewport().set_input_as_handled()
 
 
@@ -632,7 +641,7 @@ func _clear_overlay_dim() -> void:
 ## 跑到遮罩背后的「踏入长夜／修行阁／侠客录／江湖设置／退出江湖」上，回车还会误触开始或退出。
 func _set_menu_focus_enabled(enabled: bool) -> void:
 	var mode: int = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
-	for btn in [_start_button, _study_button, _roster_button, _stages_button, _achievements_button, _options_button, _quit_button]:
+	for btn in [_start_button, _study_button, _roster_button, _status_button, _stages_button, _achievements_button, _options_button, _quit_button]:
 		if btn != null and is_instance_valid(btn):
 			(btn as Button).focus_mode = mode as Control.FocusMode
 
@@ -1529,6 +1538,111 @@ func _close_stages() -> void:
 	_refresh_menu_stats()
 	if _stages_button != null:
 		_stages_button.call_deferred("grab_focus")
+
+
+# --------------------------------------------------------------- 江湖状态
+func _open_status(preferred: Array = []) -> void:
+	if _transitioning or _has_overlay():
+		return
+	_overlay_notice = ""
+	_overlay_notice_ok = true
+	_set_menu_focus_enabled(false)
+	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fade_rect.color = Color(0.01, 0.015, 0.025, 0.78)
+	_rebuild_status(preferred if not preferred.is_empty() else ["back"])
+
+
+func _rebuild_status(preferred: Array = []) -> void:
+	if _status_overlay != null:
+		remove_child(_status_overlay)
+		_status_overlay.queue_free()
+		_status_overlay = null
+	var overlay := Control.new()
+	overlay.name = "StatusOverlay"
+	overlay.position = Vector2.ZERO
+	overlay.size = Vector2(1280, 720)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(overlay)
+	_status_overlay = overlay
+	var center := CenterContainer.new()
+	center.position = Vector2.ZERO
+	center.size = Vector2(1280, 720)
+	overlay.add_child(center)
+	var panel := PanelContainer.new()
+	panel.name = "StatusPanel"
+	panel.add_theme_stylebox_override("panel", _overlay_panel_style())
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	box.add_child(_overlay_header("江 湖 状 态", "历尽长夜留下的印记与凭证"))
+	box.add_child(_divider())
+
+	_stat_values.clear()
+	var stats_box := VBoxContainer.new()
+	stats_box.name = "StatusStats"
+	stats_box.add_theme_constant_override("separation", 12)
+	box.add_child(stats_box)
+
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 12)
+	stats_box.add_child(row1)
+	_stat_values["embers"] = _add_stat_chip(row1, "魂 火", str(MetaProgression.embers), C_GOLD, "累计魂火：每局结算按存活时长与斩敌累积", 276.0, 62.0)
+	_stat_values["coins"] = _add_stat_chip(row1, "持有金币", str(MetaProgression.coins), C_COIN, "持有金币：击败敌人与通关获得，可在修行阁、侠客录消费", 276.0, 62.0)
+	_stat_values["stage"] = _add_stat_chip(row1, "当前关卡", GameData.stage_name(MetaProgression.get_selected_stage()), C_JADE, "当前选择的关卡：在「关卡选择」中切换下一局的江湖。", 276.0, 62.0)
+
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 12)
+	stats_box.add_child(row2)
+	_stat_values["best_time"] = _add_stat_chip(row2, "最长存活", GameData.format_time(MetaProgression.best_time), C_PAPER, "单个对局的最长存活时间", 276.0, 62.0)
+	_stat_values["best_kills"] = _add_stat_chip(row2, "最高斩敌", str(MetaProgression.best_kills), C_PAPER, "单个对局的最多斩敌数", 276.0, 62.0)
+	_stat_values["total_runs"] = _add_stat_chip(row2, "出征次数", str(MetaProgression.total_runs), C_PAPER, "累计完成的对局总数", 276.0, 62.0)
+
+	var row3 := HBoxContainer.new()
+	row3.add_theme_constant_override("separation", 12)
+	stats_box.add_child(row3)
+	_stat_values["victories"] = _add_stat_chip(row3, "通关次数", str(MetaProgression.victories), C_JADE, "成功撑到天明的对局次数", 276.0, 62.0)
+	_stat_values["win_rate"] = _add_stat_chip(row3, "通关率", _win_rate_text(), C_PAPER, "通关次数 ÷ 出征次数", 276.0, 62.0)
+	_stat_values["characters"] = _add_stat_chip(row3, "侠客收集", "%d / %d" % [_owned_character_count(), GameData.CHARACTER_ORDER.size()], C_GOLD, "已拥有的侠客数量", 276.0, 62.0)
+
+	var owned_relics: int = 0
+	for rid in GameData.RELICS.keys():
+		if MetaProgression.has_relic(str(rid)):
+			owned_relics += 1
+	var owned_ach: int = 0
+	for aid in GameData.ACHIEVEMENTS.keys():
+		if MetaProgression.has_achievement(str(aid)):
+			owned_ach += 1
+	var cur_char_id: String = MetaProgression.get_selected_character()
+	var cur_char_name: String = str(GameData.character_cfg(cur_char_id).get("name", cur_char_id))
+	var cur_ult_id: String = MetaProgression.get_equipped_ultimate()
+	var cur_ult_name: String = str(GameData.ultimate_cfg(cur_ult_id).get("name", cur_ult_id))
+	var info_card := PanelContainer.new()
+	info_card.add_theme_stylebox_override("panel", _style(C_CARD_BG, Color(0.42, 0.36, 0.26, 0.85), 8, 1, 16, 10))
+	box.add_child(info_card)
+	var info_box := VBoxContainer.new()
+	info_box.add_theme_constant_override("separation", 4)
+	info_card.add_child(info_box)
+	info_box.add_child(_label("当前侠客  %s      当前绝学  %s" % [cur_char_name, cur_ult_name], 18, C_PAPER, FONT_TITLE, 2))
+	info_box.add_child(_label("已集招募令  %d / %d      已达成成就  %d / %d" % [owned_relics, GameData.RELICS.size(), owned_ach, GameData.ACHIEVEMENTS.size()], 15, C_JADE))
+	box.add_child(_overlay_notice_label("提示：魂火、金币与各项纪录随每局结算自动写入本机存档。"))
+	box.add_child(_divider())
+	box.add_child(_overlay_footer(TouchMode.hint_close_overlay() + " · 数据来自本机存档，仅作记录", _close_status))
+	_refresh_menu_stats()
+	_focus_overlay(overlay, preferred)
+
+
+func _close_status() -> void:
+	if _status_overlay != null:
+		remove_child(_status_overlay)
+		_status_overlay.queue_free()
+		_status_overlay = null
+	_stat_values.clear()
+	_overlay_notice = ""
+	_set_menu_focus_enabled(true)
+	_clear_overlay_dim()
+	if _status_button != null:
+		_status_button.call_deferred("grab_focus")
 
 
 # ------------------------------------------------------- achievements & relics

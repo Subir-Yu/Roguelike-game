@@ -32,6 +32,10 @@ var alive: bool = true
 var armor: float = 0.0
 
 var _hit_flash: float = 0.0
+var _hit_anim_cd: float = 0.0
+var _hit_anim_timer: float = 0.0
+var _dying: bool = false
+var _death_timer: float = 0.0
 var _contact_cd: float = 0.3
 var _cast_cd: float = 1.5
 var _casting: bool = false
@@ -164,6 +168,11 @@ func take_damage(amount: float, is_crit: bool = false, show_number: bool = true)
 		final_amount = maxf(amount * 0.25, amount - armor)
 	hp -= final_amount
 	_hit_flash = 0.08
+	# 受击动画：Boss 在非施法/非冲锋状态被击中时短促后仰一下，有冷却避免连击卡住动作。
+	if hp > 0.0 and is_boss and _hit_anim_cd <= 0.0 and not _casting and _dash_timer <= 0.0:
+		_hit_anim_cd = 0.7
+		_hit_anim_timer = 0.2
+		_play("hit", true)
 	if show_number and game != null and game.has_method("on_enemy_damaged"):
 		game.on_enemy_damaged(self, final_amount, is_crit)
 	if hp <= 0.0:
@@ -175,6 +184,19 @@ func take_damage(amount: float, is_crit: bool = false, show_number: bool = true)
 
 func _exit_tree() -> void:
 	_cancel_boss_move()
+
+
+## 击杀后的收尾视觉：Boss 先播放力竭倒地动画再释放，其余敌人立即回收。
+func play_death() -> void:
+	if is_boss and sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation("death"):
+		_dying = true
+		_death_timer = 0.64
+		_hit_flash = 0.0
+		_hit_anim_timer = 0.0
+		sprite.modulate = _base_modulate
+		_play("death", true)
+	else:
+		queue_free()
 
 
 ## 取消蓄力中的招式与它的预警（Boss 死亡/离场时）：不再结算，避免“Boss 死了还挨打”。
@@ -208,8 +230,15 @@ func _move_with_collision(move: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
+	if _dying:
+		_death_timer -= delta
+		if _death_timer <= 0.0:
+			queue_free()
+		return
 	if not alive or game == null or game.state != game.State.RUNNING:
 		return
+	if _hit_anim_cd > 0.0:
+		_hit_anim_cd -= delta
 	var player = game.player
 	if player == null or not player.alive:
 		return
@@ -320,7 +349,10 @@ func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
 
 	# 3) 收招 / 走位：向前压进，近战型贴身后停下，术士型保持距离风筝。
 	_move_cd -= delta
-	_play(cfg.get("move_anim", "walk"), false)
+	if _hit_anim_timer > 0.0:
+		_hit_anim_timer -= delta
+	else:
+		_play(cfg.get("move_anim", "walk"), false)
 	var preferred: float = float(cfg.get("preferred", 96.0))
 	if dist > preferred:
 		_move_with_collision(dir * speed * delta)

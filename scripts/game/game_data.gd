@@ -5,7 +5,7 @@ extends RefCounted
 
 const RUN_DURATION := 720.0
 const FINAL_BOSS_TIME := 660.0
-const CAMERA_ZOOM := 2.0
+const CAMERA_ZOOM := 1.5
 const GROUND_TILE := 64.0
 
 const PLAYER_START_HP := 100.0
@@ -395,6 +395,8 @@ const ENEMIES := {
 		"frames": "res://assets/art/characters/boss_guardian/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
+			{"name": "hit", "prefix": "hit_", "count": 3, "fps": 14.0, "loop": false},
+			{"name": "death", "prefix": "death_", "count": 6, "fps": 10.0, "loop": false},
 		],
 		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
 		"attack_anims": [
@@ -422,6 +424,8 @@ const ENEMIES := {
 		"frames": "res://assets/art/characters/boss_elder/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
+			{"name": "hit", "prefix": "hit_", "count": 3, "fps": 14.0, "loop": false},
+			{"name": "death", "prefix": "death_", "count": 6, "fps": 10.0, "loop": false},
 		],
 		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
 		"attack_anims": [
@@ -451,6 +455,8 @@ const ENEMIES := {
 		"frames": "res://assets/art/characters/boss_lord/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
+			{"name": "hit", "prefix": "hit_", "count": 3, "fps": 14.0, "loop": false},
+			{"name": "death", "prefix": "death_", "count": 6, "fps": 10.0, "loop": false},
 		],
 		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
 		"attack_anims": [
@@ -510,6 +516,8 @@ const ENEMIES := {
 		"frames": "res://assets/art/characters/boss_furnace/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
+			{"name": "hit", "prefix": "hit_", "count": 3, "fps": 14.0, "loop": false},
+			{"name": "death", "prefix": "death_", "count": 6, "fps": 10.0, "loop": false},
 		],
 		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
 		"attack_anims": [
@@ -539,6 +547,8 @@ const ENEMIES := {
 		"frames": "res://assets/art/characters/boss_core/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
+			{"name": "hit", "prefix": "hit_", "count": 3, "fps": 14.0, "loop": false},
+			{"name": "death", "prefix": "death_", "count": 6, "fps": 10.0, "loop": false},
 		],
 		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
 		"attack_anims": [
@@ -567,6 +577,8 @@ const ENEMIES := {
 		"frames": "res://assets/art/characters/boss_overseer/frames",
 		"anims": [
 			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
+			{"name": "hit", "prefix": "hit_", "count": 3, "fps": 14.0, "loop": false},
+			{"name": "death", "prefix": "death_", "count": 6, "fps": 10.0, "loop": false},
 		],
 		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
 		"attack_anims": [

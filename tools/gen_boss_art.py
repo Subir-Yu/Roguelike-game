@@ -12,6 +12,11 @@
   spin_0..3            旋身范围技（刀轮 / 法环四向）
   cast_0..3            术法 / 弹幕起手（聚气→聚气→爆光→推出）
   slam_0..3            地面重击（高举→砸地→地裂→余波）
+  hit_0..2             受击硬直（后仰→卸力→回身）
+  death_0..5           力竭倒地（坍缩→倾覆→碎散成灵息）
+
+另外在 `assets/art/characters/<kind>/portrait.png` 输出 4 倍放大的半身立绘
+（取 idle_0 上半身，288×248，透明底），用于 Boss 登场横幅。
 
 第三方依赖：Pillow（本机使用内置 Pillow 的 Python 运行）。
 """
@@ -860,6 +865,23 @@ def humanoid_fx(layer, st, p):
             for k in range(3):
                 ex = ix + (k - 1) * 12
                 ell(ImageDraw.Draw(layer), ex, gy - 4 - k % 2, 6, 2.2, rgba(P["light"], 70))
+    elif anim == "hit":
+        if i == 0:
+            cx_h, cy_h = px + 2, py - 10
+            glow_blob(layer, cx_h, cy_h, 12, P["light"], 165)
+            for k in range(4):
+                ang = -55 + k * 35
+                p2 = rot((cx_h, cy_h), ang, 16 + (k % 2) * 7)
+                fx_line(layer, [(cx_h, cy_h), p2], P["glow_hi"], 240, 2)
+        elif i == 1:
+            for k in range(3):
+                ang = -40 + k * 30
+                p1 = rot((px - 8, py - 8), ang, 8 + k * 3)
+                p2 = rot((px - 8, py - 8), ang, 17 + k * 4)
+                fx_line(layer, [p1, p2], P["glow"], 170, 1)
+        else:
+            for k in range(3):
+                ell(ImageDraw.Draw(layer), px - 12 - k * 4, py - 14 + k * 6, 1.4, 1.4, rgba(P["glow"], 90))
 
 
 # ------------------------------------------------------------------ core boss (电弧主控)
@@ -891,6 +913,11 @@ def draw_core_frame(img, anim, i, n):
     elif anim == "slam":
         bob = [-3, 7, 4, 2][i]
         charge = [0.6, 1.0, 0.7, 0.3][i]
+    elif anim == "hit":
+        lean = [4, -3, 1][i]
+        tilt = [-10, 10, -3][i]
+        bob = [1, 0, -1][i]
+        charge = [-0.1, 0.0, 0.1][i]
     ox = cx + lean
     oy = 38 + bob
     # thruster flame under core
@@ -1014,6 +1041,22 @@ def core_fx(layer, anim, i, P):
                 ell(ImageDraw.Draw(layer), ix + (k - 1.5) * 11, 82 - (k % 2) * 2, 5, 2.4, rgba(P["light"], 110))
         else:
             fx_arc(layer, ix, iy - 2, 16, 200, 340, P["glow"], 110, 2)
+    elif anim == "hit":
+        if i == 0:
+            glow_blob(layer, cx + 4, 38, 13, P["light"], 150)
+            for k in range(4):
+                ang = -60 + k * 40
+                p2 = rot((cx + 4, 38), ang, 17 + (k % 2) * 5)
+                fx_line(layer, [(cx + 4, 38), p2], P["glow_hi"], 235, 2)
+        elif i == 1:
+            for k in range(4):
+                ang = k * 90 + 20
+                p1 = rot((cx - 2, 38), ang, 12)
+                p2 = rot((cx - 2, 38), ang, 20)
+                fx_line(layer, [p1, p2], P["glow"], 170, 1)
+        else:
+            for k in range(3):
+                ell(ImageDraw.Draw(layer), cx - 12 - k * 5, 34 + k * 6, 1.3, 1.3, rgba(P["glow"], 90))
 
 
 # ------------------------------------------------------------------ poses
@@ -1069,6 +1112,16 @@ def humanoid_pose(style, anim, i, n):
             p.update(bob=1, squat=4, lean=1, arm_r=74, w_r=92, arm_l=112, w_l=100, flare=1.0, glow=1.0)
         else:
             p.update(bob=0, squat=2, lean=0, arm_r=44, w_r=54, arm_l=120, w_l=112, flare=0.6, glow=0.7)
+    elif anim == "hit":
+        if i == 0:
+            # 被重击命中：躯干后仰，兵刃被震开
+            p.update(lean=5, bob=-1, squat=1, arm_r=-34, w_r=-16, arm_l=150, w_l=166, flare=2.4, glow=0.38)
+        elif i == 1:
+            # 卸力回弹
+            p.update(lean=-4, bob=1, squat=2, arm_r=28, w_r=46, arm_l=94, w_l=82, flare=1.5, glow=0.32)
+        else:
+            # 稳住身形，重新举起兵刃
+            p.update(lean=1, bob=0, squat=1, arm_r=58, w_r=66, arm_l=120, w_l=112, flare=0.8, glow=0.5)
     if style["weapon"] == "staff":
         # 长老的法杖始终高举过头（法器顶端宝珠在头顶上方），不随手臂垂下
         if anim == "idle":
@@ -1083,34 +1136,124 @@ def humanoid_pose(style, anim, i, n):
             p["w_r"] = [-92, -98, -98, -6][i]
         elif anim == "slam":
             p["w_r"] = [-96, 84, 92, 54][i]
+        elif anim == "hit":
+            p["w_r"] = [-34, 30, -78][i]
+            p["arm_r"] = [-34, 30, 58][i]
         p["arm_r"] = 58 if anim == "idle" else p.get("arm_r", 58)
     return p
 
 
 # ------------------------------------------------------------------ render
+def death_fx(layer, P, i, n, px, py, gy):
+    """力竭消散：首帧碎光迸散，随后灵息自地面升起、逐渐熄灭。"""
+    d = ImageDraw.Draw(layer)
+    if i == 0:
+        glow_blob(layer, px, py - 12, 18, P["glow_hi"], 150)
+        for k in range(6):
+            ang = k * 60 + 15
+            p2 = rot((px, py - 12), ang, 22 + (k % 2) * 7)
+            fx_line(layer, [(px, py - 12), p2], P["glow_hi"] if k % 2 == 0 else P["light"], 215, 2)
+    for k in range(8):
+        life = ((i * 0.8 + k * 0.9) % n) / float(n)
+        x = px + math.sin(k * 1.9 + i * 0.8) * (9 + k * 2.2) + (k - 3.5) * 1.8
+        y = gy - 8 - life * 42 - (k % 3) * 3
+        alpha = int(220 * (1.0 - life))
+        r = max(0.7, 2.5 * (1.0 - life * 0.55))
+        ell(d, x, y, r, r, rgba(P["glow"] if k % 2 else P["glow_hi"], alpha))
+    if i >= 1:
+        fade = 1.0 - float(i) / float(n)
+        for k in range(5):
+            sx = px - 18 + k * 9 + (i % 2) * 3
+            sy = gy - 4 - (k % 2) * 3
+            ell(d, sx, sy, 2.4, 1.3, rgba(P["glow"], int(150 * fade)))
+
+
+def collapse_image(src, i, n=6):
+    """死亡帧：围绕脚底锚点逐渐倾倒、压扁，并在后段碎散消隐。"""
+    if i <= 0:
+        return src
+    k = min(i, n - 1)
+    rot_deg = [0.0, -6.0, 12.0, 27.0, 42.0, 56.0][k]
+    sy = [1.0, 0.95, 0.86, 0.70, 0.52, 0.36][k]
+    sx = [1.0, 1.0, 1.02, 1.04, 1.02, 0.94][k]
+    sink = [0.0, 2.0, 4.0, 6.0, 7.0, 7.0][k]
+    ax, ay = 36.0, 86.0
+    th = math.radians(rot_deg)
+    ct, st = math.cos(th), math.sin(th)
+    # 输出像素 (x,y) → 输入像素 (u,v)：减去锚点与下沉 → 反向旋转 → 除以缩放 → 加回锚点
+    a = ct / sx
+    b = st / sx
+    c = ax - a * ax - b * (ay + sink)
+    dd = -st / sy
+    e = ct / sy
+    f = ay - dd * ax - e * (ay + sink)
+    out = src.transform(src.size, Image.AFFINE, (a, b, c, dd, e, f), resample=Image.NEAREST)
+    erode = [0.0, 0.0, 0.0, 0.20, 0.48, 0.74][k]
+    if erode > 0.0:
+        pixels = out.load()
+        for y in range(H):
+            for x in range(W):
+                r, g, bl, alpha = pixels[x, y]
+                if alpha <= 0:
+                    continue
+                h = ((x * 73856093) ^ (y * 19349663) ^ (k * 83492791)) & 0xFFFF
+                roll = (h % 1000) / 1000.0
+                if roll < erode:
+                    pixels[x, y] = (r, g, bl, 0)
+                elif roll < erode + 0.14:
+                    pixels[x, y] = (r, g, bl, int(alpha * 0.45))
+    return out
+
+
 def render_boss(kind):
     out_dir = os.path.join(ROOT, "assets", "art", "characters", kind, "frames")
     os.makedirs(out_dir, exist_ok=True)
     frames = []
-    for anim, count in (("idle", 4), ("dash", 4), ("slash", 3), ("spin", 4), ("cast", 4), ("slam", 4)):
+    all_anims = (("idle", 4), ("dash", 4), ("slash", 3), ("spin", 4), ("cast", 4), ("slam", 4), ("hit", 3), ("death", 6))
+    for anim, count in all_anims:
         for i in range(count):
             char = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             fx = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             if kind == "boss_core":
-                draw_core_frame(char, anim, i, count)
+                # 死亡帧以待机首帧为基底做整体坍缩；电弧核心没有四肢，只熄灭与碎散。
+                base_anim = "idle" if anim == "death" else anim
+                base_i = 0 if anim == "death" else i
+                draw_core_frame(char, base_anim, base_i, 4 if anim == "death" else count)
+                if anim == "death":
+                    char = collapse_image(char, i, count)
                 outlined = outline_layer(char)
-                core_fx(fx, anim, i, CORE)
+                if anim == "death":
+                    death_fx(fx, CORE, i, count, 36, 38, 86)
+                else:
+                    core_fx(fx, anim, i, CORE)
             else:
                 st = STYLES[kind]
-                p = humanoid_pose(st, anim, i, count)
+                base_anim = "idle" if anim == "death" else anim
+                base_i = 0 if anim == "death" else i
+                p = humanoid_pose(st, base_anim, base_i, 4 if anim == "death" else count)
                 px, py, gy = draw_humanoid(char, st, p)
+                if anim == "death":
+                    char = collapse_image(char, i, count)
                 p["_px"], p["_py"], p["_gy"] = px, py, gy
                 outlined = outline_layer(char)
-                humanoid_fx(fx, st, p)
+                if anim == "death":
+                    death_fx(fx, st["pal"], i, count, px, py, gy)
+                else:
+                    humanoid_fx(fx, st, p)
             outlined.alpha_composite(fx)
             name = f"{anim}_{i}.png" if anim != "slash" else f"slash_{i}.png"
             outlined.save(os.path.join(out_dir, name))
             frames.append((f"{anim}_{i}", outlined))
+    # 半身立绘：截取待机首帧上半身并放大 4 倍，供 Boss 登场横幅使用。
+    portrait_src = None
+    for name, im in frames:
+        if name == "idle_0":
+            portrait_src = im
+            break
+    if portrait_src is not None:
+        bust = portrait_src.crop((0, 0, W, 62))
+        portrait = bust.resize((W * 4, 62 * 4), Image.NEAREST)
+        portrait.save(os.path.join(ROOT, "assets", "art", "characters", kind, "portrait.png"))
     return frames
 
 
