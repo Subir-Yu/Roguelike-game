@@ -141,9 +141,9 @@ func _run() -> void:
 		var st: AudioStreamWAV = pl.stream
 		lens[snappedf(st.get_length(), 0.001)] = true
 		_check(pl.playing and pl.bus == "MusicDuck", "layer '%s' playing on MusicDuck" % layer)
-		_check(st.loop_mode == AudioStreamWAV.LOOP_FORWARD and st.loop_begin == 0 and st.loop_end == MusicLib.LOOP_SAMPLES, "layer '%s' loops the full 38.4s timeline" % layer)
+		_check(st.loop_mode == AudioStreamWAV.LOOP_FORWARD and st.loop_begin == 0 and st.loop_end == MusicLib.LOOP_SAMPLES, "layer '%s' loops the full 30.0s timeline" % layer)
 	_check(lens.size() == 1, "all 6 layers have identical length: %s" % str(lens.keys()))
-	_check(absf(float(lens.keys()[0]) - 38.4) < 0.01, "loop length is 38.4s (16 bars @100BPM)")
+	_check(absf(float(lens.keys()[0]) - 30.0) < 0.01, "loop length is 30.0s (16 bars @128BPM)")
 	var dbg0: Dictionary = ad.get_debug_state()
 	_check(str(dbg0["music_context"]) == "menu", "menu context after start_menu_music")
 
@@ -275,7 +275,7 @@ func _monotonic(a: Array, b: Array) -> bool:
 		var diff := pb - pa
 		if diff < 0.1 and diff > -1.0:
 			return false
-		# 若刚好跨过 38.4s 循环点则允许回绕一次
+		# 若刚好跨过 30.0s 循环点则允许回绕一次
 		if diff < -1.0 and pb > 1.0:
 			return false
 	return true

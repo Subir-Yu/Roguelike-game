@@ -39,12 +39,12 @@ const BOSS_LAYERS: Array = ["boss_drums", "boss_lead"]
 
 ## 各音轨在混音中的基础电平（dB，layers 都已各自归一化到 MUSIC_PEAK）。
 const LAYER_BASE_DB: Dictionary = {
-	"pad": -12.0,
-	"pluck": -9.0,
-	"bass": -9.0,
-	"combat_drums": -8.0,
-	"boss_drums": -6.0,
-	"boss_lead": -8.0,
+	"pad": -10.5,
+	"pluck": -5.0,
+	"bass": -13.5,
+	"combat_drums": -2.8,
+	"boss_drums": -3.6,
+	"boss_lead": -10.2,
 }
 const LAYER_FADE_SECONDS: Dictionary = {
 	"pad": 1.0,

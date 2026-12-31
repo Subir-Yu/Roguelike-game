@@ -84,7 +84,7 @@ MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg path/to/Godot --headless --path . --scrip
 & $godot --headless --path . --script tests/test_audio_director.gd
 ```
 
-覆盖 46 个 SFX（20 个兵器独立音色 + 26 个其他）全部已注册且可合成；每 id 的池上限 4 通道、50ms 冷却（并发触发不超上限，冷却后恢复）；每次播放覆盖 ±10% 速度与微调音高的有效范围；六层同步循环的循环长度 / 位置对齐；无 Boss 期间配乐保持静默（初始数值）；Boss 出现后鼓点 / 旋律层分层淡入并收敛到激昂增益；Boss 死亡后归零回落；对话 / 大招压低 6 dB，多个压低 token 叠加只压一次、全部释放才恢复。输出 `AUDIO_TEST_SUMMARY failures=<n>`，`failures=0` 为通过。首次运行会合成 / 预热全部流，测试给它约 2 秒等待（实际在 Windows 上约 1–1.5 秒完成，曾因机器冷启动把边距调到 3600 帧）。
+覆盖 46 个 SFX（20 个兵器独立音色 + 26 个其他）全部已注册且可合成；每 id 的池上限 4 通道、50ms 冷却（并发触发不超上限，冷却后恢复）；每次播放覆盖 ±10% 速度与微调音高的有效范围；六层同步循环（128 BPM、30.0 秒 / 720000 采样）的循环长度 / 位置对齐；无 Boss 期间配乐保持静默（初始数值）；Boss 出现后鼓点 / 旋律层分层淡入并收敛到激昂增益；Boss 死亡后归零回落；对话 / 大招压低 6 dB，多个压低 token 叠加只压一次、全部释放才恢复。输出 `AUDIO_TEST_SUMMARY failures=<n>`，`failures=0` 为通过。首次运行会合成 / 预热全部流，测试给它约 2 秒等待（实际在 Windows 上约 1–1.5 秒完成，曾因机器冷启动把边距调到 3600 帧）。
 
 ### `test_audio_integration.gd` —— 真实对局音频集成
 

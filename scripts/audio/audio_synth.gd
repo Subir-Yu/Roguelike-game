@@ -7,11 +7,11 @@ extends RefCounted
 
 const SFX_RATE: int = 44100
 const MUSIC_RATE: int = 24000
-const MUSIC_BPM: float = 100.0
+const MUSIC_BPM: float = 128.0
 const MUSIC_BARS: int = 16
 const MUSIC_BEATS_PER_BAR: int = 4
-const MUSIC_BEAT_SAMPLES: int = 14400 # 24000 * 60 / 100
-const MUSIC_LOOP_SAMPLES: int = 921600 # 16 小节 × 4 拍 × 14400 采样 = 38.4 秒
+const MUSIC_BEAT_SAMPLES: int = 11250 # 24000 * 60 / 128
+const MUSIC_LOOP_SAMPLES: int = 720000 # 16 小节 × 4 拍 × 11250 采样 = 30.0 秒
 const SFX_PEAK: float = 0.88
 const MUSIC_PEAK: float = 0.80
 
