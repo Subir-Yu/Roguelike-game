@@ -26,6 +26,8 @@ var _regen_acc: float = 0.0
 var _step_timer: float = 0.0
 var _skill_timer: float = 0.0
 var invuln: float = 0.0
+## 最近一次实际受击的来源（仅用于 QA 诊断，不影响玩法）。
+var last_damage_source: String = ""
 var _hit_flash: float = 0.0
 var _facing_left: bool = false
 var slow_time: float = 0.0
@@ -204,9 +206,10 @@ func heal(amount: float) -> void:
 	stats_changed.emit()
 
 
-func take_damage(raw: float) -> void:
+func take_damage(raw: float, source: String = "") -> void:
 	if not alive or invuln > 0.0:
 		return
+	last_damage_source = source
 	var final: float = maxf(1.0, raw - armor())
 	hp = maxf(0.0, hp - final)
 	invuln = 0.36

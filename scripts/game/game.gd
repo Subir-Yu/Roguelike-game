@@ -91,6 +91,7 @@ var _entity_root: Node2D
 var _pickup_root: Node2D
 var _pool_root: Node2D
 var _fx_root: Node2D
+var _telegraph_root: Node2D
 
 # feedback
 var _shake: float = 0.0
@@ -241,6 +242,11 @@ func _build_world() -> void:
 	_pickup_root.name = "Pickups"
 	_pickup_root.z_index = -5
 	add_child(_pickup_root)
+
+	_telegraph_root = Node2D.new()
+	_telegraph_root.name = "Telegraphs"
+	_telegraph_root.z_index = -3
+	add_child(_telegraph_root)
 
 	_entity_root = Node2D.new()
 	_entity_root.name = "Entities"
@@ -776,7 +782,7 @@ func _spawn_interval() -> float:
 		"peak":
 			base = 0.33
 		"dawn":
-			base = lerpf(0.30, 0.24, clampf((elapsed - 660.0) / 60.0, 0.0, 1.0))
+			base = lerpf(0.33, 0.27, clampf((elapsed - 660.0) / 60.0, 0.0, 1.0))
 	if _boss != null:
 		base *= 1.06
 	if _curse_timer > 0.0:
@@ -806,8 +812,8 @@ func _spawn_wave() -> void:
 			group = 7
 			squad_chance = 0.52
 		"dawn":
-			group = 8 + (1 if elapsed > 695.0 else 0)
-			squad_chance = 0.60
+			group = 7 + (1 if elapsed > 695.0 else 0)
+			squad_chance = 0.56
 	if pid != "dusk" and rng.randf() < clampf(progress * 0.5, 0.0, 0.45):
 		group += 1
 	if _curse_timer > 0.0:
@@ -1382,6 +1388,57 @@ func spawn_hit_fx(pos: Vector2, crit: bool, kind: String) -> void:
 	if crit:
 		col = Color("#ffe08a")
 	spawn_fx("burst", pos, {"color": col, "radius": radius, "count": 9 if crit else 6, "duration": duration, "crit": crit})
+
+
+# ------------------------------------------------------------ boss telegraphs
+## 创建一块地面预警（红色/橙色区域 = 伤害判定范围），由 Telegraph 自己计时并绘制。
+func shake_boss(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
+func spawn_telegraph(opts: Dictionary) -> Telegraph:
+	if _telegraph_root == null:
+		return null
+	var t := Telegraph.new()
+	t.game = self
+	_telegraph_root.add_child(t)
+	t.setup(opts)
+	return t
+
+
+## 延时落地的地面 AOE：先出预警，倒计时结束才结算伤害，给玩家留出走位时间。
+func spawn_boss_aoe(center: Vector2, radius: float, delay: float, damage: float, color: Color = Color("#ff3a2e"), source: String = "boss_aoe") -> Telegraph:
+	var t: Telegraph = spawn_telegraph({
+		"shape": "circle", "center": center, "radius": radius,
+		"duration": delay, "color": color, "source": source,
+	})
+	if t == null:
+		return null
+	var cb := func() -> void:
+		_detonate_boss_aoe(center, radius, damage, color, source)
+	t.finished.connect(cb)
+	return t
+
+
+func _detonate_boss_aoe(center: Vector2, radius: float, damage: float, color: Color, source: String = "boss_aoe") -> void:
+	if state != State.RUNNING or player == null or not player.alive:
+		return
+	resolve_boss_aoe(center, radius, damage, color, source)
+
+
+## 结算一次圆形范围伤害（预警到时，或近身 AOE 读完条时调用）。
+func resolve_boss_aoe(center: Vector2, radius: float, damage: float, color: Color = Color("#ff3a2e"), source: String = "boss_aoe") -> bool:
+	spawn_fx("ring", center, {"color": color, "radius": radius, "duration": 0.42})
+	spawn_fx("burst", center, {"color": color.lightened(0.2), "radius": radius * 0.55, "count": 12, "duration": 0.34})
+	_shake = maxf(_shake, minf(0.3, 0.12 + radius * 0.0007))
+	AudioDirector.play_sfx("enemy_cast", -4.0)
+	if player == null or not player.alive:
+		return false
+	# 判定用脚底坐标（与地面预警圆心一致），加 4px 宽容度避免贴边误判。
+	if player.global_position.distance_to(center) <= radius + 4.0:
+		player.take_damage(damage, source)
+		return true
+	return false
 
 
 func spawn_dash_dust(pos: Vector2) -> void:
@@ -2104,8 +2161,9 @@ func _refresh_hud() -> void:
 		_boss_bar.value = _boss.hp
 	else:
 		_boss_box.visible = false
-		if boss_index < GameData.BOSS_SCHEDULE.size():
-			var next_conf: Dictionary = GameData.BOSS_SCHEDULE[boss_index]
+		var stage_schedule: Array = GameData.stage_boss_schedule(stage_id)
+		if boss_index < stage_schedule.size():
+			var next_conf: Dictionary = stage_schedule[boss_index]
 			var wait_text: String = GameData.format_time(maxf(0.0, float(next_conf["time"]) - elapsed))
 			phase_text = "「%s」距 %s 现身  %s" % [phase_name, str(next_conf["name"]), wait_text]
 		elif final_boss_dead:

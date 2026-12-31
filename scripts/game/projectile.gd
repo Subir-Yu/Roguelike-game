@@ -289,7 +289,7 @@ func _collide_player() -> void:
 		return
 	var target_pos: Vector2 = player.global_position + Vector2(0, -12)
 	if global_position.distance_to(target_pos) <= hit_radius + 13.0:
-		player.take_damage(damage)
+		player.take_damage(damage, "enemy_shot")
 		if _slow_mult > 0.0 and _slow_time > 0.0 and player.has_method("apply_slow"):
 			player.apply_slow(_slow_mult, _slow_time)
 		_expire()

@@ -1,10 +1,16 @@
 class_name Enemy
 extends Node2D
-## Data-driven enemy: chasers, ranged casters and telegraphed dash bosses.
-## Boss patterns: guardian = double-blade dash, elder = blood seal barrage,
-## lord = greatsword dash with a ground-slam volley.
+## Data-driven enemy: chasers, ranged casters and Bosses with data-driven movesets.
+## Boss moves live in GameData.ENEMIES[kind]["moves"]: each move has a telegraph shape
+## (red/orange ground warning), a windup, an attack animation name and a damage multiplier.
+## Shapes: dash (line), cone (melee arc), self_aoe (circle around boss), circle (delayed
+## ground AOE at the locked target), zones (chain of delayed ground AOEs), fan / ring_shot
+## (projectile volleys). Every damaging zone is drawn BEFORE it lands and uses the same
+## geometry for damage resolution, so players can always dodge by leaving the warning.
 
 const BODY_OFFSET := Vector2(0, -10)
+## 地面预警与伤害判定共用这一份危险色（玩家一眼能认出红色 = 伤害范围）。
+const WARN_COLOR := Color(1.0, 0.23, 0.16)
 
 var game: Node = null
 var kind: String = "bandit"
@@ -31,21 +37,30 @@ var _cast_cd: float = 1.5
 var _casting: bool = false
 var _cast_timer: float = 0.0
 var _dash_timer: float = 0.0
-var _dash_dir: Vector2 = Vector2.ZERO
+var _dash_dir: Vector2 = Vector2.RIGHT
 var _summoned: bool = false
 var _enraged: bool = false
 var _dash_trail: float = 0.0
-var _boss_pattern: String = "dash"
 var _telegraph_color: Color = Color(1.0, 0.45, 0.35)
-var _cast_windup: float = 0.5
 var _projectile_damage: float = 12.0
-var _after_dash_volley: bool = false
 var _base_modulate: Color = Color.WHITE
 var _elite_aura: Sprite2D = null
 
+# ---- Boss move state machine ----
+var _move_cd: float = 1.4
+var _current_move: Dictionary = {}
+var _last_move_id: String = ""
+var _move_dir: Vector2 = Vector2.RIGHT
+var _move_target: Vector2 = Vector2.ZERO
+var _move_telegraph: Telegraph = null
+var _move_strikes: Array = []
+var _dash_move: Dictionary = {}
+var _dash_speed_px: float = 0.0
+var _dash_hit: bool = false
+
 var sprite: AnimatedSprite2D
 var shadow: Sprite2D
-var telegraph: Sprite2D
+var telegraph: Sprite2D = null
 
 
 func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: float = 1.0, boss_conf: Dictionary = {}, elite: bool = false) -> void:
@@ -56,9 +71,7 @@ func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: floa
 	xp_value = int(cfg.get("xp", 4))
 	body_scale = float(cfg.get("scale", 1.0))
 	display_name = str(cfg.get("name", kind_id))
-	_boss_pattern = str(cfg.get("pattern", "dash"))
 	_telegraph_color = cfg.get("telegraph_color", Color(1.0, 0.45, 0.35))
-	_cast_windup = float(cfg.get("cast_windup", 0.5))
 	_projectile_damage = float(cfg.get("projectile_damage", 12.0))
 	_base_modulate = cfg.get("tint", Color.WHITE)
 	if not boss_conf.is_empty():
@@ -70,10 +83,11 @@ func setup(game_ref: Node, kind_id: String, hp_mult: float = 1.0, dmg_mult: floa
 		# Boss 的基础伤害随出场时间抬升（最多 ×2.2）：后期 Boss 不能只是血厚的木桩。
 		var boss_dmg_scale: float = 1.0 + clampf(game.elapsed / 600.0, 0.0, 1.5) * 0.8
 		damage = float(boss_conf["damage"]) * boss_dmg_scale
-		_projectile_damage = float(cfg.get("projectile_damage", 12.0)) * boss_dmg_scale
+		_projectile_damage *= boss_dmg_scale
 		xp_value = int(cfg.get("xp", 35))
 		radius = float(cfg["radius"])
 		body_scale = float(boss_conf.get("scale", 1.0))
+		_move_cd = float(cfg.get("opener_delay", 1.4)) + game.rng.randf_range(0.0, 0.4)
 	else:
 		max_hp = float(cfg["hp"]) * hp_mult
 		# 夜越深妖氛越盛：普通怪的移速随时间缓慢抬升（最多 +55%），配合迟滞符封走位。
@@ -110,15 +124,6 @@ func _build_visuals() -> void:
 	shadow.position = Vector2(0, -1)
 	add_child(shadow)
 
-	if is_boss:
-		telegraph = Sprite2D.new()
-		telegraph.texture = ArtRegistry.texture("vfx/boss_telegraph", "res://assets/art/vfx/boss_telegraph.png")
-		telegraph.position = Vector2(0, -4)
-		telegraph.scale = Vector2(body_scale, body_scale)
-		telegraph.modulate = Color(_telegraph_color.r, _telegraph_color.g, _telegraph_color.b, 0.0)
-		telegraph.z_index = -1
-		add_child(telegraph)
-
 	if is_elite:
 		_elite_aura = Sprite2D.new()
 		_elite_aura.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
@@ -130,8 +135,9 @@ func _build_visuals() -> void:
 	sprite = AnimatedSprite2D.new()
 	var anims: Array = []
 	anims.append_array(cfg["anims"])
-	if cfg.has("cast_anims"):
-		anims.append_array(cfg["cast_anims"])
+	for key in ["cast_anims", "attack_anims"]:
+		if cfg.has(key):
+			anims.append_array(cfg[key])
 	sprite.sprite_frames = ArtRegistry.sprite_frames(str(cfg["frames"]), anims, "characters/" + kind)
 	# apply body scale, keeping the authored ground anchor at the feet
 	sprite.position = Vector2(0, 0)
@@ -162,8 +168,29 @@ func take_damage(amount: float, is_crit: bool = false, show_number: bool = true)
 		game.on_enemy_damaged(self, final_amount, is_crit)
 	if hp <= 0.0:
 		alive = false
+		_cancel_boss_move()
 		if game != null and game.has_method("on_enemy_killed"):
 			game.on_enemy_killed(self)
+
+
+func _exit_tree() -> void:
+	_cancel_boss_move()
+
+
+## 取消蓄力中的招式与它的预警（Boss 死亡/离场时）：不再结算，避免“Boss 死了还挨打”。
+func _cancel_boss_move() -> void:
+	if _move_telegraph != null and is_instance_valid(_move_telegraph):
+		_move_telegraph.cancel()
+	_move_telegraph = null
+	for t in _move_strikes:
+		if t != null and is_instance_valid(t):
+			t.cancel()
+	_move_strikes.clear()
+	_casting = false
+	_current_move = {}
+	_dash_move = {}
+	_dash_timer = 0.0
+	_cast_timer = 0.0
 
 
 func apply_knockback(vector: Vector2) -> void:
@@ -213,11 +240,13 @@ func _process(delta: float) -> void:
 		_move_with_collision(dir * speed * delta)
 		_play(cfg["move_anim"], false)
 
-	# contact damage
+	# contact damage（Boss 冲锋期间由冲锋本身结算，不叠加贴身碰撞）
+	if is_boss and _dash_timer > 0.0:
+		return
 	var touch: float = global_position.distance_to(player.global_position)
 	if player.alive and _contact_cd <= 0.0 and touch <= radius + 15.0:
 		_contact_cd = contact_cd
-		player.take_damage(damage)
+		player.take_damage(damage, "contact:" + kind)
 
 
 func _process_caster(delta: float, dir: Vector2, dist: float) -> void:
@@ -246,43 +275,56 @@ func _process_caster(delta: float, dir: Vector2, dist: float) -> void:
 		)
 
 
+# ============================================================ Boss AI
 func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
+	# 1) 冲锋中：沿锁定的方向高速位移，途中只结算一次冲锋伤害。
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
-		_move_with_collision(_dash_dir * (speed * float(cfg.get("dash_mult", 5.2))) * delta)
+		_move_with_collision(_dash_dir * _dash_speed_px * delta)
 		_dash_trail -= delta
 		if _dash_trail <= 0.0 and game.has_method("spawn_dash_dust"):
 			_dash_trail = 0.045
 			game.spawn_dash_dust(global_position)
+		if (not _dash_hit and game.player != null and game.player.alive
+				and global_position.distance_to(game.player.global_position) <= radius + 20.0):
+			_dash_hit = true
+			_contact_cd = contact_cd
+			game.player.take_damage(damage * float(_dash_move.get("damage_mult", 1.1)), "dash:%s:%s" % [kind, str(_dash_move.get("id", ""))])
 		if _dash_timer <= 0.0:
 			_play("idle", false)
-			if _after_dash_volley and _boss_pattern == "overlord":
-				_after_dash_volley = false
-				_cast_ground_nova()
+			if bool(_dash_move.get("after_nova", false)):
+				var anr: float = float(_dash_move.get("after_radius", 130.0))
+				var and_: float = float(_dash_move.get("after_delay", 0.6))
+				if game.has_method("spawn_boss_aoe"):
+					game.spawn_boss_aoe(global_position, anr, and_,
+						damage * float(_dash_move.get("after_damage_mult", 0.9)), WARN_COLOR)
+			_dash_move = {}
 		return
+
+	# 2) 蓄力中：停在原地读完前摇，期间地面预警逐渐涨满。
 	if _casting:
 		_cast_timer -= delta
 		if _cast_timer <= 0.0:
 			_casting = false
-			if telegraph != null:
-				telegraph.modulate.a = 0.0
+			_move_telegraph = null
 			if game.has_method("play_cast_sfx"):
 				game.play_cast_sfx()
-			_finish_boss_cast(dir)
-		else:
-			if telegraph != null:
-				telegraph.modulate = Color(_telegraph_color.r, _telegraph_color.g, _telegraph_color.b, 0.35 + 0.5 * (1.0 - _cast_timer / maxf(_cast_windup, 0.05)))
-			_play("cast", false)
+			var mv: Dictionary = _current_move
+			var mdir: Vector2 = _move_dir
+			var mtarget: Vector2 = _move_target
+			_current_move = {}
+			_execute_boss_move(mv, mdir, mtarget)
+			_move_cd = float(mv.get("cd", 1.4)) * (0.72 if _enraged else 1.0)
+			_last_move_id = str(mv.get("id", ""))
 		return
 
-	_cast_cd -= delta
-	_play("idle", false)
-	# hover closer until within a comfortable cast distance
+	# 3) 收招 / 走位：向前压进，近战型贴身后停下，术士型保持距离风筝。
+	_move_cd -= delta
+	_play(cfg.get("move_anim", "walk"), false)
 	var preferred: float = float(cfg.get("preferred", 96.0))
 	if dist > preferred:
 		_move_with_collision(dir * speed * delta)
-	elif _boss_pattern == "barrage" and dist < preferred * 0.72:
-		# The elder kites backwards while preparing blood-seal volleys.
+	elif bool(cfg.get("kite", false)) and dist < preferred * 0.72:
 		_move_with_collision(-dir * speed * float(cfg.get("retreat_mult", 0.85)) * delta)
 	if not _summoned and hp <= max_hp * 0.5:
 		_summoned = true
@@ -293,56 +335,210 @@ func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
 		_enraged = true
 		speed *= 1.25
 		damage *= 1.25
+		_projectile_damage *= 1.25
+		_move_cd = minf(_move_cd, 0.35)
 		if game.has_method("announce_boss_enrage"):
 			game.announce_boss_enrage()
-	if _cast_cd <= 0.0 and dist < 430.0 and telegraph != null:
-		_cast_cd = float(cfg.get("cast_cd", 4.4)) * (0.72 if _enraged else 1.0)
-		_casting = true
-		_cast_timer = _cast_windup
-		telegraph.modulate = Color(_telegraph_color.r, _telegraph_color.g, _telegraph_color.b, 0.4)
-		_play("cast", true)
+	if _move_cd <= 0.0:
+		var pick: Dictionary = _pick_boss_move(dist)
+		if pick.is_empty():
+			_move_cd = 0.2
+		else:
+			_begin_boss_move(pick, dir)
 
 
-func _finish_boss_cast(dir: Vector2) -> void:
-	match _boss_pattern:
-		"barrage":
-			# 血衣长老：扇形血符弹幕，不冲锋。
-			_fire_boss_volley(global_position + Vector2(0, -18), dir, int(cfg.get("volley_count", 5)), float(cfg.get("volley_spread_deg", 54.0)), float(cfg.get("projectile_speed", 176.0)))
-		"overlord":
-			# 血衣宗主：重刀冲锋，收招时向四周爆出血环。
-			_dash_timer = 0.42
-			_dash_dir = dir
-			_dash_trail = 0.0
-			_after_dash_volley = true
+## 按距离/阶段/权重挑选下一招；同一招不能连续放两次（权重 ×0.25），避免复读。
+func _pick_boss_move(dist: float) -> Dictionary:
+	var moves: Array = cfg.get("moves", [])
+	if moves.is_empty():
+		return {}
+	var options: Array = []
+	var total: float = 0.0
+	for m in moves:
+		if dist < float(m.get("min_range", 0.0)) or dist > float(m.get("max_range", 460.0)):
+			continue
+		if bool(m.get("enrage_only", false)) and not _enraged:
+			continue
+		if bool(m.get("execution_only", false)) and hp > max_hp * 0.5:
+			continue
+		var w: float = float(m.get("weight", 1.0))
+		if str(m.get("id", "")) == _last_move_id:
+			w *= 0.25
+		if w <= 0.0:
+			continue
+		options.append([m, w])
+		total += w
+	if options.is_empty():
+		# 被贴脸/刚跑远时：放宽距离窗口兜底，保证不会空等罚站。
+		var extra: Array = []
+		for m in moves:
+			if bool(m.get("execution_only", false)) and hp > max_hp * 0.5:
+				continue
+			if dist >= float(m.get("min_range", 0.0)) - 40.0 and dist <= float(m.get("max_range", 460.0)) + 140.0:
+				extra.append(m)
+		if extra.is_empty():
+			return {}
+		return extra[game.rng.randi_range(0, extra.size() - 1)]
+	var roll: float = game.rng.randf_range(0.0, total)
+	var acc: float = 0.0
+	for item in options:
+		acc += float(item[1])
+		if roll <= acc:
+			return item[0]
+	return options[options.size() - 1][0]
+
+
+func _begin_boss_move(move: Dictionary, dir: Vector2) -> void:
+	_current_move = move
+	_move_dir = dir
+	_move_target = game.player.global_position
+	_move_telegraph = null
+	_move_strikes.clear()
+	var wt: float = maxf(0.05, float(move.get("windup", 0.7)))
+	if _enraged:
+		wt *= 0.86
+	_casting = true
+	_cast_timer = wt
+	_play(str(move.get("anim", "cast")), true)
+	# ---- 地面预警：红色/橙色高亮区域与之后的伤害判定使用同一组几何参数 ----
+	var mv_type: String = str(move.get("type", "circle"))
+	match mv_type:
+		"dash":
+			var line_len: float = float(move.get("length", 300.0))
+			_move_telegraph = game.spawn_telegraph({
+				"shape": "line", "center": global_position, "direction": _move_dir,
+				"length": line_len, "width": float(move.get("width", 78.0)),
+				"duration": wt, "color": WARN_COLOR,
+			})
+		"cone":
+			_move_telegraph = game.spawn_telegraph({
+				"shape": "cone", "center": global_position, "direction": _move_dir,
+				"half_angle": deg_to_rad(float(move.get("half_angle", 55.0))),
+				"length": float(move.get("length", 160.0)),
+				"duration": wt, "color": WARN_COLOR,
+			})
+		"circle":
+			_move_telegraph = game.spawn_telegraph({
+				"shape": "circle", "center": _move_target,
+				"radius": float(move.get("radius", 90.0)),
+				"duration": wt, "color": WARN_COLOR,
+			})
+		"self_aoe":
+			_move_telegraph = game.spawn_telegraph({
+				"shape": "circle", "center": global_position,
+				"radius": float(move.get("radius", 150.0)),
+				"duration": wt, "color": WARN_COLOR,
+			})
+		"zones":
+			# 连锁地裂：每一段都以目标点（施法瞬间锁定的玩家位置）为基准偏移，
+			# 预警时长 = 前摇 + 该段延迟，先亮最早的圈，后几段稍晚亮起。
+			for z in move.get("zones", []):
+				if not (z is Dictionary):
+					continue
+				var zo: Dictionary = z
+				var origin_off: Vector2 = zo.get("offset", Vector2.ZERO)
+				var zone_center: Vector2 = _move_target + origin_off
+				var zone_delay: float = float(zo.get("delay", 0.6))
+				var t: Telegraph = game.spawn_boss_aoe(
+					zone_center, float(zo.get("radius", 80.0)), wt + zone_delay,
+					damage * float(zo.get("damage_mult", move.get("damage_mult", 1.0))), WARN_COLOR,
+					"zone:%s:%s" % [kind, str(move.get("id", ""))])
+				if t != null:
+					_move_strikes.append(t)
+		"ring_shot":
+			_move_telegraph = game.spawn_telegraph({
+				"shape": "circle", "center": global_position,
+				"radius": float(move.get("warn_radius", 58.0)),
+				"duration": wt, "color": WARN_COLOR,
+			})
 		_:
-			# 血衣护法：双刀突进斩。
-			_dash_timer = 0.4
+			# fan 等弹幕：蓄力圈提示 Boss 即将出手，弹幕本身可见、可走位穿过弹隙。
+			_move_telegraph = game.spawn_telegraph({
+				"shape": "circle", "center": global_position,
+				"radius": float(move.get("warn_radius", 54.0)),
+				"duration": wt, "color": WARN_COLOR,
+			})
+
+
+func _execute_boss_move(move: Dictionary, dir: Vector2, target: Vector2) -> void:
+	var mv_type: String = str(move.get("type", "circle"))
+	var mult: float = float(move.get("damage_mult", 1.0))
+	var origin: Vector2 = global_position
+	match mv_type:
+		"dash":
+			_play("dash", true)
+			_dash_move = move
 			_dash_dir = dir
+			_dash_timer = float(move.get("dash_time", 0.42))
+			_dash_speed_px = float(move.get("length", 300.0)) / maxf(float(move.get("dash_time", 0.42)), 0.05)
 			_dash_trail = 0.0
+			_dash_hit = false
+		"cone":
+			_play("slash", true)
+			var half: float = deg_to_rad(float(move.get("half_angle", 55.0)))
+			var reach: float = float(move.get("length", 160.0))
+			_shake_boss(0.18)
+			_spark(origin + dir * reach * 0.55, 34.0)
+			if _player_in_cone(origin, dir, half, reach):
+				game.player.take_damage(damage * mult, "cone:%s:%s" % [kind, str(move.get("id", mv_type))])
+		"circle":
+			_play("cast", true)
+			game.resolve_boss_aoe(target, float(move.get("radius", 90.0)), damage * mult, WARN_COLOR, "circle:%s:%s" % [kind, str(move.get("id", mv_type))])
+		"self_aoe":
+			_play("spin", true)
+			game.resolve_boss_aoe(origin, float(move.get("radius", 150.0)), damage * mult, WARN_COLOR, "self:%s:%s" % [kind, str(move.get("id", mv_type))])
+		"zones":
+			_play("slam", true)
+			# 每段地裂的预警与结算已由 spawn_boss_aoe 接管（见 _begin_boss_move）。
+		"ring_shot":
+			_play("cast", true)
+			var count: int = int(move.get("count", 8))
+			var spd: float = float(move.get("speed", 185.0))
+			var offset: float = float(game.elapsed) * 0.35
+			for i in range(count):
+				var bolt_dir: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(count) + offset)
+				_spawn_boss_bolt(origin + Vector2(0, -12.0), bolt_dir, spd, mult)
+			_spark(origin, 30.0)
+		_:
+			# fan
+			_play("cast", true)
+			_fire_boss_volley(origin + Vector2(0, -12.0), dir, int(move.get("count", 5)),
+				float(move.get("spread", 54.0)), float(move.get("speed", 176.0)), mult)
+	if mv_type != "zones":
+		_move_telegraph = null
 
 
-func _fire_boss_volley(origin: Vector2, base_dir: Vector2, count: int, spread_deg: float, bolt_speed: float) -> void:
+func _player_in_cone(origin: Vector2, dir: Vector2, half: float, reach: float) -> bool:
+	if game.player == null or not game.player.alive:
+		return false
+	var v: Vector2 = game.player.global_position - origin
+	var d: float = v.length()
+	if d > reach + 4.0:
+		return false
+	if d < 0.001:
+		return true
+	return absf(dir.angle_to(v)) <= half + 0.02
+
+
+func _shake_boss(amount: float) -> void:
+	if game != null and game.has_method("shake_boss"):
+		game.shake_boss(amount)
+
+
+func _spark(pos: Vector2, r: float) -> void:
+	if game != null and game.has_method("spawn_fx"):
+		game.spawn_fx("burst", pos, {"color": _telegraph_color, "radius": r, "duration": 0.32, "count": 8})
+
+
+func _fire_boss_volley(origin: Vector2, base_dir: Vector2, count: int, spread_deg: float, bolt_speed: float, mult: float = 1.0) -> void:
 	for i in range(count):
 		var t: float = 0.0 if count <= 1 else float(i) / float(count - 1) - 0.5
 		var bolt_dir: Vector2 = base_dir.rotated(deg_to_rad(t * spread_deg))
-		_spawn_boss_bolt(origin, bolt_dir, bolt_speed)
+		_spawn_boss_bolt(origin, bolt_dir, bolt_speed, mult)
 
 
-func _cast_ground_nova() -> void:
-	var count: int = int(cfg.get("dash_volley", 6))
-	var bolt_speed: float = float(cfg.get("projectile_speed", 188.0))
-	var spin_offset: float = float(game.elapsed) * 0.35
-	for i in range(count):
-		var bolt_dir: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(count) + spin_offset)
-		_spawn_boss_bolt(global_position + Vector2(0, -18), bolt_dir, bolt_speed)
-	if game.has_method("spawn_fx"):
-		game.spawn_fx("ring", global_position + Vector2(0, -6), {
-			"color": _telegraph_color, "radius": 118.0, "duration": 0.45,
-		})
-
-
-func _spawn_boss_bolt(origin: Vector2, bolt_dir: Vector2, bolt_speed: float) -> void:
-	var dmg: float = _projectile_damage * (1.25 if _enraged else 1.0)
+func _spawn_boss_bolt(origin: Vector2, bolt_dir: Vector2, bolt_speed: float, mult: float = 1.0) -> void:
+	var dmg: float = _projectile_damage * mult
 	game.spawn_enemy_projectile(origin, bolt_dir, {"damage": dmg, "speed": bolt_speed, "tint": _telegraph_color, "scale": 1.15})
 
 

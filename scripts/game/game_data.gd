@@ -386,47 +386,96 @@ const ENEMIES := {
 		"ranged": true, "attack_range": 196.0, "keep_distance": 148.0, "cast_cd": 3.4, "projectile_speed": 142.0, "projectile_damage": 7.0,
 		"slow_mult": 0.62, "slow_time": 2.2, "tint": Color(0.66, 0.82, 1.0, 1.0),
 	},
-	# ---- 三 Boss 分套帧与招式：护法=双刀冲锋；长老=法杖血符弹幕；宗主=大刀冲锋+落地血环
+	# ---- 六名 Boss：独立美术目录（72×88 像素，4 帧待机 + 每招专属动作帧）
+	# ---- 招式全部由 "moves" 数据驱动：dash 直线冲锋 / cone 近身扇形斩 / self_aoe 贴身爆发 /
+	# ---- circle 锁定落点 / zones 连锁地裂 / fan 扇形弹幕 / ring_shot 环形弹幕。
+	# ---- 每个伤害区都先在地面画出红色预警，涨满后才会结算（见 telegraph.gd）。
 	"boss_guardian": {
-		"name": "血衣护法", "hp": 820.0, "speed": 54.0, "damage": 16.0, "radius": 27.0, "xp": 48.0, "scale": 1.05,
+		"name": "血衣护法", "hp": 1150.0, "speed": 54.0, "damage": 16.0, "radius": 27.0, "xp": 48.0, "scale": 1.05,
 		"frames": "res://assets/art/characters/boss_guardian/frames",
 		"anims": [
-			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
+			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
 		],
-		"move_anim": "idle", "sprite_offset_y": -29.0, "contact_cd": 1.0, "boss": true,
-		"cast_anims": [
-			{"name": "cast", "files": ["cast_windup", "cast_strike"], "fps": 4.0, "loop": false},
+		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
+		"attack_anims": [
+			{"name": "dash", "prefix": "dash_", "count": 4, "fps": 11.0, "loop": false},
+			{"name": "slash", "prefix": "slash_", "count": 3, "fps": 8.0, "loop": false},
+			{"name": "spin", "prefix": "spin_", "count": 4, "fps": 10.0, "loop": false},
+			{"name": "cast", "prefix": "cast_", "count": 4, "fps": 8.0, "loop": false},
+			{"name": "slam", "prefix": "slam_", "count": 4, "fps": 9.0, "loop": false},
 		],
-		"pattern": "dash", "preferred": 96.0, "cast_cd": 4.6, "cast_windup": 0.55, "dash_mult": 5.0, "telegraph_color": Color("#ff8a5c"),
+		"preferred": 92.0, "kite": false, "opener_delay": 1.1, "telegraph_color": Color("#ff8a5c"),
+		"moves": [
+			{"id": "shadow_dash", "type": "dash", "anim": "dash", "windup": 0.78, "length": 330.0, "width": 76.0, "dash_time": 0.4, "dash_mult": 5.0, "damage_mult": 1.2, "cd": 1.25, "weight": 2.2, "min_range": 70.0, "max_range": 460.0},
+			{"id": "twin_slash", "type": "cone", "anim": "slash", "windup": 0.6, "half_angle": 58.0, "length": 165.0, "damage_mult": 1.1, "cd": 0.85, "weight": 3.0, "min_range": 0.0, "max_range": 175.0},
+			{"id": "whirl_blades", "type": "self_aoe", "anim": "spin", "windup": 0.9, "radius": 150.0, "damage_mult": 1.2, "cd": 2.0, "weight": 2.0, "min_range": 0.0, "max_range": 195.0},
+			{"id": "blade_wave", "type": "fan", "anim": "cast", "windup": 0.62, "count": 5, "spread": 56.0, "speed": 190.0, "damage_mult": 0.85, "cd": 1.6, "weight": 2.4, "min_range": 130.0, "max_range": 460.0},
+			{"id": "blood_rush", "type": "zones", "anim": "slam", "windup": 0.55, "zones": [
+				{"offset": Vector2(0, 0), "radius": 82.0, "delay": 0.55},
+				{"offset": Vector2(-118, 36), "radius": 82.0, "delay": 0.85},
+				{"offset": Vector2(118, 36), "radius": 82.0, "delay": 1.1},
+			], "damage_mult": 1.1, "cd": 2.4, "weight": 1.6, "min_range": 110.0, "max_range": 430.0, "execution_only": true},
+		],
 	},
 	"boss_elder": {
-		"name": "血衣长老", "hp": 2200.0, "speed": 56.0, "damage": 19.0, "radius": 28.0, "xp": 76.0, "scale": 1.20,
+		"name": "血衣长老", "hp": 3000.0, "speed": 56.0, "damage": 19.0, "radius": 28.0, "xp": 76.0, "scale": 1.20,
 		"frames": "res://assets/art/characters/boss_elder/frames",
 		"anims": [
-			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
+			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
 		],
-		"move_anim": "idle", "sprite_offset_y": -29.0, "contact_cd": 1.0, "boss": true,
-		"cast_anims": [
-			{"name": "cast", "files": ["cast_windup", "cast_strike"], "fps": 4.0, "loop": false},
+		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
+		"attack_anims": [
+			{"name": "dash", "prefix": "dash_", "count": 4, "fps": 11.0, "loop": false},
+			{"name": "slash", "prefix": "slash_", "count": 3, "fps": 8.0, "loop": false},
+			{"name": "spin", "prefix": "spin_", "count": 4, "fps": 10.0, "loop": false},
+			{"name": "cast", "prefix": "cast_", "count": 4, "fps": 8.0, "loop": false},
+			{"name": "slam", "prefix": "slam_", "count": 4, "fps": 9.0, "loop": false},
 		],
-		"pattern": "barrage", "preferred": 190.0, "cast_cd": 3.2, "cast_windup": 0.62, "retreat_mult": 0.85,
-		"volley_count": 5, "volley_spread_deg": 54.0, "projectile_speed": 176.0, "projectile_damage": 14.0, "telegraph_color": Color("#c58cff"),
+		"preferred": 195.0, "kite": true, "retreat_mult": 0.85, "opener_delay": 1.3, "telegraph_color": Color("#c58cff"),
+		"moves": [
+			{"id": "talisman_fan", "type": "fan", "anim": "cast", "windup": 0.68, "count": 5, "spread": 58.0, "speed": 178.0, "damage_mult": 0.85, "cd": 1.6, "weight": 2.6, "min_range": 110.0, "max_range": 480.0},
+			{"id": "curse_bloom", "type": "circle", "anim": "cast", "windup": 0.95, "radius": 96.0, "damage_mult": 1.3, "cd": 1.4, "weight": 2.2, "min_range": 0.0, "max_range": 480.0},
+			{"id": "blood_cocoon", "type": "self_aoe", "anim": "spin", "windup": 0.92, "radius": 165.0, "damage_mult": 1.15, "cd": 2.2, "weight": 2.0, "min_range": 0.0, "max_range": 210.0},
+			{"id": "soul_palm", "type": "cone", "anim": "slash", "windup": 0.58, "half_angle": 50.0, "length": 152.0, "damage_mult": 1.1, "cd": 0.8, "weight": 1.9, "min_range": 0.0, "max_range": 165.0},
+			{"id": "blood_array", "type": "zones", "anim": "slam", "windup": 0.6, "zones": [
+				{"offset": Vector2(0, 0), "radius": 74.0, "delay": 0.55},
+				{"offset": Vector2(-108, -30), "radius": 70.0, "delay": 0.8},
+				{"offset": Vector2(108, -30), "radius": 70.0, "delay": 0.95},
+				{"offset": Vector2(-70, 90), "radius": 70.0, "delay": 1.15},
+				{"offset": Vector2(70, 90), "radius": 70.0, "delay": 1.35},
+			], "damage_mult": 1.0, "cd": 2.6, "weight": 1.8, "min_range": 100.0, "max_range": 470.0, "execution_only": true},
+		],
 	},
 	"boss_lord": {
-		"name": "血衣宗主", "hp": 6000.0, "speed": 58.0, "damage": 22.0, "radius": 34.0, "xp": 120.0, "scale": 1.40,
+		"name": "血衣宗主", "hp": 8400.0, "speed": 58.0, "damage": 22.0, "radius": 34.0, "xp": 120.0, "scale": 1.40,
 		"frames": "res://assets/art/characters/boss_lord/frames",
 		"anims": [
-			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
+			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
 		],
-		"move_anim": "idle", "sprite_offset_y": -29.0, "contact_cd": 1.0, "boss": true,
-		"cast_anims": [
-			{"name": "cast", "files": ["cast_windup", "cast_strike"], "fps": 4.0, "loop": false},
+		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
+		"attack_anims": [
+			{"name": "dash", "prefix": "dash_", "count": 4, "fps": 11.0, "loop": false},
+			{"name": "slash", "prefix": "slash_", "count": 3, "fps": 8.0, "loop": false},
+			{"name": "spin", "prefix": "spin_", "count": 4, "fps": 10.0, "loop": false},
+			{"name": "cast", "prefix": "cast_", "count": 4, "fps": 8.0, "loop": false},
+			{"name": "slam", "prefix": "slam_", "count": 4, "fps": 9.0, "loop": false},
 		],
-		"pattern": "overlord", "preferred": 112.0, "cast_cd": 3.7, "cast_windup": 0.5, "dash_mult": 5.2,
-		"dash_volley": 6, "projectile_speed": 188.0, "projectile_damage": 13.0, "telegraph_color": Color("#ff5d4d"),
+		"preferred": 106.0, "kite": false, "opener_delay": 1.25, "telegraph_color": Color("#ff5d4d"),
+		"moves": [
+			{"id": "titan_charge", "type": "dash", "anim": "dash", "windup": 0.86, "length": 400.0, "width": 92.0, "dash_time": 0.46, "dash_mult": 5.2, "damage_mult": 1.3, "after_nova": true, "after_radius": 135.0, "after_delay": 0.65, "after_damage_mult": 0.85, "cd": 1.9, "weight": 2.3, "min_range": 90.0, "max_range": 520.0},
+			{"id": "cleave", "type": "cone", "anim": "slash", "windup": 0.76, "half_angle": 68.0, "length": 195.0, "damage_mult": 1.3, "cd": 1.2, "weight": 2.8, "min_range": 0.0, "max_range": 205.0},
+			{"id": "blood_moon_ring", "type": "self_aoe", "anim": "spin", "windup": 0.98, "radius": 185.0, "damage_mult": 1.25, "cd": 2.3, "weight": 1.9, "min_range": 0.0, "max_range": 235.0},
+			{"id": "blood_moon_fall", "type": "zones", "anim": "slam", "windup": 0.8, "zones": [
+				{"offset": Vector2(0, 0), "radius": 105.0, "delay": 0.6, "damage_mult": 1.05},
+				{"offset": Vector2(155, 0), "radius": 86.0, "delay": 0.9},
+				{"offset": Vector2(-155, 0), "radius": 86.0, "delay": 0.9},
+				{"offset": Vector2(0, 130), "radius": 86.0, "delay": 1.15},
+				{"offset": Vector2(0, -130), "radius": 86.0, "delay": 1.15},
+			], "damage_mult": 1.1, "cd": 3.0, "weight": 1.9, "min_range": 100.0, "max_range": 520.0},
+			{"id": "blade_storm", "type": "ring_shot", "anim": "cast", "windup": 0.88, "warn_radius": 64.0, "count": 10, "speed": 185.0, "damage_mult": 0.9, "cd": 2.6, "weight": 1.6, "min_range": 0.0, "max_range": 420.0, "execution_only": true},
+		],
 	},
-	# ---- 第二关「赤炉机坊」敌人：未来机械工厂里的机兵、人造人与机械首领。
-	# 复用现有帧素材并以冷钢 / 警示色重新着色，与竹林关的江湖敌人区分开。
+	# ---- 第二关「赤炉机坊」敌人：未来机械工厂里的机兵、人造人与机械首领（独立美术）。
 	"patrol_bot": {
 		"name": "巡查机兵", "hp": 30.0, "speed": 64.0, "damage": 10.0, "radius": 14.0, "xp": 5.0, "scale": 1.0,
 		"frames": "res://assets/art/characters/bandit/frames",
@@ -457,41 +506,99 @@ const ENEMIES := {
 		"armor": 8.0, "tint": Color(0.72, 0.76, 0.82, 1.0),
 	},
 	"boss_furnace": {
-		"name": "熔炉执法者", "hp": 820.0, "speed": 54.0, "damage": 16.0, "radius": 27.0, "xp": 48.0, "scale": 1.05,
-		"frames": "res://assets/art/characters/boss_guardian/frames",
-		"anims": [{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true}],
-		"move_anim": "idle", "sprite_offset_y": -29.0, "contact_cd": 1.0, "boss": true,
-		"cast_anims": [{"name": "cast", "files": ["cast_windup", "cast_strike"], "fps": 4.0, "loop": false}],
-		"pattern": "dash", "preferred": 96.0, "cast_cd": 4.6, "cast_windup": 0.55, "dash_mult": 5.0, "telegraph_color": Color("#ffb057"),
-		"tint": Color(0.95, 0.78, 0.62, 1.0),
+		"name": "熔炉执法者", "hp": 1150.0, "speed": 54.0, "damage": 16.0, "radius": 27.0, "xp": 48.0, "scale": 1.05,
+		"frames": "res://assets/art/characters/boss_furnace/frames",
+		"anims": [
+			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
+		],
+		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
+		"attack_anims": [
+			{"name": "dash", "prefix": "dash_", "count": 4, "fps": 11.0, "loop": false},
+			{"name": "slash", "prefix": "slash_", "count": 3, "fps": 8.0, "loop": false},
+			{"name": "spin", "prefix": "spin_", "count": 4, "fps": 10.0, "loop": false},
+			{"name": "cast", "prefix": "cast_", "count": 4, "fps": 8.0, "loop": false},
+			{"name": "slam", "prefix": "slam_", "count": 4, "fps": 9.0, "loop": false},
+		],
+		"preferred": 92.0, "kite": false, "opener_delay": 1.1, "telegraph_color": Color("#ffb057"),
+		"moves": [
+			{"id": "furnace_charge", "type": "dash", "anim": "dash", "windup": 0.84, "length": 350.0, "width": 88.0, "dash_time": 0.42, "dash_mult": 5.0, "damage_mult": 1.25, "after_nova": true, "after_radius": 110.0, "after_delay": 0.55, "after_damage_mult": 0.8, "cd": 1.7, "weight": 2.4, "min_range": 80.0, "max_range": 480.0},
+			{"id": "hammer_sweep", "type": "cone", "anim": "slash", "windup": 0.72, "half_angle": 70.0, "length": 180.0, "damage_mult": 1.25, "cd": 1.1, "weight": 2.8, "min_range": 0.0, "max_range": 190.0},
+			{"id": "steam_burst", "type": "self_aoe", "anim": "spin", "windup": 0.96, "radius": 160.0, "damage_mult": 1.15, "cd": 2.1, "weight": 2.0, "min_range": 0.0, "max_range": 205.0},
+			{"id": "molten_eruption", "type": "zones", "anim": "slam", "windup": 0.82, "zones": [
+				{"offset": Vector2(0, 0), "radius": 92.0, "delay": 0.6, "damage_mult": 1.05},
+				{"offset": Vector2(148, 0), "radius": 82.0, "delay": 0.9},
+				{"offset": Vector2(-148, 0), "radius": 82.0, "delay": 1.05},
+				{"offset": Vector2(0, 128), "radius": 82.0, "delay": 1.25},
+				{"offset": Vector2(0, -128), "radius": 82.0, "delay": 1.4},
+			], "damage_mult": 1.1, "cd": 2.8, "weight": 1.9, "min_range": 85.0, "max_range": 500.0},
+			{"id": "iron_rain", "type": "fan", "anim": "cast", "windup": 0.75, "count": 6, "spread": 62.0, "speed": 190.0, "damage_mult": 0.85, "cd": 2.0, "weight": 2.0, "min_range": 135.0, "max_range": 480.0},
+		],
 	},
 	"boss_core": {
-		"name": "电弧主控", "hp": 2200.0, "speed": 56.0, "damage": 19.0, "radius": 28.0, "xp": 76.0, "scale": 1.20,
-		"frames": "res://assets/art/characters/boss_elder/frames",
-		"anims": [{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true}],
-		"move_anim": "idle", "sprite_offset_y": -29.0, "contact_cd": 1.0, "boss": true,
-		"cast_anims": [{"name": "cast", "files": ["cast_windup", "cast_strike"], "fps": 4.0, "loop": false}],
-		"pattern": "barrage", "preferred": 190.0, "cast_cd": 3.2, "cast_windup": 0.62, "retreat_mult": 0.85,
-		"volley_count": 5, "volley_spread_deg": 54.0, "projectile_speed": 176.0, "projectile_damage": 14.0, "telegraph_color": Color("#7fd0ff"),
-		"tint": Color(0.66, 0.86, 1.0, 1.0),
+		"name": "电弧主控", "hp": 3000.0, "speed": 56.0, "damage": 19.0, "radius": 28.0, "xp": 76.0, "scale": 1.20,
+		"frames": "res://assets/art/characters/boss_core/frames",
+		"anims": [
+			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
+		],
+		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
+		"attack_anims": [
+			{"name": "dash", "prefix": "dash_", "count": 4, "fps": 11.0, "loop": false},
+			{"name": "slash", "prefix": "slash_", "count": 3, "fps": 8.0, "loop": false},
+			{"name": "spin", "prefix": "spin_", "count": 4, "fps": 10.0, "loop": false},
+			{"name": "cast", "prefix": "cast_", "count": 4, "fps": 8.0, "loop": false},
+			{"name": "slam", "prefix": "slam_", "count": 4, "fps": 9.0, "loop": false},
+		],
+		"preferred": 185.0, "kite": true, "retreat_mult": 0.82, "opener_delay": 1.3, "telegraph_color": Color("#7fd0ff"),
+		"moves": [
+			{"id": "arc_volley", "type": "fan", "anim": "cast", "windup": 0.66, "count": 5, "spread": 60.0, "speed": 180.0, "damage_mult": 0.85, "cd": 1.6, "weight": 2.5, "min_range": 110.0, "max_range": 480.0},
+			{"id": "thunder_field", "type": "zones", "anim": "slam", "windup": 0.76, "zones": [
+				{"offset": Vector2(0, 0), "radius": 88.0, "delay": 0.55, "damage_mult": 1.05},
+				{"offset": Vector2(142, 58), "radius": 82.0, "delay": 0.82},
+				{"offset": Vector2(-142, 58), "radius": 82.0, "delay": 1.05},
+				{"offset": Vector2(0, -132), "radius": 82.0, "delay": 1.28},
+			], "damage_mult": 1.1, "cd": 2.6, "weight": 2.0, "min_range": 0.0, "max_range": 500.0},
+			{"id": "arc_overload", "type": "self_aoe", "anim": "spin", "windup": 0.9, "radius": 170.0, "damage_mult": 1.15, "cd": 2.2, "weight": 2.0, "min_range": 0.0, "max_range": 215.0},
+			{"id": "static_whip", "type": "cone", "anim": "slash", "windup": 0.66, "half_angle": 44.0, "length": 190.0, "damage_mult": 1.15, "cd": 1.1, "weight": 1.9, "min_range": 0.0, "max_range": 195.0},
+			{"id": "thunder_strike", "type": "circle", "anim": "cast", "windup": 1.0, "radius": 100.0, "damage_mult": 1.25, "cd": 1.6, "weight": 2.0, "min_range": 0.0, "max_range": 500.0},
+		],
 	},
 	"boss_overseer": {
-		"name": "天工主宰", "hp": 6000.0, "speed": 58.0, "damage": 22.0, "radius": 34.0, "xp": 120.0, "scale": 1.40,
-		"frames": "res://assets/art/characters/boss_lord/frames",
-		"anims": [{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true}],
-		"move_anim": "idle", "sprite_offset_y": -29.0, "contact_cd": 1.0, "boss": true,
-		"cast_anims": [{"name": "cast", "files": ["cast_windup", "cast_strike"], "fps": 4.0, "loop": false}],
-		"pattern": "overlord", "preferred": 112.0, "cast_cd": 3.7, "cast_windup": 0.5, "dash_mult": 5.2,
-		"dash_volley": 6, "projectile_speed": 188.0, "projectile_damage": 13.0, "telegraph_color": Color("#ff6a4d"),
-		"tint": Color(0.82, 0.72, 0.68, 1.0),
+		"name": "天工主宰", "hp": 8400.0, "speed": 58.0, "damage": 22.0, "radius": 34.0, "xp": 120.0, "scale": 1.40,
+		"frames": "res://assets/art/characters/boss_overseer/frames",
+		"anims": [
+			{"name": "idle", "prefix": "idle_", "count": 4, "fps": 6.0, "loop": true},
+		],
+		"move_anim": "idle", "sprite_offset_y": -44.0, "contact_cd": 1.0, "boss": true,
+		"attack_anims": [
+			{"name": "dash", "prefix": "dash_", "count": 4, "fps": 11.0, "loop": false},
+			{"name": "slash", "prefix": "slash_", "count": 3, "fps": 8.0, "loop": false},
+			{"name": "spin", "prefix": "spin_", "count": 4, "fps": 10.0, "loop": false},
+			{"name": "cast", "prefix": "cast_", "count": 4, "fps": 8.0, "loop": false},
+			{"name": "slam", "prefix": "slam_", "count": 4, "fps": 9.0, "loop": false},
+		],
+		"preferred": 104.0, "kite": false, "opener_delay": 1.25, "telegraph_color": Color("#ffd166"),
+		"moves": [
+			{"id": "edict_dash", "type": "dash", "anim": "dash", "windup": 0.9, "length": 420.0, "width": 96.0, "dash_time": 0.46, "dash_mult": 5.3, "damage_mult": 1.3, "after_nova": true, "after_radius": 140.0, "after_delay": 0.62, "after_damage_mult": 0.85, "cd": 1.9, "weight": 2.3, "min_range": 90.0, "max_range": 520.0},
+			{"id": "heaven_cleave", "type": "cone", "anim": "slash", "windup": 0.8, "half_angle": 70.0, "length": 205.0, "damage_mult": 1.3, "cd": 1.25, "weight": 2.7, "min_range": 0.0, "max_range": 215.0},
+			{"id": "gear_storm", "type": "self_aoe", "anim": "spin", "windup": 1.0, "radius": 195.0, "damage_mult": 1.25, "cd": 2.3, "weight": 1.9, "min_range": 0.0, "max_range": 245.0},
+			{"id": "heaven_fall", "type": "zones", "anim": "slam", "windup": 0.82, "zones": [
+				{"offset": Vector2(0, 0), "radius": 104.0, "delay": 0.6, "damage_mult": 1.05},
+				{"offset": Vector2(155, 0), "radius": 86.0, "delay": 0.9},
+				{"offset": Vector2(-155, 0), "radius": 86.0, "delay": 1.05},
+				{"offset": Vector2(0, 132), "radius": 86.0, "delay": 1.2},
+				{"offset": Vector2(0, -132), "radius": 86.0, "delay": 1.35},
+				{"offset": Vector2(112, 112), "radius": 80.0, "delay": 1.55},
+			], "damage_mult": 1.1, "cd": 3.0, "weight": 1.9, "min_range": 100.0, "max_range": 520.0},
+			{"id": "golden_wheel", "type": "ring_shot", "anim": "cast", "windup": 0.9, "warn_radius": 64.0, "count": 12, "speed": 180.0, "damage_mult": 0.9, "cd": 2.5, "weight": 1.7, "min_range": 0.0, "max_range": 440.0, "execution_only": true},
+		],
 	},
 }
 
 ## Boss schedule. The last entry must be the final boss.
 const BOSS_SCHEDULE := [
-	{"time": 180.0, "kind": "boss_guardian", "name": "血衣护法", "hp": 820.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 6},
-	{"time": 360.0, "kind": "boss_elder", "name": "血衣长老", "hp": 2200.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 10},
-	{"time": 600.0, "kind": "boss_lord", "name": "血衣宗主", "hp": 6000.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 16},
+	{"time": 180.0, "kind": "boss_guardian", "name": "血衣护法", "hp": 1150.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 6},
+	{"time": 360.0, "kind": "boss_elder", "name": "血衣长老", "hp": 3000.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 10},
+	{"time": 600.0, "kind": "boss_lord", "name": "血衣宗主", "hp": 8400.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 16},
 ]
 
 # ---------------------------------------------------------- difficulty curve
@@ -539,9 +646,9 @@ const MILESTONE_INTERVAL := 5
 # ------------------------------------------------------- stage 2 (foundry)
 ## 第二关「赤炉机坊」：换一套未来机械工厂的兵种、精英、首领与混编小队。
 const BOSS_SCHEDULE_FOUNDRY := [
-	{"time": 180.0, "kind": "boss_furnace", "name": "熔炉执法者", "hp": 820.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 6},
-	{"time": 360.0, "kind": "boss_core", "name": "电弧主控", "hp": 2200.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 10},
-	{"time": 600.0, "kind": "boss_overseer", "name": "天工主宰", "hp": 6000.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 16},
+	{"time": 180.0, "kind": "boss_furnace", "name": "熔炉执法者", "hp": 1150.0, "scale": 1.05, "damage": 16.0, "speed": 54.0, "final": false, "coins": 6},
+	{"time": 360.0, "kind": "boss_core", "name": "电弧主控", "hp": 3000.0, "scale": 1.20, "damage": 19.0, "speed": 56.0, "final": false, "coins": 10},
+	{"time": 600.0, "kind": "boss_overseer", "name": "天工主宰", "hp": 8400.0, "scale": 1.40, "damage": 22.0, "speed": 58.0, "final": true, "coins": 16},
 ]
 const ELITE_SCHEDULE_FOUNDRY := [
 	{"time": 90.0, "kind": "saber_android", "name": "精英·猎杀仿生人", "hp": 13.0},

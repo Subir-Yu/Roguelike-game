@@ -181,29 +181,86 @@ func _run() -> void:
 	_ok(plain_low_hits > 0 and plain_high_hits > 0, "未持有催化剂时新兵器仍在池中（%d/%d 次）" % [plain_low_hits, plain_high_hits])
 	_ok(plain_high_hits * 10 < high_cat_hits * 12, "催化剂加权显著抬升目标兵器的曝光：%d → %d（对照 %d → %d）" % [low_cat_hits, high_cat_hits, plain_low_hits, plain_high_hits])
 
-	# ---------------------------------------------------- 4) 三位 Boss 独立美术与招式
-	var patterns: Dictionary = {}
+	# ---------------------------------------------------- 4) 六位 Boss 独立美术与招式
+	var boss_kinds: Array = ["boss_guardian", "boss_elder", "boss_lord", "boss_furnace", "boss_core", "boss_overseer"]
 	var boss_art_ok: bool = true
-	for boss_kind in ["boss_guardian", "boss_elder", "boss_lord"]:
+	var moves_ok: bool = true
+	var aoe_telegraph_ok: bool = true
+	var unique_boss_dirs: Dictionary = {}
+	var animation_frames_total: int = 0
+	var expected_anims: Dictionary = {"dash": 4, "slash": 3, "spin": 4, "cast": 4, "slam": 4}
+	for boss_kind in boss_kinds:
 		var conf: Dictionary = GameData.ENEMIES.get(boss_kind, {})
 		if conf.is_empty() or not bool(conf.get("boss", false)):
 			boss_art_ok = false
 			continue
-		patterns[str(conf.get("pattern", ""))] = true
 		var dir_path: String = str(conf.get("frames", ""))
-		for file_name in ["idle_0", "idle_1", "cast_windup", "cast_strike"]:
-			if not FileAccess.file_exists("%s/%s.png" % [dir_path, file_name]):
+		unique_boss_dirs[dir_path] = true
+		# 4 帧待机呼吸 + 每招专属动作帧
+		for idx in range(4):
+			if not FileAccess.file_exists("%s/idle_%d.png" % [dir_path, idx]):
 				boss_art_ok = false
-				print("  missing boss frame: %s/%s.png" % [dir_path, file_name])
-		var cast_anims: Array = conf.get("cast_anims", [])
-		if cast_anims.is_empty() or (cast_anims[0].get("files", []) as Array).size() != 2:
-			boss_art_ok = false
-	var unique_boss_dirs: Dictionary = {}
-	for boss_kind2 in ["boss_guardian", "boss_elder", "boss_lord"]:
-		unique_boss_dirs[str(GameData.ENEMIES[boss_kind2]["frames"])] = true
-	_ok(boss_art_ok and unique_boss_dirs.size() == 3, "三位 Boss 各有 4 帧独立像素美术与施法帧（idle_0/1、cast_windup/strike）")
-	_ok(patterns.size() == 3 and patterns.has("dash") and patterns.has("barrage") and patterns.has("overlord"),
-		"三位 Boss 的招式模式分别为 %s" % str(patterns.keys()))
+				print("  missing boss idle frame: %s/idle_%d.png" % [dir_path, idx])
+		var attack_anims: Array = conf.get("attack_anims", [])
+		var anim_counts: Dictionary = {}
+		for entry in attack_anims:
+			var anim_name: String = str(entry.get("name", ""))
+			var prefix: String = str(entry.get("prefix", ""))
+			var cnt: int = int(entry.get("count", 0))
+			anim_counts[anim_name] = cnt
+			for idx2 in range(cnt):
+				if not FileAccess.file_exists("%s/%s%d.png" % [dir_path, prefix, idx2]):
+					boss_art_ok = false
+					print("  missing boss attack frame: %s/%s%d.png" % [dir_path, prefix, idx2])
+				animation_frames_total += 1
+		for anim_name2 in expected_anims.keys():
+			if int(anim_counts.get(anim_name2, 0)) != int(expected_anims[anim_name2]):
+				boss_art_ok = false
+				print("  boss %s missing attack anim %s" % [boss_kind, anim_name2])
+		# 招式数据：至少 5 招，覆盖近身与 AOE，且每个技能都有对应动作与数值
+		var moves: Array = conf.get("moves", [])
+		if moves.size() < 5:
+			moves_ok = false
+		var has_close: bool = false
+		var has_aoe: bool = false
+		for mv in moves:
+			var mtype: String = str(mv.get("type", ""))
+			var manim: String = str(mv.get("anim", ""))
+			if not anim_counts.has(manim):
+				moves_ok = false
+				print("  boss %s move %s uses unknown anim %s" % [boss_kind, str(mv.get("id", "?")), manim])
+			if float(mv.get("windup", 0.0)) <= 0.0 or float(mv.get("damage_mult", 0.0)) <= 0.0 or float(mv.get("weight", 0.0)) <= 0.0:
+				moves_ok = false
+			if mtype in ["cone", "self_aoe", "dash"]:
+				has_close = true
+			if mtype in ["circle", "self_aoe", "zones"]:
+				has_aoe = true
+				if float(mv.get("radius", 0.0)) <= 0.0 and mtype != "zones":
+					aoe_telegraph_ok = false
+				if mtype == "zones":
+					var zones: Array = mv.get("zones", [])
+					if zones.size() < 3:
+						aoe_telegraph_ok = false
+					for zone in zones:
+						if float(zone.get("radius", 0.0)) <= 0.0 or float(zone.get("delay", 0.0)) <= 0.0:
+							aoe_telegraph_ok = false
+			if mtype in ["dash", "cone"]:
+				if float(mv.get("length", 0.0)) <= 0.0:
+					moves_ok = false
+		if not has_close or not has_aoe:
+			moves_ok = false
+	_ok(boss_art_ok and unique_boss_dirs.size() == boss_kinds.size(), "六位 Boss 各有独立像素美术：4 帧待机 + 每招专属动画帧（共 %d 张动作帧）" % animation_frames_total)
+	_ok(moves_ok, "六位 Boss 各有 5 招以上数据驱动机动：含近身技与 AOE，动作/前摇/倍率完整")
+	_ok(aoe_telegraph_ok, "每位 Boss 的 AOE 均有预警半径，连锁地裂分段带延迟（先预警后结算）")
+	var all_have_aoe: bool = true
+	for boss_kind3 in boss_kinds:
+		var has_any: bool = false
+		for mv2 in GameData.ENEMIES[boss_kind3].get("moves", []):
+			if str(mv2.get("type", "")) in ["circle", "self_aoe", "zones"]:
+				has_any = true
+		if not has_any:
+			all_have_aoe = false
+	_ok(all_have_aoe, "六位 Boss 均具备地面预警类 AOE 技能")
 
 	# ---------------------------------------------------- 5) 扩展美术资源完整
 	var icons_ok: bool = true

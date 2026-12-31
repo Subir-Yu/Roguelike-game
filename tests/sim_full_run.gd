@@ -126,6 +126,14 @@ func _run() -> void:
 	Engine.time_scale = 3.0
 	var meta: Node = root.get_node_or_null("MetaProgression")
 	var coins_before: int = int(meta.coins) if meta != null else 0
+	# 可选：MINGYUE_STAGE 由 game._ready 读取；MINGYUE_CHARACTER 仅用于自动试玩（纯内存，不写回存档）。
+	var env_char: String = OS.get_environment("MINGYUE_CHARACTER")
+	if not env_char.is_empty() and meta != null and GameData.CHARACTERS.has(env_char):
+		meta.owned_characters[env_char] = true
+		meta.selected_character = env_char
+	if meta != null:
+		print("SIM_CHARACTER=" + str(meta.get_selected_character()))
+	print("SIM_STAGE=" + (OS.get_environment("MINGYUE_STAGE") if not OS.get_environment("MINGYUE_STAGE").is_empty() else (str(meta.get_selected_stage()) if meta != null else GameData.STAGE_DEFAULT)))
 	game = load("res://scenes/game/game.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
@@ -188,7 +196,7 @@ func _run() -> void:
 					game._try_cast_ultimate()
 		if game.elapsed - last_report >= 10.0 or game.elapsed < last_report:
 			last_report = game.elapsed
-			print("T %.1f hp %.0f/%.0f lvl %d xp_total %.0f kills %d coins %d enemies %d proj %d pickups %d pools %d boss %s phase_hud=[%s]" % [game.elapsed, game.player.hp, game.player.max_hp(), game.player.level, _total_xp(game.player.level, game.player.xp), game.kills, game.coins, game.enemies.size(), game.projectiles.size(), game.pickups.size(), game.pools.size(), (str(game._boss.display_name) + ":" + str(int(game._boss.hp)) if game._boss != null else "-"), game._phase_label.text])
+			print("T %.1f hp %.0f/%.0f lvl %d xp_total %.0f kills %d coins %d enemies %d proj %d pickups %d pools %d boss %s hurt_by=%s phase_hud=[%s]" % [game.elapsed, game.player.hp, game.player.max_hp(), game.player.level, _total_xp(game.player.level, game.player.xp), game.kills, game.coins, game.enemies.size(), game.projectiles.size(), game.pickups.size(), game.pools.size(), (str(game._boss.display_name) + ":" + str(int(game._boss.hp)) if game._boss != null else "-"), str(game.player.last_damage_source), game._phase_label.text])
 		if frame > 15800:
 			print("TIMEOUT")
 			break
@@ -196,7 +204,7 @@ func _run() -> void:
 	var coins_credited: bool = meta != null and int(meta.coins) == coins_before + int(game.coins)
 	print("COINS_PERSISTED=%s run_coins=%d total_coins=%d" % [str(coins_credited), int(game.coins), int(meta.coins) if meta != null else -1])
 	var ok: bool = game.state == game.State.RESULT and bool(game._result_victory) and coins_credited
-	print("RESULT state=%d victory=%s elapsed=%.2f kills=%d coins=%d level=%d weapons=%s passives=%s" % [game.state, str(game._result_victory), game.elapsed, game.kills, game.coins, game.player.level, str(game.player.weapons), str(game.player.passives)])
+	print("RESULT state=%d victory=%s elapsed=%.2f kills=%d coins=%d level=%d hurt_by=%s weapons=%s passives=%s" % [game.state, str(game._result_victory), game.elapsed, game.kills, game.coins, game.player.level, str(game.player.last_damage_source), str(game.player.weapons), str(game.player.passives)])
 	if not ok:
 		print("FAILED: full run did not reach the victory result within the simulation window")
 	quit(0 if ok else 1)
