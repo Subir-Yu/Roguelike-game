@@ -17,6 +17,7 @@ config/icon="res://icon.png"
 
 AudioDirector="*res://scripts/audio/audio_director.gd"
 MetaProgression="*res://scripts/autoload/meta_progression.gd"
+TouchMode="*res://scripts/autoload/touch_mode.gd"
 
 [display]
 

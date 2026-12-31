@@ -27,6 +27,7 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 | `tests/test_meta_progression.gd` | 局外逻辑 + 存档读写，headless | **49 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 重跑） |
 | `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/test_touch_adaptation.gd` | 触屏 / 桌面双模式输入与提示适配，headless | `MINGYUE_TOUCH=1`：**63 PASS / 0 FAIL**；`MINGYUE_TOUCH=0`：**37 PASS / 0 FAIL**；退出码 0（2026-12-31 重跑） |
 | `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | **SIM_EXIT=0**（2026-12-31 难度曲线重做后重跑）：720.02s 通关、kills=8597、level=42、coins=549，并断言灵钱入账 |
 | `tests/gui_smoke.gd` | 真实窗口鼠标 / 键盘 GUI 流程 | `FLOW_FAILURES=0`，退出码 0，6 张流程截图（2026-12-31 重跑） |
 | `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 修行阁 / 侠客录流程 | **188 PASS / 0 FAIL**，退出码 0，14 张截图（2026-12-31 重跑） |
@@ -65,6 +66,17 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 ```
 
 实例化真实 `scenes/game/game.tscn`；脚本自己把 `MINGYUE_SAVE_PATH` 指向 `user://qa/...` 隔离存档并在结束清掉。覆盖：真实移动触发脚步；20 种兵器（通过合法配置）/ 大招 / 对话 / Boss 出生 / 半血施法 / 狂暴 / 击杀恢复的事件接线；对话压低与关闭恢复；大招持续期间压低与结束恢复；Boss 出现配乐淡入、击杀后回落；测试结束不会把 Boss / 压低 token / 配乐状态留在下一次运行。共 64 项。
+
+### `test_touch_adaptation.gd` —— 触屏 / 移动端适配回归
+
+```bash
+MINGYUE_TOUCH=1 MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg path/to/Godot --headless --path . --script tests/test_touch_adaptation.gd
+MINGYUE_TOUCH=0 MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg path/to/Godot --headless --path . --script tests/test_touch_adaptation.gd
+```
+
+通过 `MINGYUE_TOUCH` 强制触屏模式（`1`）或桌面模式（`0`，默认桌面角色）跑同一份脚本；进入真实 `game.tscn` 实例并注入触屏事件。覆盖：`TouchMode` 的触屏识别与 `hint()` 文案切换（`{space}` / `{escape}` / `{enter}` / `{wasd}` 等记号在触屏显示为虚拟按键名，桌面保留键盘名）、底部 HUD 提示在两种模式下的文案差异、虚拟摇杆按下 / 拖动向 `move_*` 输入动作注入移动轴、多点触控（摇杆与绝技同时按下）、大招按钮（未满 / 满能量释放 / 余韵冷却提示）、心绪按钮开关对话、对话中触屏「继续 / 合上心绪」按钮、暂歇按钮与头像 / 暂停面板的触屏提示、升级面板提示与点按卡牌、暂停 / 继续后虚拟按键的显隐、隐藏触屏层时释放仍按住的摇杆动作、HUD 与虚拟按键矩形不重叠；桌面模式下忽略触摸摇杆与触摸大招、不显示虚拟按键，键盘 / 鼠标路径保持原样。触屏模式共 63 项、桌面模式共 37 项断言。
+
+在 Web 构建（`build/web/`，自定义 `web/shell.html`）上还做了 Chromium 实测（本仓库测试不自动启动浏览器）：桌面 1908×934（键盘 `Enter` 开始对局、键盘焦点在 canvas）、手机模拟 390×844 竖屏（页面给出「请横屏游玩 / 将手机横置，即可继续夜行 / 画面已按横屏布局呈现」提示，画面按横屏布局旋转呈现，对局自动暂歇且提示层拦截误触）与 844×390 横屏触屏（摇杆拖动移动走位、点「心绪」开对话、点「继续」推进、点「暂歇」打开暂停面板、点「继续前行」恢复、点「孤月斩 / 绝技」未蓄满时显示蓄势提示；满能量释放与升级卡片点选由本文脚本的触屏模式 headless 断言覆盖）；由竖流转为横屏后对局自动恢复。见 `docs/WEB_DEPLOY.md` 的「触屏 / 移动端适配」一节。
 
 ### `sim_full_run.gd` —— 12 分钟整局模拟
 

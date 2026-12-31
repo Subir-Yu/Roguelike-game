@@ -33,6 +33,7 @@ const DIALOGUE_LINES := [
 const TITLE_FONT = preload("res://assets/fonts/MaShanZheng-Regular.ttf")
 const BODY_FONT = preload("res://assets/fonts/ZCOOLXiaoWei-Regular.ttf")
 const PIXEL_FONT = preload("res://assets/fonts/fusion-pixel-10px-zh_hans.ttf")
+const TouchControls = preload("res://scripts/game/touch_controls.gd")
 
 const C_GOLD := Color("#e8b866")
 const C_PAPER := Color("#ece5d4")
@@ -112,6 +113,7 @@ var _boss_name_label: Label
 var _boss_bar: ProgressBar
 var _ult_bar: ProgressBar
 var _ult_label: Label
+var _hint_label: Label
 var _toast_label: Label
 var _hp_color_state: int = -1
 var _last_time_text: String = ""
@@ -147,6 +149,12 @@ var _result_primary_button: Button
 var _dialogue_overlay: Control
 var _dialogue_who_label: Label
 var _dialogue_text_label: Label
+var _dialogue_touch_row: HBoxContainer
+
+var _touch_controls: Control
+var _portrait_poll: float = 0.0
+var _web_portrait: bool = false
+var _portrait_paused: bool = false
 
 
 # ============================================================== lifecycle
@@ -220,6 +228,7 @@ func _build_world() -> void:
 func _process(delta: float) -> void:
 	_update_vignette(delta)
 	_refresh_audio_state()
+	_update_touch_controls(delta)
 	if state != State.RUNNING or player == null or not player.alive:
 		return
 	elapsed += delta
@@ -415,6 +424,9 @@ func _open_dialogue() -> void:
 	state = State.DIALOGUE
 	_dialogue_index = 0
 	_dialogue_overlay.visible = true
+	if TouchMode.is_touch() and _loadout_panel != null:
+		# 触屏端装备面板在底部正中，会从对话面板下方露出；对话期间先收起。
+		_loadout_panel.visible = false
 	_refresh_dialogue()
 	# 以“存在即压低”的方式常驻请求，对话关闭时显式释放。
 	AudioDirector.duck_for("dialogue", 3600.0)
@@ -437,6 +449,8 @@ func _close_dialogue() -> void:
 		return
 	if _dialogue_overlay != null:
 		_dialogue_overlay.visible = false
+	if _loadout_panel != null:
+		_loadout_panel.visible = true
 	AudioDirector.release_duck("dialogue")
 	AudioDirector.play_sfx("dialogue_close")
 	state = State.RUNNING
@@ -1149,12 +1163,12 @@ func _populate_level_up() -> void:
 		player.level, player.level + 1, int(floor(maxf(0.0, player.xp))), int(round(player.xp_to_next)),
 	]
 	if _pop_milestone:
-		_levelup_footer_label.text = "破境馈赠 • 必出高阶牌    •    境界 第 %d 重    •    福缘 %d    •    W / S 选择   Enter 确认" % [
-			player.level, int(round(player.luck())),
+		_levelup_footer_label.text = "破境馈赠 • 必出高阶牌    •    境界 第 %d 重    •    福缘 %d    •    %s" % [
+			player.level, int(round(player.luck())), TouchMode.hint_levelup(),
 		]
 	else:
-		_levelup_footer_label.text = "境界 第 %d 重    •    福缘 %d    •    合成牌概率 %d%%    •    W / S 选择   Enter 确认" % [
-			player.level, int(round(player.luck())), int(round(GameData.evolution_chance(player.luck()) * 100.0)),
+		_levelup_footer_label.text = "境界 第 %d 重    •    福缘 %d    •    合成牌概率 %d%%    •    %s" % [
+			player.level, int(round(player.luck())), int(round(GameData.evolution_chance(player.luck()) * 100.0)), TouchMode.hint_levelup(),
 		]
 	_levelup_overlay.visible = true
 	if _active_cards.size() > 0:
@@ -1385,6 +1399,7 @@ func _build_ui() -> void:
 	_ui_root.theme = load("res://resources/themes/moonlit_blade.tres")
 	layer.add_child(_ui_root)
 	_build_hud()
+	_build_touch_controls()
 	_build_levelup_overlay()
 	_build_pause_overlay()
 	_build_result_overlay()
@@ -1534,20 +1549,24 @@ func _build_hud() -> void:
 	_ult_label.position = Vector2(440, 626)
 	_ult_label.size = Vector2(400, 24)
 	_ult_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ult_label.visible = not TouchMode.is_touch()
 	_hud.add_child(_ult_label)
 	_ult_bar = _make_bar(Color("#7c6a3b"), Color("#14110d"), Vector2(320, 8), 4)
 	_ult_bar.position = Vector2(480, 654)
 	_ult_bar.max_value = ULT_MAX
 	_ult_bar.value = 0.0
+	_ult_bar.visible = not TouchMode.is_touch()
 	_hud.add_child(_ult_bar)
 
 	# ---- bottom hint
 	var ult_name: String = str(GameData.ultimate_cfg(_ult_id).get("name", "孤月斩")) if not _ult_id.is_empty() else "孤月斩"
-	var hint := _label("WASD / 方向键  移动    •    空格 %s    •    E 心绪    •    ESC / P  暂停" % ult_name, 15, Color(0.78, 0.83, 0.85, 0.72), null, 2)
-	hint.position = Vector2(480, 686)
-	hint.size = Vector2(560, 24)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud.add_child(hint)
+	# 触屏端由虚拟按键承担提示，底部留给摇杆/绝技按钮与居中的装备面板。
+	_hint_label = _label(TouchMode.hint_gameplay(ult_name), 15, Color(0.78, 0.83, 0.85, 0.72), null, 2)
+	_hint_label.position = Vector2(480, 686)
+	_hint_label.size = Vector2(560, 24)
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.visible = not TouchMode.is_touch()
+	_hud.add_child(_hint_label)
 
 
 func _make_slot(glyph: String, color: Color, level: int, px: int, glyph_size: int, show_level: bool, tooltip: String, icon_path: String = "") -> PanelContainer:
@@ -1629,7 +1648,62 @@ func _refresh_loadout() -> void:
 		_passive_row.add_child(empty_label)
 	# keep the panel hugging its rows so passives appearing later expands it
 	_loadout_panel.size = Vector2(448, 94)
-	_loadout_panel.position = Vector2(22, 704 - 94)
+	# 触屏端把装备面板移到下方正中，给左侧摇杆与右侧绝技按钮让位。
+	_loadout_panel.position = Vector2(416, 608) if TouchMode.is_touch() else Vector2(22, 704 - 94)
+
+
+func _build_touch_controls() -> void:
+	_touch_controls = TouchControls.new()
+	_touch_controls.name = "TouchControls"
+	_touch_controls.size = Vector2(VIEW_W, VIEW_H)
+	_touch_controls.position = Vector2.ZERO
+	_touch_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_controls.visible = false
+	_touch_controls.ultimate_pressed.connect(_on_touch_ultimate)
+	_touch_controls.dialogue_pressed.connect(_on_touch_dialogue)
+	_touch_controls.pause_pressed.connect(_on_touch_pause)
+	_ui_root.add_child(_touch_controls)
+
+
+func _update_touch_controls(delta: float) -> void:
+	if _touch_controls == null:
+		return
+	var active: bool = TouchMode.is_touch() and state == State.RUNNING
+	if _touch_controls.visible != active:
+		_touch_controls.visible = active
+	if not active:
+		_touch_controls.release_all()
+	_portrait_poll -= delta
+	if _portrait_poll <= 0.0:
+		_portrait_poll = 0.2
+		var was_portrait := _web_portrait
+		_web_portrait = TouchMode.is_touch() and TouchMode.is_web() and TouchMode.is_web_portrait()
+		if _web_portrait and not was_portrait and state == State.RUNNING and player != null and player.alive:
+			# 网页端竖握时画面已按横屏布局旋转呈现并给出提示；自动暂歇，避免玩家旋转手机时被围攻。
+			_portrait_paused = true
+			_pause_game()
+		elif not _web_portrait and was_portrait and _portrait_paused:
+			# 转回横屏后恢复被竖握提示打断的战斗；玩家自己按下的暂歇不受影响。
+			_portrait_paused = false
+			if state == State.PAUSED:
+				_resume_game()
+	if _web_portrait and state == State.RUNNING and player != null and player.alive:
+		_pause_game()
+
+
+func _on_touch_ultimate() -> void:
+	if state == State.RUNNING and player != null and player.alive:
+		_try_cast_ultimate()
+
+
+func _on_touch_dialogue() -> void:
+	if state == State.RUNNING and player != null and player.alive:
+		_open_dialogue()
+
+
+func _on_touch_pause() -> void:
+	if state == State.RUNNING and player != null and player.alive:
+		_pause_game()
 
 
 func _refresh_hud() -> void:
@@ -1740,6 +1814,16 @@ func _refresh_hud() -> void:
 			_ult_shown_ready = ready
 			var fill: StyleBoxFlat = _ult_bar.get_meta("fill_style")
 			fill.bg_color = Color("#ffd36b") if ready else Color("#7c6a3b")
+		if _touch_controls != null:
+			var touch_ult_cfg: Dictionary = GameData.ultimate_cfg(_ult_id)
+			var touch_ult_name: String = str(touch_ult_cfg.get("name", "孤月斩"))
+			_touch_controls.set_ult_state(
+				touch_ult_name,
+				clampf(_ultimate_charge / ULT_MAX, 0.0, 1.0),
+				ready and _ult_cooldown_left <= 0.0,
+				_ult_cooldown_left,
+				ULT_COOLDOWN
+			)
 
 
 func _show_toast(text: String, duration: float = 2.4) -> void:
@@ -2040,7 +2124,7 @@ func _build_pause_overlay() -> void:
 	to_menu.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	to_menu.pressed.connect(_return_to_menu)
 	box.add_child(to_menu)
-	var footer := _label("WASD / 方向键 移动   •   ESC / P 继续", 16, C_MUTED)
+	var footer := _label(TouchMode.hint_pause_footer(), 16, C_MUTED)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(footer)
 
@@ -2125,6 +2209,10 @@ func _build_dialogue_overlay() -> void:
 	var panel := _panel(_style(Color(0.03, 0.05, 0.078, 0.95), Color("#c49c5e"), 10, 30, 18, 2))
 	panel.position = Vector2(168, 492)
 	panel.size = Vector2(944, 180)
+	if TouchMode.is_touch():
+		# 触屏端底部换成两枚按钮，面板略加高避免内容溢出。
+		panel.position = Vector2(168, 478)
+		panel.size = Vector2(944, 204)
 	var ps: StyleBoxFlat = panel.get_theme_stylebox("panel")
 	ps.shadow_color = Color(0, 0, 0, 0.5)
 	ps.shadow_size = 16
@@ -2147,9 +2235,28 @@ func _build_dialogue_overlay() -> void:
 	_dialogue_text_label.custom_minimum_size = Vector2(884, 50)
 	_dialogue_text_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(_dialogue_text_label)
-	var foot := _label("E / 空格 继续    •    Esc 合上心绪", 15, C_MUTED)
+	var foot := _label(TouchMode.hint_dialogue(), 15, C_MUTED)
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	foot.visible = not TouchMode.is_touch()
 	box.add_child(foot)
+	_dialogue_touch_row = HBoxContainer.new()
+	_dialogue_touch_row.alignment = BoxContainer.ALIGNMENT_END
+	_dialogue_touch_row.add_theme_constant_override("separation", 12)
+	_dialogue_touch_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialogue_touch_row.visible = TouchMode.is_touch()
+	box.add_child(_dialogue_touch_row)
+	var close_btn := _make_menu_button("合上心绪")
+	close_btn.custom_minimum_size = Vector2(148, 42)
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.add_theme_font_size_override("font_size", 20)
+	close_btn.pressed.connect(_close_dialogue)
+	_dialogue_touch_row.add_child(close_btn)
+	var next_btn := _make_menu_button("继 续", true)
+	next_btn.custom_minimum_size = Vector2(148, 42)
+	next_btn.focus_mode = Control.FOCUS_NONE
+	next_btn.add_theme_font_size_override("font_size", 20)
+	next_btn.pressed.connect(_advance_dialogue)
+	_dialogue_touch_row.add_child(next_btn)
 
 
 func _add_stat_row(grid: GridContainer, caption: String, value_color: Color = C_PAPER) -> Label:

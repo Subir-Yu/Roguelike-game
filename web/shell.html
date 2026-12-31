@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 	<meta name="description" content="孤刃长夜 — 月夜武侠割草肉鸽网页版。只凭一把孤刃，走过十二分钟长夜。">
 	<title>$GODOT_PROJECT_NAME • 网页版</title>
 	<style>
@@ -28,15 +28,103 @@
 			color: var(--gold);
 			font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
 			touch-action: none;
+			overscroll-behavior: none;
+			-webkit-user-select: none;
+			user-select: none;
+			-webkit-touch-callout: none;
 			-webkit-tap-highlight-color: transparent;
+		}
+		#stage {
+			position: absolute;
+			left: 0;
+			top: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: #07111b;
+		}
+		/* 触屏竖握：舞台按横屏尺寸布局后整体顺时针旋转 90°，玩家竖拿手机也能看到横屏画面。 */
+		body.portrait-touch #stage {
+			left: 50%;
+			top: 50%;
+			transform: translate(-50%, -50%) rotate(90deg);
+			transform-origin: center center;
 		}
 		#canvas {
 			display: block;
-			width: 100vw;
-			height: 100vh;
+			width: 100%;
+			height: 100%;
 			background: #07111b;
 			outline: none;
 		}
+		#game-frame {
+			display: block;
+			width: 100%;
+			height: 100%;
+			border: 0;
+			background: #07111b;
+		}
+		body.host-mode #canvas { display: none; }
+		body.frame-mode #game-frame { display: none; }
+		body.frame-mode #loader,
+		body.frame-mode #rotate-hint,
+		body.frame-mode noscript { display: none !important; }
+		#rotate-hint {
+			display: none;
+			position: fixed;
+			inset: 0;
+			z-index: 20;
+			align-items: center;
+			justify-content: center;
+			padding: 24px;
+			background: rgba(5, 11, 18, 0.88);
+			backdrop-filter: blur(3px);
+			-webkit-backdrop-filter: blur(3px);
+		}
+		body.portrait-touch.game-ready #rotate-hint { display: flex; }
+		.rotate-card {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 12px;
+			max-width: 86vw;
+			padding: 26px 30px 24px;
+			border: 1px solid rgba(216, 176, 106, 0.55);
+			border-radius: 8px;
+			background: linear-gradient(155deg, rgba(9, 24, 36, 0.96), rgba(5, 12, 19, 0.96));
+			box-shadow: 0 22px 70px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(245, 224, 175, 0.06);
+			text-align: center;
+		}
+		.rotate-icon {
+			color: var(--gold);
+			font-size: 38px;
+			line-height: 1;
+			animation: turn 2.2s ease-in-out infinite;
+		}
+		@keyframes turn {
+			0%, 22% { transform: rotate(0deg); }
+			60%, 100% { transform: rotate(-90deg); }
+		}
+		.rotate-title {
+			margin: 0;
+			color: var(--gold);
+			font-size: 26px;
+			font-weight: 700;
+			letter-spacing: 0.14em;
+		}
+		.rotate-sub {
+			margin: 0;
+			color: #c9d5d6;
+			font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+			font-size: 14px;
+			letter-spacing: 0.08em;
+			line-height: 1.7;
+		}
+		/* 加载页文案：触屏设备显示虚拟按键提示，桌面端保持键盘提示。 */
+		body.touch-device .hints-desktop,
+		body.touch-device .footnote-desktop { display: none; }
+		body:not(.touch-device) .hints-touch,
+		body:not(.touch-device) .footnote-touch { display: none; }
 		#loader {
 			position: fixed;
 			inset: 0;
@@ -276,14 +364,26 @@
 		}
 		@media (prefers-reduced-motion: reduce) {
 			.frame { animation: none; }
+			.rotate-icon { animation: none; }
 		}
 	</style>
 	$GODOT_HEAD_INCLUDE
 </head>
 <body>
-	<canvas id="canvas" tabindex="0">
-		你的浏览器不支持 canvas，请使用较新版本的桌面浏览器。
-	</canvas>
+	<div id="stage">
+		<canvas id="canvas" tabindex="0">
+			你的浏览器不支持 canvas，请使用较新版本的浏览器。
+		</canvas>
+		<iframe id="game-frame" title="孤刃长夜 游戏画面" allow="autoplay; fullscreen; gamepad" allowfullscreen></iframe>
+	</div>
+
+	<div id="rotate-hint" role="alert" aria-live="polite">
+		<div class="rotate-card">
+			<div class="rotate-icon" aria-hidden="true">▭</div>
+			<p class="rotate-title">请横屏游玩</p>
+			<p class="rotate-sub">将手机横置，即可继续夜行<br>画面已按横屏布局呈现</p>
+		</div>
+	</div>
 
 	<noscript>需要启用 JavaScript 才能运行《孤刃长夜》。</noscript>
 
@@ -308,75 +408,227 @@
 			<div class="bar" aria-hidden="true"><div id="status-progress"></div></div>
 			<div id="status-notice"></div>
 			<button class="retry" type="button" onclick="window.location.reload()">重新加载</button>
-			<ul class="hints">
+			<ul class="hints hints-desktop">
 				<li>WASD / 方向键移动</li>
 				<li>自动出招</li>
 				<li>ESC / P 暂停</li>
 				<li>1 / 2 / 3 选择破境机缘</li>
 			</ul>
-			<p class="footnote">首次打开约 44 MB 资源，压缩传输后约 20 MB；之后由浏览器缓存。建议使用桌面版 Chrome、Edge、Firefox 或 Safari；当前为键盘游玩，未适配触屏操作。</p>
+			<ul class="hints hints-touch">
+				<li>左侧摇杆移动</li>
+				<li>自动出招</li>
+				<li>右侧「绝技」释放大招</li>
+				<li>点选卡牌选择破境机缘</li>
+				<li>右上「心绪」对话 · 「暂歇」暂停</li>
+			</ul>
+			<p class="footnote footnote-desktop">首次打开约 44 MB 资源，压缩传输后约 20 MB；之后由浏览器缓存。建议使用较新版本的 Chrome、Edge、Firefox 或 Safari；手机端请横屏游玩，已适配触屏操作。</p>
+			<p class="footnote footnote-touch">首次打开约 44 MB 资源，压缩传输后约 20 MB；之后由浏览器缓存。横屏游玩体验最佳：左侧摇杆移动，右侧「绝技」释放大招，点选卡牌择机缘。建议使用较新版本的 Safari / Chrome / Edge。</p>
 		</main>
 	</div>
 
 	<script src="$GODOT_URL"></script>
 	<script>
-const GODOT_CONFIG = $GODOT_CONFIG;
-const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
-const engine = new Engine(GODOT_CONFIG);
-
+/* 手机端适配（宿主页 / 游戏帧共用同一份外壳）：
+   - 宿主页（默认）：只负责加载页、竖屏提示与旋转舞台，游戏运行在 #game-frame 内。
+   - 游戏帧（?frame=1）：只保留画布并启动 Godot。竖握时宿主把帧按「横屏尺寸」布局后
+     整体旋转 90°，Godot 因此始终看到横屏视口；浏览器会原生把触控/鼠标事件换算到
+     旋转后的帧内坐标，无需触碰引擎内部实现。 */
 (function () {
-	const loader = document.getElementById('loader');
+	const FRAME_MODE = new URLSearchParams(window.location.search).get('frame') === '1';
+	const stage = document.getElementById('stage');
 	const canvas = document.getElementById('canvas');
-	const progressFill = document.getElementById('status-progress');
-	const percentLabel = document.getElementById('status-percent');
-	const statusText = document.getElementById('status-text');
-	const notice = document.getElementById('status-notice');
-	const retryButton = document.querySelector('.retry');
+	const frame = document.getElementById('game-frame');
+
+	function detectTouch() {
+		try {
+			if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+			if (/Android|iPhone|iPad|iPod|Mobile|HarmonyOS|OpenHarmony|Silk/i.test(navigator.userAgent || '')) return true;
+			const noHover = window.matchMedia && window.matchMedia('(hover: none)').matches;
+			return !!(noHover && (navigator.maxTouchPoints || 0) > 0);
+		} catch (e) {
+			return false;
+		}
+	}
+
+	function updateProgress(current, total) {
+		const progressFill = document.getElementById('status-progress');
+		const percentLabel = document.getElementById('status-percent');
+		const statusText = document.getElementById('status-text');
+		if (!progressFill || !percentLabel || !statusText) return;
+		if (current > 0 && total > 0) {
+			const percent = Math.max(0, Math.min(100, Math.round((current / total) * 100)));
+			progressFill.style.width = percent + '%';
+			percentLabel.textContent = percent + '%';
+			statusText.textContent = percent >= 100 ? '月已当空，长夜将启…' : '正在搬来月色与刀光…';
+		} else {
+			progressFill.style.width = '35%';
+			percentLabel.textContent = '';
+		}
+	}
 
 	function showNotice(text) {
+		const loader = document.getElementById('loader');
+		const notice = document.getElementById('status-notice');
+		const retryButton = document.querySelector('.retry');
+		const percentLabel = document.getElementById('status-percent');
+		const statusText = document.getElementById('status-text');
+		const progressFill = document.getElementById('status-progress');
+		if (!loader || !notice) return;
 		notice.textContent = text;
 		notice.style.display = 'block';
-		retryButton.style.display = 'inline-block';
-		percentLabel.textContent = '';
-		statusText.textContent = '未能载入';
-		progressFill.parentElement.style.display = 'none';
+		if (retryButton) retryButton.style.display = 'inline-block';
+		if (percentLabel) percentLabel.textContent = '';
+		if (statusText) statusText.textContent = '未能载入';
+		if (progressFill && progressFill.parentElement) progressFill.parentElement.style.display = 'none';
 		loader.classList.remove('done');
 	}
 
-	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
-	if (missing.length !== 0) {
-		showNotice('当前浏览器缺少运行本游戏所需的能力：\n' + missing.join('\n') + '\n\n请尝试更新浏览器，或改用桌面版 Chrome / Edge / Firefox / Safari。');
-	} else {
-		engine.startGame({
-			onProgress: function (current, total) {
-				if (current > 0 && total > 0) {
-					const percent = Math.max(0, Math.min(100, Math.round((current / total) * 100)));
-					progressFill.style.width = percent + '%';
-					percentLabel.textContent = percent + '%';
-					statusText.textContent = percent >= 100 ? '月已当空，长夜将启…' : '正在搬来月色与刀光…';
-				} else {
-					progressFill.style.width = '35%';
-					percentLabel.textContent = '';
-				}
-			},
-		}).then(function () {
-			loader.classList.add('done');
-			window.setTimeout(function () {
-				if (loader.parentNode) {
-					loader.parentNode.removeChild(loader);
-				}
-			}, 900);
-			canvas.focus();
-		}, function (err) {
-			console.error(err);
-			let detail = err instanceof Error ? err.message : String(err || '未知错误');
-			if (!detail || detail === '[object Object]') {
-				detail = '引擎启动失败，可能是浏览器不支持 WebGL2，或网络中断导致资源未加载完整。';
-			}
-			showNotice('Unable to start Godot\n' + detail + '\n\n请刷新页面重试；若仍失败，请更新浏览器或检查网络。');
-		});
+	function onReady() {
+		const loader = document.getElementById('loader');
+		const body = document.body;
+		if (loader) loader.classList.add('done');
+		body.classList.add('game-ready');
+		if (window.MingyueMobile) window.MingyueMobile.layout();
+		try { frame.focus(); } catch (e) {}
+		// 宿主页聚焦 iframe 后，再让帧内画布获得键盘焦点（Godot 的键盘监听挂在 canvas 上）。
+		try { frame.contentWindow.postMessage({ type: 'mingyue-focus' }, '*'); } catch (e) {}
+		window.setTimeout(function () {
+			if (loader && loader.parentNode) loader.parentNode.removeChild(loader);
+		}, 900);
 	}
-}());
+
+	if (FRAME_MODE) {
+		document.body.classList.add('frame-mode');
+		// 让引擎脚本（TouchMode 等）在创建前就能读到设备与竖握状态。
+		let host = null;
+		try {
+			if (window.parent && window.parent !== window) host = window.parent.MingyueMobileHost || null;
+		} catch (e) { host = null; }
+		window.MINGYUE_IS_TOUCH = host ? !!host.isTouch() : detectTouch();
+		window.MINGYUE_IS_PORTRAIT = host ? !!host.isPortrait() : (window.innerHeight > window.innerWidth);
+		window.addEventListener('message', function (ev) {
+			if (!ev.data) return;
+			if (ev.data.type === 'mingyue-focus') {
+				try { canvas.focus(); } catch (e) {}
+				return;
+			}
+			if (ev.data.type !== 'mingyue-host-state') return;
+			window.MINGYUE_IS_TOUCH = !!ev.data.touch;
+			window.MINGYUE_IS_PORTRAIT = !!ev.data.portrait;
+		});
+		window.MingyueFrame = {
+			notifyParent: function (payload) {
+				try {
+					if (window.parent && window.parent !== window) window.parent.postMessage(payload, '*');
+				} catch (e) {}
+			},
+		};
+
+		const GODOT_CONFIG = $GODOT_CONFIG;
+		const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+		const engine = new Engine(GODOT_CONFIG);
+
+		function notify(payload) {
+			payload.source = 'mingyue-game';
+			window.MingyueFrame.notifyParent(payload);
+		}
+
+		const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+		if (missing.length !== 0) {
+			notify({ type: 'error', message: '当前浏览器缺少运行本游戏所需的能力：\n' + missing.join('\n') + '\n\n请尝试更新浏览器，或改用桌面版 Chrome / Edge / Firefox / Safari。' });
+		} else {
+			engine.startGame({
+				onProgress: function (current, total) {
+					notify({ type: 'progress', current: current, total: total });
+				},
+			}).then(function () {
+				notify({ type: 'ready' });
+				try { canvas.focus(); } catch (e) {}
+			}, function (err) {
+				console.error(err);
+				let detail = err instanceof Error ? err.message : String(err || '未知错误');
+				if (!detail || detail === '[object Object]') {
+					detail = '引擎启动失败，可能是浏览器不支持 WebGL2，或网络中断导致资源未加载完整。';
+				}
+				notify({ type: 'error', message: 'Unable to start Godot\n' + detail + '\n\n请刷新页面重试；若仍失败，请更新浏览器或检查网络。' });
+			});
+		}
+	} else {
+		document.body.classList.add('host-mode');
+		let touch = detectTouch();
+		let rotated = false;
+		let ready = false;
+
+		function isPortrait() {
+			return window.innerHeight > window.innerWidth;
+		}
+
+		function postState() {
+			try {
+				if (frame.contentWindow) {
+					frame.contentWindow.postMessage({ type: 'mingyue-host-state', touch: touch, portrait: isPortrait() }, '*');
+				}
+			} catch (e) {}
+		}
+
+		function layout() {
+			touch = detectTouch();
+			rotated = touch && isPortrait();
+			document.body.classList.toggle('touch-device', touch);
+			document.body.classList.toggle('portrait-touch', rotated);
+			if (rotated) {
+				// 帧按「横屏」尺寸（宽 = 视口高，高 = 视口宽）布局，再由 CSS 旋转 90°。
+				stage.style.width = window.innerHeight + 'px';
+				stage.style.height = window.innerWidth + 'px';
+			} else {
+				stage.style.width = '';
+				stage.style.height = '';
+			}
+			postState();
+		}
+
+		window.MingyueMobileHost = {
+			isTouch: function () { return touch; },
+			isPortrait: isPortrait,
+		};
+		window.MingyueMobile = {
+			layout: layout,
+			isTouch: function () { return touch; },
+			isRotated: function () { return rotated; },
+			isReady: function () { return ready; },
+		};
+
+		window.addEventListener('message', function (ev) {
+			const data = ev.data;
+			if (!data || typeof data !== 'object' || data.source !== 'mingyue-game') return;
+			if (data.type === 'progress') {
+				updateProgress(data.current, data.total);
+			} else if (data.type === 'ready') {
+				ready = true;
+				onReady();
+			} else if (data.type === 'error') {
+				showNotice(data.message || '引擎启动失败，可能是浏览器不支持 WebGL2，或网络中断导致资源未加载完整。');
+			}
+		});
+
+		window.addEventListener('resize', layout);
+		window.addEventListener('orientationchange', function () {
+			window.setTimeout(layout, 120);
+			window.setTimeout(layout, 400);
+		});
+		if (window.visualViewport) {
+			window.visualViewport.addEventListener('resize', layout);
+		}
+		window.setTimeout(layout, 60);
+
+		layout();
+		// 先让宿主布局就位（含竖握旋转尺寸），再开始加载游戏帧。
+		const frameUrl = new URL(window.location.href);
+		frameUrl.search = '?frame=1';
+		frameUrl.hash = '';
+		frame.src = frameUrl.toString();
+	}
+})();
 	</script>
 </body>
 </html>

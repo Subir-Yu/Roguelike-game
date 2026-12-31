@@ -182,6 +182,14 @@
 - 字体：马善政（书法标题）、站酷小薇（标题 / 按钮）、缝合像素（正文）；因站酷小薇的 `回` 会渲染成实心方块，正文统一写作「恢复」，桃花镖名字使用「桃花飞旋镖」，分隔符用 `•`；新增文案请避免「回」并复跑 `tests/gui_smoke.gd`。
 - 随机：`game.rng` 是唯一对局随机源，默认种子 1；`MINGYUE_SEED` 环境变量可为测试固定种子。
 
+### 8.1 网页端触屏 / 移动端适配
+
+- **设备判定**：自动加载脚本 `scripts/autoload/touch_mode.gd`（`project.godot` 的 `[autoload]` 注册为 `TouchMode`）。`is_touch()` 在原生平台用 `DisplayServer.is_touchscreen_available()`；Web 上优先读宿主页写入的 `window.MINGYUE_IS_TOUCH`（宿主页按粗指针 `pointer: coarse`、移动 UA、或 `hover: none` 且 `maxTouchPoints > 0` 判定，带触摸屏但仍有鼠标 / 键盘的桌面保持键盘提示），否则用同样的浏览器特性判定；环境变量 `MINGYUE_TOUCH=1/0` 可强制开关（测试用）。`is_web()` 用 `OS.has_feature("web")`；`is_web_portrait()` 在 Web 上经 `JavaScriptBridge` 优先读宿主页 `window.parent.MingyueMobileHost.isPortrait()`，其次 `window.MINGYUE_IS_PORTRAIT`，最后视口高度 > 宽度。提示文案由 `hint_move()` / `hint_ult(name)` / `hint_pause()` / `hint_gameplay(ult_name)` / `hint_menu()` / `hint_levelup()` / `hint_pause_footer()` / `hint_dialogue()` / `hint_close_overlay()` 按设备返回两套文本（触屏文案含「左侧摇杆」「绝技」「心绪」「暂歇」「点选一张机缘牌」等，桌面返回原键盘文案）。
+- **触屏 UI**：`scripts/game/touch_controls.gd` 是 `CanvasLayer`（layer 20），运行时挂到对局里；只在 `TouchMode.is_touch()` 且对局 `state == RUNNING` 时可见（对话、升级、暂停、结算状态下隐藏并释放按住的摇杆），并拦截触摸事件避免穿透。左下是虚拟摇杆（中心 `152,560`、半径 86、抓取半径 156、行程 68、旋钮半径 34，按下 / 拖动把归一化偏移写入 `move_*` 输入动作强度），右下是圆形「孤月斩 / 绝技」按钮（中心 `1134,572`、半径 82、触摸命中半径 100），右上两个小圆钮「心绪」（矩形 `1048,132,100,44`）与「暂歇」（`1156,132,100,44`），均与 HUD 区域（顶部状态条、右上角斩敌灵钱、底部兵器栏 / 小地图）错开，不遮挡核心战斗区域。大招按钮在能量未满时显示「蓄势 N%」并发出提示音，满能量后高亮「绝技」，冷却时显示「余韵 N 秒」。摇杆通过 `Input.action_press / action_release` 注入与键盘相同的 `move_*` 动作强度，按钮直接调用 `game.gd` 的 `_try_cast_ultimate()` / `_open_dialogue()` / `_pause_game()`，不绕过既有逻辑；支持多点触控（一根手指摇杆、另一根同时按绝技）。桌面模式下不显示、不响应触摸事件。
+- **界面按键提示替换**：`game.gd` 中 HUD（底部移动 / 大招 / 心绪 / 暂停提示、大招条「空格释放」、对话面板「E 继续」、暂停面板说明、结算 / 升级提示等）、`main_menu.gd`（主菜单 / 设置 / 修行阁 / 侠客录按钮与提示）以及对话 / 升级卡片上的键位文案统一经 `TouchMode.hint_*()` 生成；触屏设备显示对应的虚拟按键 / 点按提示（如「左侧摇杆移动 • 右侧「绝技」孤月斩 • 「心绪」对话 • 「暂歇」暂停」「点选一张机缘牌继续」「点按「继续前行」返回战斗」），并隐藏桌面版的大招蓄势条与底部键位提示，改用虚拟按键上的蓄势 / 余韵状态；桌面保持原有键盘提示不变。对话中的「继续 / 合上心绪」在触屏上以可点按钮呈现（替换底部「E / 空格 继续」文案）。
+- **竖屏提示与横屏布局（Web 宿主页）**：`web/shell.html` 是 Web 导出用的自定义宿主页（`export_presets.cfg` 的 `html/custom_html_shell`）。宿主页在 `<iframe id="game-frame">` 里加载 `index.html?frame=1`（游戏本体不再直接挂在顶层文档），这样 Godot 引擎的 `window.innerWidth/Height` 始终等于横屏游戏视口。页面在 `innerHeight > innerWidth` 且触屏时判定为竖握：宿主页给 body 加 `portrait-touch`，把 iframe 舞台固定为 `innerHeight × innerWidth` 并旋转 90°（`transform: rotate(90deg)`）按横屏布局呈现；同时显示居中的提示卡「请横屏游玩 / 将手机横置，即可继续夜行 / 画面已按横屏布局呈现」，提示层拦截触摸防误触。宿主页通过 `postMessage` 把 `{touch, portrait}` 同步给游戏帧（`MINGYUE_IS_TOUCH` / `MINGYUE_IS_PORTRAIT`），`game.gd` 每 0.2s 轮询该状态：从 RUNNING 变为竖屏时自动暂歇并显示暂停面板，转回横屏（或竖屏尺寸回到 `portrait=false`）时自动恢复；手动暂停的 `_portrait_paused` 标记互不干扰。桌面端（无触屏）不旋转、不显示提示，宿主页只负责居中显示与加载进度，键盘焦点在就绪后由宿主页 `frame.focus()` + `postMessage('mingyue-focus')` 转交给帧内 canvas，保证桌面键盘输入可用。宿主页逻辑全部内联在 `web/shell.html`，**无需额外构建步骤**，重新导出 Web 即生效。
+- **验证**：`tests/test_touch_adaptation.gd`（`MINGYUE_TOUCH=1` 触屏 63 PASS、`MINGYUE_TOUCH=0` 桌面 37 PASS）、平衡 / 音频 / GUI 回归全绿（见 `tests/README.md`）；Web 构建用 Chromium 手机模拟（390×844 竖屏 / 844×390 横屏，多点触控）与桌面（1908×934）实测通过。
+
 ## 9. 存档与兼容
 
 - `MetaProgression`（自动加载，`scripts/autoload/meta_progression.gd`）保存：`embers`、`total_runs`、`victories`、`best_time`、`best_kills`、`coins`、`equipped_ultimate`、`selected_character`、`ultimate_levels`（`id -> charge/damage/range`）与 `owned_characters`。默认 `user://mingyue_progress.cfg`，可由 `MINGYUE_SAVE_PATH` 覆盖。
@@ -199,6 +207,7 @@
 - `tests/sim_full_run.gd`（seed 1，2026-12-31 难度曲线重做后）：`elapsed=720.02`、`kills=8597`、`level=42`、`coins=549`（调整前 5413，约 −90%）、`COINS_PERSISTED=true`、`SIM_EXIT=0`；阵容示例 `{moon_eclipse:1, money_storm:1, thunder_seal:5, pear_storm:1, bamboo_swords:3, gourd_venom:4}`、心法 `{swift_blade:3, gilded_luck:3, keen_eye:3, iron_robe:1, breath:2, light_step:2}`。
 - `tests/gui_smoke.gd`：`FLOW_FAILURES=0`，退出码 0（设置自动保存、开始、暂停、升级选牌与属性变化、暂停重开、失败 / 胜利结算、再战、返回菜单与累计）。
 - `tests/menu_meta_flow.gd`：188 PASS / 0 FAIL，退出码 0（修行阁 / 侠客录 / 焦点圈定 / 设置兼容 / 版式 / 存读档；1280×720 真实窗口，14 张截图）。
+- `tests/test_touch_adaptation.gd`：触屏模式 63 PASS / 0 FAIL、桌面模式 37 PASS / 0 FAIL，退出码 0（触屏检测、提示切换、虚拟摇杆注入、多点触控、大招 / 心绪 / 暂歇 / 对话按钮、升级与暂停浮层提示、不与 HUD 重叠、桌面忽略触屏输入）。
 - `tests/visual_capture.gd`：8 张 1280×720 实际渲染截图；人工查看无溢出。
 - 冷启动主菜单：`--headless --quit-after 120` 退出码 0，无 ERROR / WARNING。
 
@@ -208,8 +217,8 @@
 2. **角色美术**：绯月剑姬已有独立 6 帧；三位 Boss 已有独立 4 帧（2 待机 + 2 施法），但没有八向行走 / 独立受击 / 死亡动画、半身立绘或皮肤；精英「血刃舞姬」与可选角色共用帧集（精英靠放大、暗色调制与名字区分）。
 3. **美术精度**：136 张图全部为 Pillow 代码生成像素画（含 20 图标 / 31 卡图，卡图 256×128、图标 64×64、Boss 56×72），未接 AI 生图或手绘大图；AI 覆盖协议只覆盖角色 / 弹道 / 拾取物 / 特效 / 菜单背景 / 应用图标。升级卡与图标需直接换同名 PNG，见 `docs/ART_PIPELINE_AI_HANDOFF.md`。
 4. **音频**：46 音效 + 6 层配乐全运行时合成，无配音 / 人声 / 外录音乐；冷启动与桌面实测通过，但未在多声道 / 不同采样率设备上做硬件兼容矩阵。音频测试与视觉采集脚本退出时可能出现引擎 `ObjectDB instances were leaked at exit` 警告（SceneTree 生命周期遗留，退出码 0）；`gui_smoke` 与冷启动无该警告。
-5. **输入与平台**：仅键鼠实测；手柄轴向映射在 `project.godot` 保留但未测试；无触屏、移动端、Linux / macOS 实测，无键位重绑定 / 分辨率缩放 UI；逻辑分辨率 1280×720。
-6. **发布物**：本轮只做本地源码、测试、文档与本地截图；网页版未重新导出 / 上传，线上站点仍停留在旧版本；仓库内 `addons/maaack*` 模板插件、备用 `opening.tscn` / `options_menu` / `windows` 仍保留但主流程不直接使用。
+5. **输入与平台**：键鼠已实测；网页版触屏适配已实现并在 Chromium 手机模拟（390×844 竖屏 / 844×390 横屏 / 多点触控）与桌面（1908×934）实测通过；原生 Android / iOS 工程未构建、真机未测；手柄轴向映射在 `project.godot` 保留但未测试；无键位重绑定 / 分辨率缩放 UI，未适配刘海 / 灵动岛等安全区；逻辑分辨率 1280×720。
+6. **发布物**：本轮在本地重新导出了 Web 版（`build/web/`，含触屏适配）并用 Chromium 验证；**未上传线上站点**，线上仍是旧版本；桌面发行包未重新打包；仓库内 `addons/maaack*` 模板插件、备用 `opening.tscn` / `options_menu` / `windows` 仍保留但主流程不直接使用。
 7. **局外规模**：当前 2 名侠客、3 个大招（各 3 条 4 级淬炼）；魂火只作记录累计，消费货币为灵钱；暂无更多地图、皮肤或成就系统。
 
 ## 11. 后续建议（按投入回报排序）

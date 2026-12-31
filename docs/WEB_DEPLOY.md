@@ -2,7 +2,7 @@
 
 **线上地址：<https://wujiansy.top/roguelike/>**（会 301 到带斜杠的 `/roguelike/`）
 
-游戏以 **单线程 Web 导出**发布：不要求 SharedArrayBuffer / COOP / COEP 响应头，不启用 PWA，不使用 Service Worker，首次加载后靠浏览器正常缓存。当前只面向带键盘的桌面浏览器（Chrome / Edge / Firefox / Safari），未做触屏适配。
+游戏以 **单线程 Web 导出**发布：不要求 SharedArrayBuffer / COOP / COEP 响应头，不启用 PWA，不使用 Service Worker，首次加载后靠浏览器正常缓存。面向桌面浏览器（Chrome / Edge / Firefox / Safari）与手机 / 平板触屏浏览器：桌面保持键盘 / 鼠标操作；触屏设备自动启用虚拟按键，竖屏时给出横屏提示并按横屏布局旋转呈现（详见文末「触屏 / 移动端适配」）。
 
 ## 1. 本地导出
 
@@ -163,3 +163,46 @@ sha256sum /tmp/index.wasm          # 应与本机 build/web/index.wasm 一致
 - 原站点回归：`/` 200，`/blog/` 200，`/api/` 保持原有 404 JSON 行为；vhost 未改动。
 - 本地质量门（本轮提交 `0b3f25a`）：升级/进化测试 33/0、局外成长测试 49/0、音频池与配乐测试失败 0、音频集成 64/0；整局模拟通关（`elapsed=720.02`、`kills=5204`、`level=37`、`coins=5413` 且已持久化）；GUI 冒烟 `FLOW_FAILURES=0`；菜单/局外流程 189/0；视觉截图 8 张；冷启动 exit 0。
 - 回滚：`ln -sfn releases/20261230-1748 .../roguelike.next && mv -Tf .../roguelike.next .../roguelike` 即可回到上一线上版本（1740 为首版）。
+
+## 8. 触屏 / 移动端适配（2026-12-31）
+
+**范围**：Web 导出（`web/shell.html` 自定义壳 + 运行时脚本）；原生 Android / iOS 工程未构建。**线上站点尚未上传这一版**（仍为 `20261230-2148`），本地 `build/web/` 已按以下实现重新导出并验证。
+
+### 8.1 宿主页与竖屏处理（`web/shell.html`）
+
+- 自定义壳改为「宿主页 + 同源 iframe」：宿主页自身只保留背景、加载进度与竖屏提示；游戏本体在 `<iframe id="game-frame">` 中加载 `index.html?frame=1`。这样 Godot 引擎看到的 `window.innerWidth / innerHeight` 始终是横屏视口，`OS.get_window_size()`、Canvas 尺寸与触控坐标映射都不会受竖握影响（此前直接在顶层文档里旋转 Canvas 会导致引擎拿到竖屏尺寸、窗口被裁切）。
+- 触屏判定：宿主页按 `pointer: coarse`、移动设备 UA（Android / iPhone / iPad / iPod / Mobile / HarmonyOS…）、或 `hover: none` 且 `maxTouchPoints > 0` 判定，并把结果经 `MINGYUE_IS_TOUCH` 交给 `TouchMode`；带触摸屏但仍有鼠标 / 键盘的桌面保持键盘提示；`TouchMode` 另有 `MINGYUE_TOUCH=1/0` 环境覆盖（仅用于测试）。是触屏且 `innerHeight > innerWidth` 即竖握：给 `<body>` 加 `portrait-touch`，把 iframe 舞台固定为 `innerHeight × innerWidth` 并绕左上角旋转 90°（`transform: rotate(90deg)`），按横屏布局呈现；同时显示提示卡：
+
+  > **请横屏游玩**
+  > 将手机横置，即可继续夜行
+  > 画面已按横屏布局呈现
+
+  提示层（`#rotate-hint`）在竖屏时覆盖整个视口并拦截触摸，防止误点被旋转的游戏；转为横屏（`orientationchange` / `resize`，带 120ms 防抖与 400ms 补布局）后隐藏提示、取消旋转。
+- 宿主页通过 `postMessage` 把 `{type:'mingyue-host-state', touch, portrait}` 同步给 iframe（写入 `window.MINGYUE_IS_TOUCH` / `window.MINGYUE_IS_PORTRAIT`）；iframe 侧为 `window.MingyueFrame`，宿主页为 `window.MingyueMobileHost` / `window.MingyueMobile`。游戏帧启动完成后上报 `ready`，宿主页隐藏加载页。桌面端不旋转、不显示提示、不加 `touch-device` 类。
+- 桌面键盘焦点：Godot 的键盘监听挂在 canvas 上，iframe 取得焦点后宿主页会再发 `{type:'mingyue-focus'}` 让帧内 `canvas.focus()`，保证桌面键盘无需先点击画面即可用。
+- `web/shell.html` 全部逻辑内联，**无需额外构建步骤**；重新导出 Web 即包含。
+
+### 8.2 运行时（`scripts/autoload/touch_mode.gd`、`scripts/game/touch_controls.gd`、`game.gd`）
+
+- `TouchMode` 自动加载：`is_touch()` 在非 Web 平台用 `DisplayServer.is_touchscreen_available()`；Web 上优先读宿主页写入的 `window.MINGYUE_IS_TOUCH`，否则用与宿主页相同的浏览器特性判定；`is_web_portrait()` 优先读宿主页状态（`window.parent.MingyueMobileHost.isPortrait()`），其次 `MINGYUE_IS_PORTRAIT`，最后 `innerHeight > innerWidth`。全部提示文案由 `hint_move / hint_ult / hint_pause / hint_gameplay / hint_menu / hint_levelup / hint_pause_footer / hint_dialogue / hint_close_overlay` 按设备返回两套文本，桌面保持原键盘文案。
+- `TouchControls`（`CanvasLayer`，触屏时创建）：左下虚拟摇杆（中心 `152,560`，半径 86、抓取半径 156、行程 68、旋钮半径 34；按下 / 拖动向 `move_forward/backward/left/right` 输入动作注入强度）、右下圆形「孤月斩 / 绝技」按钮（`1134,572`，半径 82、触摸命中半径 100；未就绪显示「蓄势 N%」，满能量高亮，冷却显示「余韵 N 秒」）、右上「心绪」（矩形 `1048,132,100,44`）与「暂歇」（`1156,132,100,44`）两个小圆钮。均避开顶部状态 / 倒计时 / 斩敌灵钱、底部兵器栏与小地图；只在 `RUNNING` 状态显示并拦截触摸，暂停 / 对话 / 升级 / 结算时隐藏（对话面板自带触屏「继续 / 合上心绪」按钮，暂停与升级卡片可直接点按）。支持多点触控（摇杆与按钮同时按），隐藏时释放仍按住的摇杆动作。桌面模式不创建 / 不显示、不响应触摸。
+- `game.gd`：HUD 底部操作提示、大招条、对话、暂停、结算与升级提示等文案经 `TouchMode.hint()` 生成（桌面原键盘文案不变）；轮询 `is_web_portrait()`：对局 RUNNING 中转为竖握 → 记录 `_portrait_paused` 并自动 `_pause_game()` 显示暂停面板；转回横握 → 若仍为暂停且由竖握触发则自动 `_resume_game()`。手动暂停不受影响。主菜单与教程中的按键提示同样经 `TouchMode.hint()` 切换。
+
+### 8.3 本地导出与浏览器验证
+
+```bash
+# 重新导出（含新 shell）
+HOME=/tmp/godot_web_home .dev_scripts/godot48/Godot.app/Contents/MacOS/Godot \
+  --headless --path . --export-release "Web" build/web/index.html
+# 本地静态服务
+python3 -m http.server 8765 -d build/web
+```
+
+用项目约定的 ego-browser + CDP 在 Chromium 中验证（2026-12-31）：
+
+- **桌面** 1908×934（无触屏模拟）：宿主页 `host-mode game-ready`、不显示竖屏提示、无 `touch-device` 类；iframe 视口 1908×934；就绪后焦点在帧内 canvas，直接按 `Enter` 可开始对局，HUD 底部仍显示键盘提示（`WASD / 方向键 移动 • 空格 孤月斩 • E 心绪 • ESC / P 暂停`）。
+- **手机竖屏** 390×844（触屏模拟 5 点，DPR 3）：宿主页 `portrait-touch`，提示卡显示「请横屏游玩 / 将手机横置，即可继续夜行 / 画面已按横屏布局呈现」，iframe 内为 844×390 横屏布局并旋转呈现；提示层 `elementFromPoint` 命中提示而非游戏，拦截误触；加载页在就绪后移除。
+- **手机横屏** 844×390：提示隐藏、无旋转；开始对局后左下摇杆拖动使角色移动，点「心绪」打开对话并出现触屏「继续 / 合上心绪」按钮；点「暂歇」弹出暂停面板、点「继续前行」恢复；点「孤月斩 / 绝技」未蓄满时按钮高亮并显示「蓄势 N%」（满能量实际释放、多点触控、升级卡片点选与对话按钮由 `tests/test_touch_adaptation.gd` 的 headless 触屏回归覆盖）。由横转竖时对局自动暂歇并显示提示，再转回横屏自动恢复；手动暂停保持暂停。
+- 无窗口回归（headless）：`MINGYUE_TOUCH=1` 的 `tests/test_touch_adaptation.gd` 63 PASS / 0 FAIL，`MINGYUE_TOUCH=0` 37 PASS / 0 FAIL；`test_progression_fusion` 45/0、`test_meta_progression` 49/0、`test_audio_director` failures=0、`test_audio_integration` 64/0、`gui_smoke` `FLOW_FAILURES=0`、`menu_meta_flow` `MENU_FLOW_FAILURES=0`、`sim_full_run` 通关（720.02s、kills=8597、level=42、coins=549）均通过。
+
+**边界**：仅在 Chromium 桌面与手机模拟（DevTools 触屏 / 设备尺寸）中验证，未在 iOS Safari / Android 真机实测；未处理刘海 / 灵动岛 / 圆角屏安全区（横屏时按钮贴近但未越出逻辑 1280×720 画布）；原生 Android / iOS 导出未构建；手柄未测；线上站点待发布本版。

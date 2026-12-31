@@ -368,7 +368,7 @@ func _build_ui() -> void:
 	_footer_credit.position = Vector2(86, 683)
 	add_child(_footer_credit)
 
-	var hint := _label("WASD 移动  •  自动出招  •  空格 孤月斩  •  E 对话  •  1–3 择机缘", 16, Color(0.9, 0.84, 0.72, 0.78))
+	var hint := _label(TouchMode.hint_menu(), 16, Color(0.9, 0.84, 0.72, 0.78))
 	hint.position = Vector2(700, 684)
 	hint.size = Vector2(496, 24)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -792,7 +792,7 @@ func _rebuild_study(preferred: Array = []) -> void:
 
 	box.add_child(_overlay_notice_label("提示：未参悟的招式无法淬炼；金币不足或已满级时按钮会停用。"))
 	box.add_child(_divider())
-	box.add_child(_overlay_footer("按 ESC 也可关闭 · 参悟与淬炼立即生效并保存至本机存档", _close_study))
+	box.add_child(_overlay_footer(TouchMode.hint_close_overlay() + " · 参悟与淬炼立即生效并保存至本机存档", _close_study))
 	_focus_overlay(overlay, preferred)
 
 
@@ -1081,7 +1081,7 @@ func _rebuild_roster(preferred: Array = []) -> void:
 
 	box.add_child(_overlay_notice_label("提示：解锁侠客后会立即切换为当前出战，已拥有的侠客可随时切换。"))
 	box.add_child(_divider())
-	box.add_child(_overlay_footer("按 ESC 也可关闭 · 选择的侠客会立即保存，下一局生效", _close_roster))
+	box.add_child(_overlay_footer(TouchMode.hint_close_overlay() + " · 选择的侠客会立即保存，下一局生效", _close_roster))
 	_focus_overlay(overlay, preferred)
 
 
