@@ -28,7 +28,7 @@
   ```
 
   其中 `/tmp/godot_web_home/Library/Application Support/Godot/export_templates/4.8.stable/` 内需有 `web_nothreads_debug.zip`、`web_nothreads_release.zip`、`version.txt` 等官方模板文件。
-- 正常导出结束时，`build/web/` 应有 9 个文件（`index.html`、`index.js`、`index.wasm`、`index.pck`、4 个图标 PNG、2 个 audio worklet JS），未压缩总体积约 44 MB；Nginx gzip 后实际传输约 20 MB。若 Godot 在 `build/web/` 下为导出的 PNG 额外生成 `*.import` 附属文件，打包前应删除，只保留这 9 个发布文件。
+- 正常导出结束时，`build/web/` 应有 9 个文件（`index.html`、`index.js`、`index.wasm`、`index.pck`、4 个图标 PNG、2 个 audio worklet JS），当前版本未压缩总体积约 51 MB；Nginx gzip 后的发布包约 28 MB。若 Godot 在 `build/web/` 下为导出的 PNG 额外生成 `*.import` 附属文件，打包前应删除，只保留这 9 个发布文件。
 - 导出成功后仍应用 `tests/README.md` 的检查跑一遍；改动 UI 文案后先跑 GUI 冒烟，确认没有新增缺字（见文末“字体注意”）。
 
 ## 2. 服务器现状
@@ -47,9 +47,10 @@
   │   ├── 20261230-1740/          # 首版（保留用于回滚）
   │   ├── 20261230-1748/          # 保留用于回滚
   │   ├── 20261230-2148/          # 保留用于回滚：12 分钟长局 / 进化与幸运 / 局外成长 / 三 Boss 独立素材
-  │   ├── 20261231-1311/          # 当前生效：平衡性调整 + 五段式难度曲线 + 手机触屏 / 横屏适配
-  │   └── <新时间戳>/              # 后续版本，每次新建一个目录
-  └── roguelike -> releases/20261231-1311   # 生效版本（符号链接）
+│   ├── 20261231-1311/          # 保留用于回滚：平衡性调整 + 五段式难度曲线 + 手机触屏 / 横屏适配
+│   ├── 20261231-1747/          # 当前生效：国风×EDM 配乐（古筝/古琴/竹笛 + 128 BPM 鼓组）
+│   └── <新时间戳>/              # 后续版本，每次新建一个目录
+└── roguelike -> releases/20261231-1747   # 生效版本（符号链接）
   ```
 
   Nginx 的 `root` 是 `/www/wwwroot/roguelike-site`，所以 URL `/roguelike/` 实际映射到 `roguelike-site/roguelike/`。切换版本只需原子替换符号链接，不替换整个目录，旧版本保留用于回滚。
@@ -215,3 +216,11 @@ python3 -m http.server 8765 -d build/web
 - 线上校验（`https://wujiansy.top/roguelike/`）：`/roguelike` 301 → `/roguelike/`；HTML 200 + `Cache-Control: no-cache`；WASM `application/wasm` + `gzip` + `Vary: Accept-Encoding`。下载后 SHA-256 与本机发布清单一致：`index.html` = `dbb80083…`、`index.pck` = `199d7a18…`、`index.wasm` = `ff9a6dd1…`（与上版相同，仅脚本改动）、`index.js` = `c430d0e8…`；线上 `index.html` 已含新壳标记 `mingyue-focus` 与「请横屏游玩」文案。原站点 `/` 200、`/blog/` 200 正常。
 - 浏览器冒烟（ego-browser Chromium，桌面视口 1908×991）：约 73.9 秒进入 `game-ready`；宿主页 `host-mode game-ready`，`iframe src=https://wujiansy.top/roguelike/?frame=1`，帧内 canvas 存在，`MINGYUE_IS_TOUCH=false`、`MINGYUE_IS_PORTRAIT=false`、帧视口 1908×991；主菜单渲染正常，底部显示原键盘提示。
 - 回滚到上一线上版本：`ln -sfn releases/20261230-2148 /www/wwwroot/roguelike-site/roguelike.next && mv -Tf /www/wwwroot/roguelike-site/roguelike.next /www/wwwroot/roguelike-site/roguelike`（无需 reload Nginx）。
+
+## 10. 线上发布记录（2026-12-31 17:48，版本 `20261231-1747`）
+
+- 包含：国风×EDM 配乐重做（提交 `5ccedb8`：128 BPM / D 羽调式 / 30 秒无缝循环，古筝 / 古琴 / 竹笛 / 洞箫 + EDM 鼓组、滚动贝斯与合成器主奏）。
+- 发布：`COPYFILE_DISABLE=1 tar -C build/web -czf /tmp/roguelike-web-20261231-1747.tar.gz .`（28,317,269 字节，9 个文件，未压缩 51,351,978 字节）连同 `shasum -a 256` 清单上传服务器 `/tmp/`；解压至 `/www/wwwroot/roguelike-site/releases/20261231-1747`，逐个 `sha256sum -c` 全部 OK，`chmod -R a+rX` 后原子切换符号链接。Nginx 配置未改动。
+- 线上校验（`https://wujiansy.top/roguelike/`）：`/roguelike` 301 → `/roguelike/`；HTML 200 + `Cache-Control: no-cache`；WASM `application/wasm` + `gzip` + `Vary: Accept-Encoding`；PCK `gzip` 生效。9 个文件下载后 SHA-256 与本机清单全部一致：`index.pck` = `3d716baa…`、`index.html` = `a7d7e671…`、`index.js` = `c430d0e8…`、`index.wasm` = `ff9a6dd1…`；线上 PCK 内含新配乐脚本 `res://scripts/audio/audio_music_library.gd`。原站点 `/` 200、`/blog/` 200、`/api/` 保持 404 JSON。
+- 浏览器冒烟（ego-browser Chromium，桌面视口 1908×934）：宿主页 `host-mode game-ready`、加载遮罩 `#loader` 已移除，iframe 源 `https://wujiansy.top/roguelike/?frame=1`，帧内 canvas 存在，`MINGYUE_IS_TOUCH=false`、`MINGYUE_IS_PORTRAIT=false`，主菜单渲染正常。
+- 回滚到上一线上版本：`ln -sfn releases/20261231-1311 /www/wwwroot/roguelike-site/roguelike.next && mv -Tf /www/wwwroot/roguelike-site/roguelike.next /www/wwwroot/roguelike-site/roguelike`（无需 reload Nginx）。
