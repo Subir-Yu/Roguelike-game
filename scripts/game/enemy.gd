@@ -49,6 +49,7 @@ var _telegraph_color: Color = Color(1.0, 0.45, 0.35)
 var _projectile_damage: float = 12.0
 var _base_modulate: Color = Color.WHITE
 var _elite_aura: Sprite2D = null
+var _charge_aura: Sprite2D = null
 
 # ---- Boss move state machine ----
 var _move_cd: float = 1.4
@@ -61,6 +62,7 @@ var _move_strikes: Array = []
 var _dash_move: Dictionary = {}
 var _dash_speed_px: float = 0.0
 var _dash_hit: bool = false
+var _dash_ghost_cd: float = 0.0
 
 var sprite: AnimatedSprite2D
 var shadow: Sprite2D
@@ -128,6 +130,16 @@ func _build_visuals() -> void:
 	shadow.position = Vector2(0, -1)
 	add_child(shadow)
 
+	# Boss 蓄力时脚下的能量光晕：颜色取该 Boss 的出招色，能直观看出前摇正在读条。
+	if is_boss:
+		_charge_aura = Sprite2D.new()
+		_charge_aura.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
+		_charge_aura.position = Vector2(0, -24.0 * body_scale)
+		_charge_aura.scale = Vector2(1.15, 1.15) * body_scale
+		_charge_aura.modulate = Color(_telegraph_color.r, _telegraph_color.g, _telegraph_color.b, 0.0)
+		_charge_aura.visible = false
+		add_child(_charge_aura)
+
 	if is_elite:
 		_elite_aura = Sprite2D.new()
 		_elite_aura.texture = ArtRegistry.texture("vfx/glow", "res://assets/art/vfx/glow.png")
@@ -193,6 +205,8 @@ func play_death() -> void:
 		_death_timer = 0.64
 		_hit_flash = 0.0
 		_hit_anim_timer = 0.0
+		if _charge_aura != null:
+			_charge_aura.visible = false
 		sprite.modulate = _base_modulate
 		_play("death", true)
 	else:
@@ -213,6 +227,8 @@ func _cancel_boss_move() -> void:
 	_dash_move = {}
 	_dash_timer = 0.0
 	_cast_timer = 0.0
+	if _charge_aura != null:
+		_charge_aura.visible = false
 
 
 func apply_knockback(vector: Vector2) -> void:
@@ -254,6 +270,7 @@ func _process(delta: float) -> void:
 	if _elite_aura != null:
 		_elite_aura.modulate.a = 0.48 + 0.16 * sin(Time.get_ticks_msec() * 0.006 + float(get_instance_id() % 100))
 	_contact_cd = maxf(0.0, _contact_cd - delta)
+	_update_charge_aura()
 
 	var to_player: Vector2 = player.global_position - global_position
 	var dist: float = to_player.length()
@@ -305,6 +322,31 @@ func _process_caster(delta: float, dir: Vector2, dist: float) -> void:
 
 
 # ============================================================ Boss AI
+func _update_charge_aura() -> void:
+	if _charge_aura == null:
+		return
+	if not alive or _dying or not _casting:
+		_charge_aura.visible = false
+		return
+	var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.014)
+	var c: Color = _telegraph_color
+	var alpha: float = (0.42 if _enraged else 0.32) + 0.22 * pulse
+	_charge_aura.visible = true
+	_charge_aura.modulate = Color(c.r, c.g, c.b, alpha)
+	_charge_aura.scale = Vector2.ONE * body_scale * (1.12 + 0.12 * pulse)
+
+
+func _spawn_dash_ghost() -> void:
+	if game == null or sprite == null or sprite.sprite_frames == null or not game.has_method("spawn_boss_afterimage"):
+		return
+	if not sprite.sprite_frames.has_animation(sprite.animation):
+		return
+	var tex: Texture2D = sprite.sprite_frames.get_frame_texture(sprite.animation, sprite.frame)
+	if tex == null:
+		return
+	game.spawn_boss_afterimage(tex, global_position, sprite.offset, sprite.scale, sprite.flip_h, _telegraph_color)
+
+
 func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
 	# 1) 冲锋中：沿锁定的方向高速位移，途中只结算一次冲锋伤害。
 	if _dash_timer > 0.0:
@@ -314,6 +356,10 @@ func _process_boss(delta: float, dir: Vector2, dist: float) -> void:
 		if _dash_trail <= 0.0 and game.has_method("spawn_dash_dust"):
 			_dash_trail = 0.045
 			game.spawn_dash_dust(global_position)
+		_dash_ghost_cd -= delta
+		if _dash_ghost_cd <= 0.0:
+			_dash_ghost_cd = 0.07
+			_spawn_dash_ghost()
 		if (not _dash_hit and game.player != null and game.player.alive
 				and global_position.distance_to(game.player.global_position) <= radius + 20.0):
 			_dash_hit = true
@@ -493,6 +539,8 @@ func _begin_boss_move(move: Dictionary, dir: Vector2) -> void:
 
 
 func _execute_boss_move(move: Dictionary, dir: Vector2, target: Vector2) -> void:
+	if _charge_aura != null:
+		_charge_aura.visible = false
 	var mv_type: String = str(move.get("type", "circle"))
 	var mult: float = float(move.get("damage_mult", 1.0))
 	var origin: Vector2 = global_position
@@ -504,6 +552,7 @@ func _execute_boss_move(move: Dictionary, dir: Vector2, target: Vector2) -> void
 			_dash_timer = float(move.get("dash_time", 0.42))
 			_dash_speed_px = float(move.get("length", 300.0)) / maxf(float(move.get("dash_time", 0.42)), 0.05)
 			_dash_trail = 0.0
+			_dash_ghost_cd = 0.0
 			_dash_hit = false
 		"cone":
 			_play("slash", true)

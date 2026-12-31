@@ -1485,6 +1485,26 @@ func spawn_dash_dust(pos: Vector2) -> void:
 	spawn_fx("dust", pos + Vector2(rng.randf_range(-7.0, 7.0), rng.randf_range(-5.0, 5.0)), {"color": Color("#f07363"), "radius": 17.0, "duration": 0.34})
 
 
+## Boss 冲锋残影：把当前动作帧留在原地，短暂淡出并略微扩散。
+func spawn_boss_afterimage(tex: Texture2D, pos: Vector2, sprite_offset: Vector2, sprite_scale: Vector2, flip_h: bool, color: Color) -> void:
+	if _fx_root == null or tex == null:
+		return
+	var ghost := Sprite2D.new()
+	ghost.texture = tex
+	ghost.flip_h = flip_h
+	ghost.position = pos
+	ghost.offset = sprite_offset
+	ghost.scale = sprite_scale
+	ghost.modulate = Color(color.r, color.g, color.b, 0.42)
+	ghost.z_index = -1
+	_fx_root.add_child(ghost)
+	var tw := ghost.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ghost, "modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ghost, "scale", sprite_scale * 1.06, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.finished.connect(ghost.queue_free)
+
+
 func spawn_fx(mode: String, pos: Vector2, opts: Dictionary = {}) -> void:
 	if _fx_root == null:
 		return

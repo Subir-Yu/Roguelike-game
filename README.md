@@ -44,7 +44,7 @@
 
   十种心法：养气诀、踏月步、玄铁护体、剑心通明、聚灵诀、长春诀、疾风诀、福缘、聚宝诀、饮血诀，各 5 重。新增的聚宝诀（金币 +20%、幸运 +4 / 重）与饮血诀（全伤 +5%、击杀回复 0.15 气血 / 重）也把「灵钱」和回复接进了构筑。
 - **幸运值「福缘」与合成导向**：基础幸运 5，每重福缘 +8、每重聚宝诀 +4（孤刃客满配可到 65；绯月剑姬自带 +4）。幸运越高：(1) 材料齐备时合成牌出现概率越高——`35% + 1.5% × 幸运`，上限 95%（基础 42.5%）；(2) 已持有某心法时，能与它合成的新基础兵器牌权重提高；(3) 已有兵器对应的催化心法更常出现；(4) 天品魂火概率与葫芦掉率提高。异变 / 合成不再靠纯运气：福缘就是「更容易凑成当前装备」的显式属性。
-- **六位 Boss：数据驱动招式 + 地面预警（红圈 / 扇形 / 直线）**：竹影血夜 03:00 **血衣护法**（1150 气血）、06:00 **血衣长老**（3000）、10:00 **血衣宗主**（8400）；赤炉机坊 03:00 **熔炉执法者**（1150）、06:00 **电弧主控**（3000）、10:00 **天工主宰**（8400）。每位 Boss 有 5~6 个按距离 / 阶段 / 权重抽取的招式（同一招不会连续复读），类型含：直线冲锋 `dash`（地面红线预告宽度与长度，结束后实际位移等于线长）、近身扇形斩 `cone`、玩家脚下锁定圆 `circle`、自身范围爆发 `self_aoe`、多段连锁地裂 / 陨落 `zones`、环射 `ring_shot` 与扇形符弹 `fan`。每招有前摇与红色地面预警，填充进度走满才结算伤害；半血后解锁处决技，终局 Boss 在 11:00 起若仍存活会狂暴。六人各有独立 **32 帧 72×88 像素动画**（idle 4 / dash 4 / slash 3 / spin 4 / cast 4 / slam 4 / hit 3 / death 6，由 `tools/gen_boss_art.py` 逐像素生成）与 **288×248 半身立绘 `portrait.png`**；受击时短暂播放 `hit` 抖动高亮，被击杀后播放 `death` 0.64 秒再消散；Boss 首次现身时左下弹出 3.4 秒的 **Boss 出场提示卡**（半身立绘 + 「强敌现身」/「最终决战」+ 招式口诀提示）。另有血条名牌与施法音效；半血各召唤一批援军；击杀掉治疗葫芦、磁吸符与五枚天品魂火，灵钱 +6/+10/+16。同一关卡的三名 Boss 可同场并存（顶部血条显示当前 Boss，其余以头顶血条与名牌显示）；**12:00 一到即判负**，必须已击杀终局 Boss 才能「天明 • 凯旋」。
+- **六位 Boss：数据驱动招式 + 地面预警（红圈 / 扇形 / 直线）**：竹影血夜 03:00 **血衣护法**（1150 气血）、06:00 **血衣长老**（3000）、10:00 **血衣宗主**（8400）；赤炉机坊 03:00 **熔炉执法者**（1150）、06:00 **电弧主控**（3000）、10:00 **天工主宰**（8400）。每位 Boss 有 5~6 个按距离 / 阶段 / 权重抽取的招式（同一招不会连续复读），类型含：直线冲锋 `dash`（地面红线预告宽度与长度，结束后实际位移等于线长）、近身扇形斩 `cone`、玩家脚下锁定圆 `circle`、自身范围爆发 `self_aoe`、多段连锁地裂 / 陨落 `zones`、环射 `ring_shot` 与扇形符弹 `fan`。每招有前摇与红色地面预警，填充进度走满才结算伤害；半血后解锁处决技，终局 Boss 在 11:00 起若仍存活会狂暴。六人各有独立 **32 帧 72×88 像素动画**（idle 4 / dash 4 / slash 3 / spin 4 / cast 4 / slam 4 / hit 3 / death 6，由 `tools/gen_boss_art.py` 逐像素生成）与 **512×512 AI 半身立绘**（存于 `assets/art/ai_generated/characters/<kind>/portrait.png`，原 288×248 代码立绘保留为回退）；蓄力读条时脚下会显示与该 Boss 出招色一致的能量光晕，带冲锋招式的四位 Boss 冲刺时留下短暂淡出的动作残影。受击时短暂播放 `hit` 抖动高亮，被击杀后播放 `death` 0.64 秒再消散；Boss 首次现身时左下弹出 3.4 秒的 **Boss 出场提示卡**（AI 半身立绘 + 「强敌现身」/「最终决战」+ 招式口诀提示）。另有血条名牌与施法音效；半血各召唤一批援军；击杀掉治疗葫芦、磁吸符与五枚天品魂火，灵钱 +6/+10/+16。同一关卡的三名 Boss 可同场并存（顶部血条显示当前 Boss，其余以头顶血条与名牌显示）；**12:00 一到即判负**，必须已击杀终局 Boss 才能「天明 • 凯旋」。
 - **精英怪、磁铁与掉落**：01:30、04:40、08:20 各刷新一只精英（血刃舞姬 → 铁甲护院 → 寒符法师），名字带「精英 ·」、体型更大、带金色光晕，掉落 3 灵钱并必掉 **磁吸符**；击败精英 / Boss 还会额外获得 20% 当前修为。拾取磁吸符会立即获得 10 秒大拾取范围（×1.6）与吸取加速；灵蕴球 9 秒后自动归主。治疗葫芦掉落率大幅下调（基础 1.2% + 每点幸运 0.15%，上限 10%），单个回复 22 气血；走近即会被吸取，**满血时也会被拾取消耗**，不再留在地图上囤积。
 - **局内战利品与局外成长（灵钱消费）**：普通击杀 +0.035 灵钱（满 1 才入账）、精英 +3、Boss 分别 +6 / +10 / +16、天明胜利 +15；全部受聚宝诀加成（每重 +20%）。结算时灵钱真正写入本地存档（`MetaProgression.coins`）；魂火仍累计为记录货币（`round(存活秒数×0.5) + 斩敌 + (胜利 ? 120 : 0)`）。在 **修行阁** 用灵钱：
   - 参悟 / 装备大招：孤月斩免费默认拥有（70 伤害 / 半径 225）；赤霄敕 220 灵钱（3 段 1 秒，每段 42 伤害 / 半径 250）；万剑归宗 320 灵钱（6 段 1.5 秒，每段 24 伤害 / 半径 230）。大招释放后进入 **18 秒余韵冷却**，冷却期间无法蓄力也无法再次释放；平时每秒被动蓄力 0.9、击杀 +1.6、精英额外 +2.0（共 3.6）、Boss +6.0，不再靠割草无限连放。
@@ -86,7 +86,7 @@
 
 ## 验证情况
 
-本轮在 **Windows 桌面（Godot 4.8.stable，GL Compatibility，1280×720）** 上实际运行；**2026-12-31 平衡性调整后**的无窗口回归（成长/合成、局外成长、音频导演与集成、整局模拟、冷启动）已在 **macOS（Godot 4.8.stable，headless）** 重新跑通：
+初版在 **Windows 桌面（Godot 4.8.stable，GL Compatibility，1280×720）** 上实际运行；**2026-12-31** 接入六位 Boss AI 半身立绘并强化 Boss 动作表现（蓄力同色光晕 + 冲锋残影）后，无窗口回归（成长/合成、局外成长、音频导演与集成、整局模拟）在 **macOS（Godot 4.8.stable，headless）**、真实窗口流程与采集（GUI 冒烟、主菜单、视觉采集、展示采集）在 **macOS（Godot 4.8.stable，1280×720，真实窗口）** 重新跑通：
 
 | 检查 | 结果 |
 | :--- | :--- |
@@ -96,29 +96,30 @@
 | 局外成长回归（`tests/test_meta_progression.gd`） | **49 项 PASS，0 FAIL，退出码 0**：魂火 / 灵钱入账、`record_run` 幂等累计、三家大招购买 / 装备 / 淬炼费用与上限、角色解锁 / 切换、存档往返与旧档回退 |
 | 音频导演与合成回归（`tests/test_audio_director.gd`） | `AUDIO_TEST_SUMMARY failures=0`：覆盖 46 个 SFX 目录、4 通道 / 50ms 池、随机变速与音高、6 轨对齐循环、无 Boss 时无配乐、Boss 分层淡入、击杀后归零、压低 6 dB 与并发压低恢复 |
 | 音频实景集成（`tests/test_audio_integration.gd`） | **64 项 PASS，0 FAIL**：真实 `game.tscn` 中脚步 / 兵器攻击 / 大招与对话压低 / Boss 淡入与狂暴 / 击杀后恢复等 |
-| 整局无窗口模拟（`tests/sim_full_run.gd`，seed 1，镜头 1.5× / 每拨 ×1.3 调整后） | 4 个关卡 × 角色组合中 **3 个胜利**：① 竹影血夜·孤刀客 `victory=false elapsed=274.17 kills=1618 coins=78 level=22`（第 4 分钟即死于 `enemy_shot`）；② 赤炉机坊·夜枭 `victory=true 720.02s kills=8191 coins=503 level=41`；③ 赤炉机坊·绯月剑姬 `victory=true 720.02s kills=8137 coins=444 level=42`；④ 赤炉机坊·铁山客 `victory=true 720.02s kills=10223 coins=649 level=43`。四局均 `COINS_PERSISTED=true`。机器人不会识别并走出 Boss 地面预警，单种子结果波动大（调整前铁山客曾在 401s 阵亡、孤刀客可通关），不代表真人平衡，详见 `tests/README.md` |
+| 整局无窗口模拟（`tests/sim_full_run.gd`，seed 1，镜头 1.5× / 每拨 ×1.3 调整后，Boss 动作强化后重跑） | 4 个关卡 × 角色组合中 **3 个胜利**，结果与上次逐项一致：① 竹影血夜·孤刀客 `victory=false elapsed=274.17 kills=1618 coins=78 level=22`（第 4 分钟即死于 `enemy_shot`）；② 赤炉机坊·夜枭 `victory=true 720.02s kills=8191 coins=503 level=41`；③ 赤炉机坊·绯月剑姬 `victory=true 720.02s kills=8137 coins=444 level=42`；④ 赤炉机坊·铁山客 `victory=true 720.02s kills=10223 coins=649 level=43`。四局均 `COINS_PERSISTED=true`。机器人不会识别并走出 Boss 地面预警，单种子结果波动大（调整前铁山客曾在 401s 阵亡、孤刀客可通关），不代表真人平衡，详见 `tests/README.md` |
 | 真实窗口 GUI 冒烟（`tests/gui_smoke.gd`，合成鼠标键盘事件） | `FLOW_FAILURES=0`，退出码 0：设置自动保存、开局、ESC / P 暂停、升级面板鼠标 / W-S-Enter 选卡且属性变化、重开、失败 / 胜利结算、再战、返回主菜单与存档累计 |
 | 主菜单局外成长流程（`tests/menu_meta_flow.gd`） | 218 项 PASS，0 FAIL，退出码 0：主菜单不含战绩卡且标题 / 按钮不相交；「江湖状态」打开 / 九项数据 / 空档文案 / 收集进度 / 键盘焦点 / ESC 关闭 / 真点返回；修行阁参悟 / 装备 / 淬炼 / 满级 / 灵钱不足提示，侠客录解锁 / 切换 / 禁用态，焦点圈定与 ESC 返回、设置兼容、1280×720 版式边界、重启后存档回读；同时采集 15 张真实窗口截图 |
 | 触屏适配回归（`tests/test_touch_adaptation.gd`） | 触屏模式 **63 项 PASS，0 FAIL**、桌面模式 **37 项 PASS，0 FAIL**，退出码 0：触屏识别、按键提示切换、虚拟摇杆注入移动轴、多点触控（摇杆 + 绝技）、大招 / 心绪 / 暂歇按钮、触屏对话按钮、升级 / 暂停浮层提示、HUD 与虚拟按键不重叠、桌面忽略触屏输入 |
-| 真实窗口视觉采集（`tests/visual_capture.gd`） | 退出码 0，8 张 1280×720 截图：HUD、满能量提示、合成三选一、六位 Boss 立绘帧、对话、结算；人工查看无溢出 / 叠字 |
+| 真实窗口视觉采集（`tests/visual_capture.gd`） | 退出码 0，8 张 1280×720 截图：HUD、满能量提示、合成三选一、六位 Boss 立绘帧、对话、结算；Boss 动作强化后重跑，人工查看 `capture_showcase` 的 `boss` / `gameplay` 截图确认 Boss 出场提示卡已显示 AI 立绘、无溢出 / 叠字 |
 | Boss 招式预警视觉采集（`tests/capture_boss_moves.gd`） | 退出码 0，12 张 1280×720 截图 `tests/shots/telegraph_<boss>_<move>.png`：六位 Boss 各两种代表性招式（圆 / 扇 / 线 / 自爆 / 连锁圈 / 环射）；人工查看红圈 / 扇形 / 直线预警清晰、与 Boss 立绘和 HUD 不冲突 |
 | 冷启动主菜单（`--headless --quit-after 120`） | 退出码 0，无 ERROR / WARNING |
-| 美术覆盖校验（`tools/art/verify_art.py`） | 退出码 0；当前无 `assets/art/ai_generated/` 覆盖目录，游戏使用仓库内全部原素材 |
+| 美术覆盖校验（`tools/art/verify_art.py`） | 退出码 0；已校验 6 张 AI Boss 半身立绘覆盖（`assets/art/ai_generated/characters/<kind>/portrait.png`，512×512 RGBA），其余素材使用仓库原图 |
 
 **边界请知悉**：
 
 - 整局模拟使用固定折线风筝走位的机器人，**不会主动躲 Boss 弹幕**；本轮只回归默认种子 1。它证明「流程完整可完成、灵钱能入账、无脚本错误」，不代表真人手感，也不是多随机种子的平衡性结论；机器人也不会主动识别并走出 Boss 的地面预警，因此 Boss 改版后的整局结果见下表与 `tests/README.md`。难度曲线、合成节奏与后期压力已按需求写入公式与数值断言，但仍建议真人长局试玩后微调 `scripts/game/game_data.gd`、`player.gd` 与 `game.gd` 的公式常量。
 - 音频自动化测试与视觉采集脚本退出时会出现引擎既有的 `ObjectDB instances were leaked at exit` 警告（`test_audio_director`、`test_audio_integration`、整局模拟、视觉采集、`menu_meta_flow` 均可能出现）；这是测试脚本 `SceneTree` 生命周期遗留，不是对局脚本错误，退出码均为 0。`gui_smoke` 与冷启动日志无此警告。
 - 当前没有外部音频文件；46 个音效与六层配乐全部运行时合成，不包含人声 / 配音或管弦乐录音。
-- 美术全部为 Pillow 代码生成的像素画，没有调用 AI 生图模型；升级卡插画为 256×128、兵器图标为 64×64、Boss 帧为 72×88（32 帧 / 位）另配 288×248 半身立绘，不是高分辨率手绘。
+- 动画帧、升级卡插画、兵器图标、场景与特效仍为 Pillow 代码生成的像素画；**六位 Boss 的 512×512 半身立绘已接入 AI 生图模型**（`assets/art/ai_generated/characters/<kind>/portrait.png`，由 2048×2048 原图缩至 512×512 RGBA），但动画帧本体（72×88，32 帧 / 位）没有替换，也不是高分辨率手绘。
 - 网页版已在本轮重新导出到本地 `build/web/`，并用 Chromium 对桌面（1908×934）与手机模拟（390×844 竖屏 / 844×390 横屏、触屏事件）实测通过；**线上站点未上传**，仍是旧版本。原生 Android / iOS 工程未构建、真机未实测，手柄仍未实测。
 
 复现命令、隔离存档方法、各项脚本说明与已知警告见 [tests/README.md](tests/README.md)。
 
-## 美术：代码生成的像素画，AI 生图位已预留
+## 美术：像素动画为代码生成，Boss 立绘已接入 AI 生图
 
-- 主角、普通敌人、三位竹林 Boss、兵器弹道、拾取物、技能特效、地面与菜单背景由 `tools/art/generate_specs.py`、`generate_backdrop.py`、`generate_vfx.py` 与 `generate_expansion_art.py` 生成；六位 Boss（竹影血夜与赤炉机坊各三位）的 **32 帧 72×88 动画 + 288×248 半身立绘 `portrait.png`** 由 `tools/gen_boss_art.py` 逐像素生成（无 AI 生图、无水印）；本轮新增的 **绯月剑姬 6 帧、磁吸符 2 帧、4 枚新兵器图标、6 张新卡图（血饮刀 / 血河饮夜 / 金钱镖 / 金玉满堂 / 聚宝诀 / 饮血诀）** 由 `tools/art/generate_meta_art.py` 生成。现在共有 **20 枚兵器图标、31 张升级卡插画**，全部为代码生成像素画。
-- 想之后用 AI 生图补强？见 **[docs/ART_PIPELINE_AI_HANDOFF.md](docs/ART_PIPELINE_AI_HANDOFF.md)**：文档给出逐项规格、提示词方向、输出尺寸 / 透明背景 / 对齐要求，以及 `assets/art/ai_generated/` 覆盖协议。注意：覆盖协议作用于角色 / 弹道 / 拾取物 / 特效 / 菜单背景 / 应用图标；**兵器图标与升级卡插画没有覆盖层**，要替换需直接替换 `assets/art/ui/weapon_icons/` 与 `assets/art/ui/card_art/` 下的同名 PNG（保持尺寸与透明通道）。
+- 主角、普通敌人、兵器弹道、拾取物、技能特效、地面与菜单背景由 `tools/art/generate_specs.py`、`generate_backdrop.py`、`generate_vfx.py` 与 `generate_expansion_art.py` 生成；六位 Boss（竹影血夜与赤炉机坊各三位）的 **32 帧 72×88 动画**由 `tools/gen_boss_art.py` 逐像素生成；**绯月剑姬 6 帧、磁吸符 2 帧、4 枚新兵器图标、6 张新卡图（血饮刀 / 血河饮夜 / 金钱镖 / 金玉满堂 / 聚宝诀 / 饮血诀）** 由 `tools/art/generate_meta_art.py` 生成。现在共有 **20 枚兵器图标、31 张升级卡插画**，均为代码生成的像素画。
+- 六位 Boss 的 **512×512 半身立绘** 已由 AI 生图模型（`minimax-image-h3`，无水印，2048×2048 原图经 LANCZOS 缩放）生成并放入 `assets/art/ai_generated/characters/boss_guardian|boss_elder|boss_lord|boss_furnace|boss_core|boss_overseer/portrait.png`，游戏内的 Boss 出场提示卡会优先读取这些立绘；`assets/art/characters/<kind>/portrait.png` 的 288×248 代码立绘保留为回退。其余角色动画帧、卡图与图标还没有 AI 版本。
+- 想继续用 AI 生图补强？见 **[docs/ART_PIPELINE_AI_HANDOFF.md](docs/ART_PIPELINE_AI_HANDOFF.md)**：文档给出逐项规格、提示词方向、输出尺寸 / 透明背景 / 对齐要求，以及 `assets/art/ai_generated/` 覆盖协议。注意：覆盖协议作用于角色（含 Boss 立绘） / 弹道 / 拾取物 / 特效 / 菜单背景 / 应用图标；**兵器图标与升级卡插画没有覆盖层**，要替换需直接替换 `assets/art/ui/weapon_icons/` 与 `assets/art/ui/card_art/` 下的同名 PNG（保持尺寸与透明通道）。
 - 重新生成或校验现有像素画：
 
   ```powershell
@@ -129,7 +130,7 @@
   python tools/art/verify_art.py
   ```
 
-  > `verify_art.py` 只校验 `assets/art/ai_generated/` 覆盖图；当前无覆盖目录时直接以 0 退出。`generate_meta_art.py` 支持 `--only icons|cards|character|pickups`；`generate_expansion_art.py` 支持 `--only bosses|icons|cards|projectiles|sheets`。
+  > `verify_art.py` 校验 `assets/art/ai_generated/` 下的覆盖图（含 6 张 512×512 RGBA Boss 立绘，允许不透明背景）；其余文件继续回退到仓库原像素素材。`generate_meta_art.py` 支持 `--only icons|cards|character|pickups`；`generate_expansion_art.py` 支持 `--only bosses|icons|cards|projectiles|sheets`。
 
 ## 项目结构
 
@@ -162,21 +163,21 @@ tests/                           成长 / 局外 / 音频 / 菜单流程 / 整�
 
 ## 已知限制与下一步
 
-- **Boss 的美术与动作**：六位 Boss 各 32 帧（idle 4 / dash 4 / slash 3 / spin 4 / cast 4 / slam 4 / hit 3 / death 6，72×88，代码像素画）并新增 288×248 半身立绘与出场提示卡，已有受击 / 死亡反馈；但招式仍共用动作帧，没有逐招专属动作、八向行走或受击方向动画，也不是手绘 / AI 大图；`assets/art/characters/boss/` 为旧版 4 帧素材，已不再被 `GameData.ENEMIES` 引用。
+- **Boss 的美术与动作**：六位 Boss 各 32 帧（idle 4 / dash 4 / slash 3 / spin 4 / cast 4 / slam 4 / hit 3 / death 6，72×88，代码像素画），另有 **512×512 AI 半身立绘**（`assets/art/ai_generated/characters/<kind>/portrait.png`，原 288×248 代码立绘保留回退）与出场提示卡；已有受击 / 死亡动画、蓄力同色能量光晕与四位冲锋 Boss 的冲刺残影；但动画帧本体仍是代码像素画、招式仍共用动作帧，没有逐招专属动作、八向行走或受击方向动画；`assets/art/characters/boss/` 为旧版 4 帧素材，已不再被 `GameData.ENEMIES` 引用。
 - **画面缩放与同屏压力**：对局镜头为 `CAMERA_ZOOM = 1.5`，人物 / 敌人占屏更小、可见地图更大；每拨怪数量再 ×1.3，单局前中期压力与经验来源同步提高，尚缺多种子验证。若日后加入镜头缩放选项，需同步复核刷怪半径与 Boss 出生偏移（`BOSS_HUD_OFFSET`）。
-- **美术是程序生成的像素插画**：升级卡和兵器图标已经全部独立（20 图标 / 31 卡图），但分辨率和笔触精度不及手绘大图；要升级请按 [docs/ART_PIPELINE_AI_HANDOFF.md](docs/ART_PIPELINE_AI_HANDOFF.md) 的覆盖协议处理（图标 / 卡图需直接替换同名 PNG）。
+- **美术是程序生成的像素插画（Boss 立绘除外）**：升级卡和兵器图标已经全部独立（20 图标 / 31 卡图），但分辨率和笔触精度不及手绘大图；六位 Boss 立绘已用 AI 生图替换，动画帧和其他美术要升级请按 [docs/ART_PIPELINE_AI_HANDOFF.md](docs/ART_PIPELINE_AI_HANDOFF.md) 的覆盖协议处理（图标 / 卡图需直接替换同名 PNG）。
 - **平衡性仍以公式 + 单种子自动化验证为主**：本轮扩展了 12 分钟节奏、幸运与灵钱循环，但没有真人长局试玩、多随机种子胜率 / 时长分布或数值调优工具；后续应优先做真人试玩，并据此微调经验曲线、刷怪权重、精英 / Boss 数值和灵钱价格。
 - **输入与显示**：网页版已适配触屏（虚拟摇杆 / 绝技 / 心绪 / 暂歇 / 点选卡牌 / 触屏对话按钮；竖屏旋转提示 + 对局自动暂歇 + 横屏自动恢复），桌面端键盘提示与操作不变；没有分辨率缩放 / 键位重绑定界面，手柄未实测；HUD 与菜单按 1280×720 逻辑分辨率编写，手机横屏下整体等比缩放。原生移动端（Android / iOS）工程未构建，也未做灵动岛 / 刘海等安全区适配。
 - **随机种子**：对局随机已统一收拢到 `game.rng`，可通过 `MINGYUE_SEED` 环境变量供测试复现；菜单里尚无种子输入。
 - **发布物**：本轮已重新导出 Web 版到 `build/web/`（含触屏适配）；桌面发行包未重新打包，线上站点未上传、仍是旧版本。
 - **局外内容规模**：目前是 4 名侠客、3 个大招、每个大招 3 条各 4 级淬炼；魂火只作记录累计（消费货币是灵钱）。更多角色 / 新地图 / 魂火商店可作为后续扩展。
 
-建议的下一步：真人试玩并微调难度、幸运收益与灵钱价格 → 按交接文档用 AI 生图替换角色 / Boss / 卡图以提升美术精度 → 扩展更多侠客与地图 → 重新导出 Web / 桌面发行包并回归线上版本。
+建议的下一步：真人试玩并微调难度、幸运收益与灵钱价格 → 按交接文档继续用 AI 生图替换主角 / 普通敌人 / Boss 动作帧与卡图以提升美术精度 → 扩展更多侠客与地图 → 重新导出 Web / 桌面发行包并回归线上版本。
 
 ## 来源、致谢与许可
 
 - 项目基座：[Maaack/Godot-Game-Template](https://github.com/Maaack/Godot-Game-Template)（MIT），详见 [ATTRIBUTION.md](ATTRIBUTION.md) 与 [LICENSE.txt](LICENSE.txt)。
-- 像素美术当前由本仓库脚本生成；制作时按 agent-sprite-forge 的精灵规格、帧网格、锚点与可重复校验方法组织规格与校验脚本（未复制其任何美术文件）。
+- 像素动画帧、卡图、图标与场景美术当前由本仓库脚本生成；六位 Boss 半身立绘由 AI 生图模型（`minimax-image-h3`，经 WorkBuddy 生图工具生成，无水印）生成并缩至 512×512 接入。制作时按 agent-sprite-forge 的精灵规格、帧网格、锚点与可重复校验方法组织规格与校验脚本（未复制其任何美术文件）。
 - 音乐与音效由 `scripts/audio/` 下的 GDScript 在运行时合成，无第三方音频素材。
 - 字体：Ma Shan Zheng、ZCOOL XiaoWei、缝合像素字体 Fusion Pixel，均为 SIL OFL 1.1 或附带 OFL 授权；许可证文件位于 `assets/fonts/`。
 - 游戏灵感来自《吸血鬼幸存者》与《土豆兄弟》等幸存者类作品；本项目没有使用这些游戏的任何素材、名称或代码。

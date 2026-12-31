@@ -1,6 +1,6 @@
 # 测试与验证说明
 
-工程使用 Godot 4.8（GDScript，GL Compatibility）。初版所有结果均在 **Windows 桌面、Godot 4.8.stable、1280×720** 下取得（2026-12-30）；2026-12-31 平衡性调整后，无窗口测试与整局模拟在 **macOS、Godot 4.8.stable、headless** 下重跑；同日完成 Boss 受击 / 死亡动画 + 半身立绘、对局镜头 1.5× / 每拨 ×1.3 与主菜单「江湖状态」改造后，在 **macOS（Godot 4.8.stable，headless / 真实窗口）** 再次全量回归（见各节当前结果）。整局模拟与大部分无窗口测试在约 2–4 分钟内完成；全部脚本不依赖第三方测试框架。
+工程使用 Godot 4.8（GDScript，GL Compatibility）。初版所有结果均在 **Windows 桌面、Godot 4.8.stable、1280×720** 下取得（2026-12-30）；2026-12-31 平衡性调整后，无窗口测试与整局模拟在 **macOS、Godot 4.8.stable、headless** 下重跑；同日完成 Boss 受击 / 死亡动画 + 半身立绘、对局镜头 1.5× / 每拨 ×1.3 与主菜单「江湖状态」改造后，在 **macOS（Godot 4.8.stable，headless / 真实窗口）** 再次全量回归；同日稍后接入六位 Boss 的 AI 半身立绘（512×512 RGBA）并强化动作表现（蓄力同色光晕 + 冲锋残影）后再次回归（见各节当前结果）。整局模拟与大部分无窗口测试在约 2–4 分钟内完成；全部脚本不依赖第三方测试框架。
 
 > **重要：先隔离存档再跑测试。** 任何真实对局流程（`_finish_run` → `MetaProgression.record_run`）都会写入存档，GUI 测试还会写音量设置。请始终把 `MINGYUE_SAVE_PATH` / `MINGYUE_SETTINGS_PATH` / `MINGYUE_QA_OUT` 指向一次性临时目录；不要指向 `user://mingyue_progress.cfg`。`gui_smoke.gd` 与 `menu_meta_flow.gd` 在缺少隔离变量时会直接拒绝运行；`sim_full_run.gd` 不会自动拒绝，必须由你传入隔离路径。
 
@@ -21,23 +21,23 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 
 ## 1. 脚本一览与当前结果
 
-| 脚本 | 类型 | 当前结果（2026-12-31 Boss 改版后重跑） |
+| 脚本 | 类型 | 当前结果（2026-12-31 Boss AI 立绘 + 动作强化后重跑） |
 | :--- | :--- | :--- |
-| `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **47 PASS / 0 FAIL**，退出码 0（2026-12-31 Boss 改版后重跑） |
-| `tests/test_boss_telegraph.gd` | Boss 数据驱动招式 / 地面预警 / 走位躲避，headless | **42 PASS / 0 FAIL**，退出码 0（2026-12-31 新增） |
-| `tests/test_stele_minimap.gd` | 石碑 / 招募令 / 迷你地图，headless | **45 PASS / 0 FAIL**，退出码 0（2026-12-31 新增） |
-| `tests/test_roster_art.gd` | 新侠客专属美术回归（铁山客 / 夜枭），headless | **24 PASS / 0 FAIL**，退出码 0（2026-12-31 新增） |
+| `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **47 PASS / 0 FAIL**，退出码 0（2026-12-31 Boss AI 立绘 + 动作强化后重跑） |
+| `tests/test_boss_telegraph.gd` | Boss 数据驱动招式 / 地面预警 / 走位躲避，headless | **42 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/test_stele_minimap.gd` | 石碑 / 招募令 / 迷你地图，headless | **45 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/test_roster_art.gd` | 新侠客专属美术回归（铁山客 / 夜枭），headless | **24 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_meta_progression.gd` | 局外逻辑 + 存档读写，headless | **49 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
-| `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 重跑） |
+| `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 单独重跑） |
 | `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_touch_adaptation.gd` | 触屏 / 桌面双模式输入与提示适配，headless | `MINGYUE_TOUCH=1`：**63 PASS / 0 FAIL**；`MINGYUE_TOUCH=0`：**37 PASS / 0 FAIL**；退出码 0（2026-12-31 重跑） |
-| `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | 镜头 1.5× / 每拨 ×1.3 / Boss 动作改造后，4 组 seed 1 并发结果：孤刀客·竹影血夜 `victory=false` 274.17s 阵亡 kills=1618 level=22 coins=78（`hurt_by=enemy_shot`，`SIM_EXIT=1`）；夜枭·赤炉机坊 720.02s 通关 kills=8191 / 41 级 / 503 钱；绯月剑姬·赤炉机坊 720.02s 通关 kills=8137 / 42 级 / 444 钱；铁山客·赤炉机坊 720.02s 通关 kills=10223 / 43 级 / 649 钱。均 `COINS_PERSISTED=true` |
+| `tests/sim_full_run.gd` | 整局机器人模拟（默认 720 秒），headless 固定步长 | 镜头 1.5× / 每拨 ×1.3 / Boss 动作强化后重跑，4 组 seed 1 并发结果与上次逐项一致：孤刀客·竹影血夜 `victory=false` 274.17s 阵亡 kills=1618 level=22 coins=78（`hurt_by=enemy_shot`，`SIM_EXIT=1`）；夜枭·赤炉机坊 720.02s 通关 kills=8191 / 41 级 / 503 钱；绯月剑姬·赤炉机坊 720.02s 通关 kills=8137 / 42 级 / 444 钱；铁山客·赤炉机坊 720.02s 通关 kills=10223 / 43 级 / 649 钱。均 `COINS_PERSISTED=true` |
 | `tests/gui_smoke.gd` | 真实窗口鼠标 / 键盘 GUI 流程 | `FLOW_FAILURES=0`，退出码 0，6 张流程截图（2026-12-31 重跑） |
-| `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 江湖状态 / 修行阁 / 侠客录流程 | **218 PASS / 0 FAIL**，退出码 0，15 张截图（2026-12-31 主菜单改造后重跑） |
-| `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/`（2026-12-31 镜头 / Boss 动作改造后重跑） |
+| `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 江湖状态 / 修行阁 / 侠客录流程 | **218 PASS / 0 FAIL**，退出码 0，15 张截图（2026-12-31 重跑） |
+| `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/`（2026-12-31 Boss 动作强化后重跑；Boss 出场提示卡已显示 AI 立绘） |
 | `tests/capture_boss_moves.gd` | Boss 招式地面预警真实渲染采集 | 退出码 0，12 张 1280×720 截图 `tests/shots/telegraph_<boss>_<move>.png`（2026-12-31 新增） |
-| `tests/capture_showcase.gd` | README 展示截图采集（可选） | 2026-12-31 重跑退出码 0，输出 `gameplay` / `levelup` / `boss` 3 张到 `MINGYUE_QA_OUT`（含 Boss 出场提示卡） |
-| `tools/art/verify_art.py` | 美术覆盖校验（Python + Pillow） | 无 `ai_generated/` 覆盖目录时退出码 0 |
+| `tests/capture_showcase.gd` | README 展示截图采集（可选） | 2026-12-31 重跑退出码 0，输出 `gameplay` / `levelup` / `boss` 3 张到 `MINGYUE_QA_OUT`（含 Boss 出场提示卡；人工查看 `boss` 确认显示 AI 半身立绘） |
+| `tools/art/verify_art.py` | 美术覆盖校验（Python + Pillow） | `6 个覆盖文件通过校验；失败 0`，退出码 0（6 张 512×512 RGBA Boss 半身立绘） |
 
 ### `test_progression_fusion.gd` —— 成长 / 合成 / 美术回归
 
@@ -46,6 +46,13 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 ```
 
 覆盖：五段阶段与雾起 / 血潮 / 精英 / Boss 时间点、`xp_needed` 四次曲线严格递增、`add_xp` 前快后慢的升级次数、境界淬体（最大气血 / 移速 / 伤害）、20 兵器与 10 心法的顺序与数量、10 组合成关系唯一且材料正确、`evolution_chance`（幸运 5→42.5%、45→95%、65 封顶 95%）、材料齐备时合成牌必占栏位且高幸运更容易出现、高幸运对可合成新兵器与催化心法的权重倾斜、破境馈赠必出合成牌或高阶牌、精英参数（`hp_mult/6.5` 与 `elite` 不双乘）、六位 Boss 各自的 `frames` 目录 / 数据驱动招式（每位 6 招、各有处决技、旧 `pattern` 字段已移除）/ 时间表、20 枚兵器图标与 31 张升级卡图实际存在、绯月剑姬 6 帧与磁铁 2 帧存在。失败时打印 `FAIL ...` 并以非 0 退出。
+
+### Boss 美术与动作表示（2026-12-31 下半场）
+
+- 六位 Boss 的 `assets/art/ai_generated/characters/<kind>/portrait.png` 为 512×512 RGBA AI 半身立绘（`minimax-image-h3` 生成，原图 2048×2048 后 LANCZOS 缩至 512）；原 `assets/art/characters/<kind>/portrait.png`（288×248）保留为回退。`art_registry.gd` 的 `texture("characters/<kind>/portrait", fallback)` 自动优先使用覆盖图，Boss 出场提示卡与菜单提示卡无需额外改动。
+- `tools/art/verify_art.py` 新增立绘规则：`characters/<kind>/portrait` 映射到 `assets/art/characters/<kind>/portrait.png`，仅要求 RGBA、正方形且边长 ≥256，不要求透明底；实际运行输出 `6 个覆盖文件通过校验；失败 0`。
+- Boss 蓄力时 `enemy.gd` 的 `_charge_aura` 按该招 `_telegraph_color` 在脚下显示脉动光晕；带冲锋招式的四位 Boss（血衣护法 / 血衣宗主 / 熔炉执法者 / 天工主宰）冲刺阶段每 0.07s 由 `Game.spawn_boss_afterimage` 在 `_fx_root` 生成 z=-1 的动作残影，0.24s 淡出并放大 1.06×。已用临时窗口脚本逐 Boss 验证：6 人蓄力光晕可见（alpha 0.33–0.53）、4 位冲锋 Boss 均生成 3 个残影；截图目视正常（临时脚本不入库）。
+- 全量回归（headless + 真实窗口）在本次改动后重跑，结果见上表。
 
 ### `test_boss_telegraph.gd` —— Boss 招式与地面预警回归
 

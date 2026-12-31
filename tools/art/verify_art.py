@@ -2,7 +2,9 @@
 """Validate AI-generated art overrides in assets/art/ai_generated/.
 
 Checks file names, frame dimensions, RGBA mode and transparency against the
-current code-generated fallback art. Never modifies any file.
+current code-generated fallback art. Boss portraits are square RGBA images
+(>=256x256) and may keep an opaque illustration background. Never modifies
+any file.
 
 Usage:
     python tools/art/verify_art.py
@@ -28,6 +30,8 @@ def resolve_fallback(key: Path) -> Path | None:
         return ART / "vfx" / key.name if (ART / "vfx" / key.name).exists() else None
     if parts == ("ui", "menu_backdrop"):
         return ART / "ui" / "menu_backdrop@4x.png"
+    if len(parts) == 3 and parts[0] == "characters" and parts[2] == "portrait":
+        return ART / "characters" / parts[1] / "portrait.png"
     if len(parts) == 3 and parts[0] == "characters":
         return ART / "characters" / parts[1] / "frames" / f"{parts[2]}.png"
     if len(parts) == 3 and parts[0] == "environment":
@@ -62,6 +66,14 @@ def validate(path: Path) -> tuple[list[str], list[str]]:
                     errors.append(f"{rel}: 菜单背景建议 16:9 且不小于 1280x720（当前 {w}x{h}）")
                 else:
                     notes.append(f"{rel}: {w}x{h}（16:9）")
+            elif len(key.parts) == 3 and key.parts[0] == "characters" and key.parts[2] == "portrait":
+                w, h = im.size
+                if w != h or w < 256:
+                    errors.append(f"{rel}: Boss 立绘需为边长不小于 256 的正方形（当前 {w}x{h}）")
+                elif im.mode != "RGBA":
+                    errors.append(f"{rel}: Boss 立绘需为 RGBA（当前 {im.mode}）")
+                else:
+                    notes.append(f"{rel}: {w}x{h}（AI 立绘，允许不透明背景）")
             else:
                 if im.size != ref:
                     errors.append(f"{rel}: 尺寸应为 {ref[0]}x{ref[1]}，当前 {im.size[0]}x{im.size[1]}")
@@ -92,7 +104,8 @@ def main() -> int:
     if not OVERRIDES.exists():
         print(f"尚未创建覆盖目录：{OVERRIDES}")
         return 0
-    files = sorted(p for p in OVERRIDES.rglob("*") if p.is_file() and p.suffix.lower() != ".md")
+    # Godot 导入会生成 *.png.import，只校验真正的 PNG 覆盖图。
+    files = sorted(p for p in OVERRIDES.rglob("*") if p.is_file() and p.suffix.lower() == ".png")
     if not files:
         print("ai_generated/ 下还没有覆盖图，游戏会继续使用全部原素材。")
         return 0
