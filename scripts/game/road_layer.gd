@@ -14,6 +14,7 @@ const ROAD_SHADER := """
 shader_type canvas_item;
 
 uniform vec2 u_center = vec2(0.0);
+uniform vec4 u_bridge = vec4(0.0);
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -44,7 +45,9 @@ float fbm(vec2 p) {
 }
 
 float road_cy(float x) {
-	return sin(x / 260.0) * 90.0 + sin(x / 90.0 + 1.3) * 20.0;
+	float base = sin(x / 260.0) * 90.0 + sin(x / 90.0 + 1.3) * 20.0;
+	float w = smoothstep(u_bridge.z, u_bridge.w, abs(x - u_bridge.x));
+	return mix(u_bridge.y, base, w);
 }
 
 void fragment() {
@@ -146,6 +149,11 @@ func setup(ground_ref: Node) -> void:
 	sh.code = ROAD_SHADER
 	mat.shader = sh
 	mat.set_shader_parameter("u_center", Vector2.ZERO)
+	mat.set_shader_parameter("u_bridge", Vector4(
+		GameData.road_bridge_cx(),
+		GameData.BRIDGE_ANCHOR_Y,
+		GameData.BRIDGE_HALF_LENGTH,
+		GameData.BRIDGE_HALF_LENGTH + GameData.ROAD_BRIDGE_FADE))
 	material = mat
 
 
@@ -194,4 +202,4 @@ func _draw() -> void:
 
 ## 与 arena_ground.gd::_path_y 保持同一路心线（着色器内 road_cy 亦同）。
 func _road_cy(x: float) -> float:
-	return sin(x / 260.0) * 90.0 + sin(x / 90.0 + 1.3) * 20.0
+	return GameData.road_y(x)

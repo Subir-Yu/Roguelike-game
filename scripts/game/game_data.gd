@@ -49,6 +49,21 @@ static func is_on_bridge(pos: Vector2) -> bool:
 	var by: float = nearest_bridge_y(pos.y)
 	return absf(pos.y - by) <= BRIDGE_WALK_HALF_WIDTH and absf(pos.x - river_x(by)) <= BRIDGE_HALF_LENGTH
 
+## 土路在桥面附近拉平到桥心高度，两侧平滑接回自然弯道，避免斜穿桥面造成“路没接上桥”的错位。
+const ROAD_BRIDGE_FADE := 360.0
+
+static func road_base_y(x: float) -> float:
+	return sin(x / 260.0) * 90.0 + sin(x / 90.0 + 1.3) * 20.0
+
+static func road_bridge_cx() -> float:
+	return river_x(BRIDGE_ANCHOR_Y)
+
+static func road_y(x: float) -> float:
+	var base: float = road_base_y(x)
+	var dist: float = absf(x - road_bridge_cx())
+	var w: float = smoothstep(BRIDGE_HALF_LENGTH, BRIDGE_HALF_LENGTH + ROAD_BRIDGE_FADE, dist)
+	return lerpf(BRIDGE_ANCHOR_Y, base, w)
+
 const PLAYER_START_HP := 100.0
 const PLAYER_BASE_SPEED := 145.0
 const PLAYER_START_PICKUP := 88.0

@@ -185,7 +185,7 @@ func _draw_foundry_plates(center: Vector2, half: Vector2) -> void:
 
 # ---------------------------------------------------------------- landmarks
 func _path_y(x: float) -> float:
-	return sin(x / 260.0) * 90.0 + sin(x / 90.0 + 1.3) * 20.0
+	return GameData.road_y(x)
 
 
 func _river_x(y: float) -> float:

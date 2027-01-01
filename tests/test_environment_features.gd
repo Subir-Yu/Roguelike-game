@@ -120,6 +120,15 @@ func _run() -> void:
 	var road_mat: ShaderMaterial = game._ground._road_layer.material if game._ground._road_layer != null else null
 	_ok(road_mat != null and road_mat.shader != null and road_mat.shader.code.find("road_cy") != -1, "土路着色器已加载（世界坐标噪声 + 车辙）")
 	_ok(not ResourceLoader.exists("res://assets/art/ai_generated/environment/road_bamboo.png"), "竹影土路不再使用位图贴图")
+	# 土路在桥面跨度内与桥心同高，从木桥正中接入，避免斜穿桥面时在桥头错位。
+	var bridge_cx: float = GameData.road_bridge_cx()
+	var bridge_cy: float = GameData.BRIDGE_ANCHOR_Y
+	var bridge_half: float = GameData.BRIDGE_HALF_LENGTH
+	_ok(absf(GameData.road_y(bridge_cx - bridge_half) - bridge_cy) < 0.01 and absf(GameData.road_y(bridge_cx) - bridge_cy) < 0.01 and absf(GameData.road_y(bridge_cx + bridge_half) - bridge_cy) < 0.01, "土路中心线在桥两端与桥心同高")
+	_ok(game._ground._road_layer != null and absf(game._ground._road_layer._road_cy(bridge_cx - bridge_half) - bridge_cy) < 0.01 and absf(game._ground._road_layer._road_cy(bridge_cx + bridge_half) - bridge_cy) < 0.01 and absf(game._ground._path_y(bridge_cx + bridge_half) - bridge_cy) < 0.01, "RoadLayer 多边形与地面路心线都对齐桥面")
+	var road_bridge: Variant = road_mat.get_shader_parameter("u_bridge") if road_mat != null else null
+	_ok(road_bridge is Vector4 and absf((road_bridge as Vector4).x - bridge_cx) < 0.01 and absf((road_bridge as Vector4).y - bridge_cy) < 0.01 and absf((road_bridge as Vector4).z - bridge_half) < 0.01 and absf((road_bridge as Vector4).w - (bridge_half + GameData.ROAD_BRIDGE_FADE)) < 0.01, "土路着色器桥位对齐参数与道路几何一致")
+	_ok(absf(GameData.road_y(bridge_cx + bridge_half + GameData.ROAD_BRIDGE_FADE) - GameData.road_base_y(bridge_cx + bridge_half + GameData.ROAD_BRIDGE_FADE)) < 0.01, "远离桥面后土路平滑接回原弯道")
 
 	# 地图 AI 覆盖：机坊钢板平铺底图 + 摆件与可破坏物透明抠图（竹影土路为程序绘制）。
 	_ok(game._ground._foundry_tex != null, "机坊地板 AI 贴图已加载")

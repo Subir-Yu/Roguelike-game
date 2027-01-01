@@ -81,7 +81,7 @@
 | 月下石砖地面 | `environment/moon_ground/tile_0.png`、`tile_1.png`、`tile_2.png` | 3 张 64×64 | 64×64 | 最底层大面积平铺，**必须四边可无缝衔接**；主题为深青石砖、缝隙藏暗苔。这张图不经过 `ArtRegistry`，直接按路径读取 |
 | 幽竹 | `environment/bamboo/sway_0.png`、`sway_1.png`（2 fps） | 2 | 40×64 | 场景摆件，轻微摇曳 |
 | 石灯笼 | `environment/stone_lantern/burn_0.png`～`burn_2.png`（5 fps） | 3 | 28×44 | 暖黄灯焰循环；场景会自动放置多盏 |
-| 竹影血夜土路 | 无位图覆盖（`scripts/game/road_layer.gd` 的 `RoadLayer`，着色器层） | — | 程序化 | 沿 `_path_y` 弯道生成带状多边形，片元着色器按世界坐标 2px 像素网格绘制路沿起伏、踩实土带、干湿土斑、两条随路弯曲且断续的车辙、碎石与苔边；跟随相机中心平移。不使用位图/AI 图：土路弯弯曲曲，位图沿弧长铺贴会出现横向条纹与拉伸，已试过后改回程序化。`arena_ground.gd` 的 `setup()` 在 `bamboo` 主题挂载它，位于地面 z=-100 与河面 z=1 之间 |
+| 竹影血夜土路 | 无位图覆盖（`scripts/game/road_layer.gd` 的 `RoadLayer`，着色器层） | — | 程序化 | 沿 `GameData.road_y(x)`（`arena_ground._path_y` 同源）生成带状多边形，片元着色器按世界坐标 2px 像素网格绘制路沿起伏、踩实土带、干湿土斑、两条随路弯曲且断续的车辙、碎石与苔边；跟随相机中心平移。道路在木桥跨度 `|x-cx|<=150` 内水平对齐桥心 `y=92.9`，两侧 150–510px 以 `smoothstep` 接回原正弦弯道（`ROAD_BRIDGE_FADE=360`）；着色器通过 `u_bridge=(cx, by, 150, 510)` 使用同一混合。不使用位图/AI 图：土路弯弯曲曲，位图沿弧长铺贴会出现横向条纹与拉伸，已试过后改回程序化。`arena_ground.gd` 的 `setup()` 在 `bamboo` 主题挂载它，位于地面 z=-100 与河面 z=1 之间 |
 | 赤炉机坊钢板地面 | `environment/floor_foundry.png` | 1 | 256×256（RGB，不透明） | 俯视深蓝铆接钢板、青橙反光；必须四边可循环平铺，按世界坐标 256 对齐平铺，上方仍叠加热流管线与霓虹灯带 |
 | 可破坏物 / 场景摆件 | `environment/rock_0.png`、`rock_1.png`、`crate_bamboo.png`、`crate_foundry.png`、`barrel_bamboo.png`、`barrel_foundry.png`、`machine_foundry.png`、`stele_bamboo.png`、`stele_foundry.png` | 各 1 | 透明 RGBA，16～192px | 俯视 3/4 像素风硬边剪影、透明底、无地面投影（引擎另画椭圆阴影）。`obstacle.gd` 按主题/种子读取，`stele_*` 是招募石碑，`machine_foundry` 是机坊机关；所有绘制分支在无图时回退程序绘制。 |
 | 竹屋 / 木桥（既有） | `environment/hut_0.png`～`hut_2.png`、`bridge.png` | 各 1 | 透明 RGBA（竹屋约 90×100；木桥约 2014×536） | 竹屋三变体与横跨河面的木桥；`hut_*` 同样由 `ArtRegistry.texture` 读取，`bridge.png` 由 `bridge_layer.gd` 读取 |
