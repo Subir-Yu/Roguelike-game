@@ -19,6 +19,7 @@ var _sprite: AnimatedSprite2D
 var _glow: Sprite2D
 var _chest_root: Node2D = null
 var _relic_root: Node2D = null
+var _in_view: bool = true
 
 
 func setup(game_ref: Node, type_id: String, start_pos: Vector2, params: Dictionary = {}) -> void:
@@ -34,6 +35,15 @@ func setup(game_ref: Node, type_id: String, start_pos: Vector2, params: Dictiona
 	if pop > 0.0:
 		velocity = Vector2.RIGHT.rotated(game.rng.randf_range(0.0, TAU)) * game.rng.randf_range(pop * 0.4, pop)
 	_build_visual()
+
+
+func set_in_view(v: bool) -> void:
+	if _in_view == v:
+		return
+	_in_view = v
+	visible = v
+	if _sprite != null:
+		_sprite.speed_scale = 1.0 if v else 0.0
 
 
 func _build_visual() -> void:
@@ -229,12 +239,13 @@ func _process(delta: float) -> void:
 
 	global_position += velocity * delta
 	velocity = velocity.move_toward(Vector2.ZERO, 220.0 * delta)
-	if _sprite != null:
-		_sprite.position.y = (-11.0 if (is_heal or is_magnet) else 0.0) + sin(_age * 3.2 + _bob_phase) * 1.6
-	if _chest_root != null:
-		_chest_root.position.y = -12.0 + sin(_age * 3.0 + _bob_phase) * 2.0
-	if _relic_root != null:
-		_relic_root.position.y = -12.0 + sin(_age * 3.0 + _bob_phase) * 2.0
+	if _in_view:
+		if _sprite != null:
+			_sprite.position.y = (-11.0 if (is_heal or is_magnet) else 0.0) + sin(_age * 3.2 + _bob_phase) * 1.6
+		if _chest_root != null:
+			_chest_root.position.y = -12.0 + sin(_age * 3.0 + _bob_phase) * 2.0
+		if _relic_root != null:
+			_relic_root.position.y = -12.0 + sin(_age * 3.0 + _bob_phase) * 2.0
 
 
 func _collect() -> void:

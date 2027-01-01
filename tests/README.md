@@ -31,7 +31,10 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 | `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 单独重跑） |
 | `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 隔离存档重跑） |
 | `tests/test_touch_adaptation.gd` | 触屏 / 桌面双模式输入与提示适配，headless | `MINGYUE_TOUCH=1`：**63 PASS / 0 FAIL**；`MINGYUE_TOUCH=0`：**37 PASS / 0 FAIL**；退出码 0（2026-12-31 重跑） |
-| `tests/test_environment_features.gd` | 环境与节奏新特性回归（30 分钟局、远程权重、弹幕上限、河桥通行、房屋实体、AI 素材），headless | **27 PASS / 0 FAIL**，退出码 0（2026-12-31 新增） |
+| `tests/test_environment_features.gd` | 环境与节奏新特性回归（30 分钟局、远程权重、弹幕上限、河桥通行、房屋实体、AI 素材），headless | 全部 PASS，退出码 0（2027-01-01 机坊新怪接入后重跑） |
+| `tests/test_mobile_perf.gd` | 手机端性能回归（屏外裁剪、伤害数字合批上限、命中特效令牌桶、分离预算），headless | **31 PASS / 0 FAIL**，退出码 0（2027-01-01 新增） |
+| `tests/test_foundry_enemies.gd` | 赤炉机坊新怪（独立帧集、刷怪权重、小队与精英轮换），headless | 全部 PASS，退出码 0（2027-01-01 新增） |
+| `tests/capture_foundry_roster.gd` | 真实窗口抓取六种机坊新怪展示图到 `tests/shots/foundry_roster.png` | 退出码 0，1280×720（2027-01-01 新增） |
 | `tests/sim_full_run.gd` | 整局机器人模拟（默认 1800 秒 / 30 分钟），headless 固定步长 | 30 分钟 `bamboo_night / swordsman` seed 1 通关：`victory=true` 1800.02s kills=28614 coins=1244 level=67，6 把神兵全部成型（最后一件约 1191.5s），`COINS_PERSISTED=true`，`SIM_EXIT=0` |
 | `tests/gui_smoke.gd` | 真实窗口鼠标 / 键盘 GUI 流程 | `FLOW_FAILURES=0`，退出码 0，6 张流程截图（2026-12-31 重跑） |
 | `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 江湖状态 / 修行阁 / 侠客录流程 | **236 PASS / 0 FAIL**，退出码 0，15 张截图（2026-12-31 侠客录 AI 美术改版后重跑） |

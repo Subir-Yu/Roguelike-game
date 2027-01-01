@@ -522,35 +522,65 @@ const ENEMIES := {
 			{"id": "blade_storm", "type": "ring_shot", "anim": "cast", "windup": 0.88, "warn_radius": 64.0, "count": 8, "speed": 185.0, "damage_mult": 0.9, "cd": 2.6, "weight": 1.6, "min_range": 0.0, "max_range": 420.0, "execution_only": true},
 		],
 	},
-	# ---- 第二关「赤炉机坊」敌人：未来机械工厂里的机兵、人造人与机械首领（独立美术）。
+	# ---- 第二关「赤炉机坊」敌人：机兵、人造人、熔岩兽与缝合改造体，六种普通怪各有独立美术与帧动画。 ----
 	"patrol_bot": {
-		"name": "巡查机兵", "hp": 30.0, "speed": 64.0, "damage": 10.0, "radius": 14.0, "xp": 5.0, "scale": 1.0,
-		"frames": "res://assets/art/characters/bandit/frames",
-		"anims": [{"name": "move", "prefix": "walk_", "count": 4, "fps": 8.0, "loop": true}],
-		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 0.9, "boss": false,
-		"tint": Color(0.56, 0.72, 0.86, 1.0),
+		"name": "巡查机兵", "hp": 32.0, "speed": 66.0, "damage": 10.0, "radius": 14.0, "xp": 5.0, "scale": 1.0,
+		"frames": "res://assets/art/characters/patrol_bot/frames",
+		"anims": [
+			{"name": "move", "prefix": "walk_", "count": 4, "fps": 8.0, "loop": true},
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 4.0, "loop": true},
+		],
+		"move_anim": "move", "sprite_offset_y": -14.0, "contact_cd": 0.9, "boss": false,
 	},
 	"saber_android": {
-		"name": "猎杀仿生人", "hp": 23.0, "speed": 100.0, "damage": 9.0, "radius": 12.0, "xp": 7.0, "scale": 1.0,
-		"frames": "res://assets/art/characters/assassin/frames",
-		"anims": [{"name": "move", "prefix": "walk_", "count": 4, "fps": 11.0, "loop": true}],
-		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 0.75, "boss": false,
-		"tint": Color(0.78, 0.62, 0.95, 1.0),
+		"name": "猎杀仿生人", "hp": 24.0, "speed": 102.0, "damage": 9.0, "radius": 12.0, "xp": 7.0, "scale": 1.0,
+		"frames": "res://assets/art/characters/saber_android/frames",
+		"anims": [
+			{"name": "move", "prefix": "walk_", "count": 4, "fps": 11.0, "loop": true},
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
+		],
+		"move_anim": "move", "sprite_offset_y": -15.0, "contact_cd": 0.75, "boss": false,
 	},
 	"arc_weaver": {
-		"name": "电弧术士", "hp": 50.0, "speed": 48.0, "damage": 11.0, "radius": 15.0, "xp": 13.0, "scale": 1.02,
-		"frames": "res://assets/art/characters/monk/frames",
-		"anims": [{"name": "move", "prefix": "walk_", "count": 4, "fps": 7.0, "loop": true}],
+		"name": "电弧织机", "hp": 52.0, "speed": 48.0, "damage": 11.0, "radius": 15.0, "xp": 13.0, "scale": 1.02,
+		"frames": "res://assets/art/characters/arc_weaver/frames",
+		"anims": [
+			{"name": "move", "prefix": "walk_", "count": 4, "fps": 7.0, "loop": true},
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 4.0, "loop": true},
+		],
 		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 1.0, "boss": false,
 		"ranged": true, "attack_range": 200.0, "keep_distance": 150.0, "cast_cd": 3.2, "projectile_speed": 150.0, "projectile_damage": 8.0,
-		"slow_mult": 0.62, "slow_time": 2.0, "tint": Color(0.55, 0.86, 1.0, 1.0),
+		"slow_mult": 0.62, "slow_time": 2.0, "projectile_tint": Color(0.45, 0.88, 1.0, 1.0),
 	},
 	"bulwark_frame": {
-		"name": "重装铁傀", "hp": 110.0, "speed": 40.0, "damage": 14.0, "radius": 17.0, "xp": 15.0, "scale": 1.18,
-		"frames": "res://assets/art/characters/bandit/frames",
-		"anims": [{"name": "move", "prefix": "walk_", "count": 4, "fps": 6.0, "loop": true}],
-		"move_anim": "move", "sprite_offset_y": -19.0, "contact_cd": 1.0, "boss": false,
-		"armor": 8.0, "tint": Color(0.72, 0.76, 0.82, 1.0),
+		"name": "缝合壁垒", "hp": 118.0, "speed": 40.0, "damage": 14.0, "radius": 18.0, "xp": 16.0, "scale": 1.15,
+		"frames": "res://assets/art/characters/bulwark_frame/frames",
+		"anims": [
+			{"name": "move", "prefix": "walk_", "count": 4, "fps": 6.0, "loop": true},
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 3.5, "loop": true},
+		],
+		"move_anim": "move", "sprite_offset_y": -21.0, "contact_cd": 1.0, "boss": false,
+		"armor": 8.0,
+	},
+	"magma_hound": {
+		"name": "熔岩猎犬", "hp": 36.0, "speed": 88.0, "damage": 11.0, "radius": 13.0, "xp": 8.0, "scale": 1.0,
+		"frames": "res://assets/art/characters/magma_hound/frames",
+		"anims": [
+			{"name": "move", "prefix": "walk_", "count": 4, "fps": 10.0, "loop": true},
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 5.0, "loop": true},
+		],
+		"move_anim": "move", "sprite_offset_y": -13.0, "contact_cd": 0.8, "boss": false,
+	},
+	"magma_crawler": {
+		"name": "熔岩喷吐者", "hp": 74.0, "speed": 46.0, "damage": 13.0, "radius": 16.0, "xp": 13.0, "scale": 1.0,
+		"frames": "res://assets/art/characters/magma_crawler/frames",
+		"anims": [
+			{"name": "move", "prefix": "walk_", "count": 4, "fps": 7.0, "loop": true},
+			{"name": "idle", "prefix": "idle_", "count": 2, "fps": 4.0, "loop": true},
+		],
+		"move_anim": "move", "sprite_offset_y": -16.0, "contact_cd": 1.0, "boss": false,
+		"ranged": true, "attack_range": 190.0, "keep_distance": 125.0, "cast_cd": 2.9, "projectile_speed": 140.0, "projectile_damage": 10.0,
+		"projectile_tint": Color(1.0, 0.56, 0.22, 1.0),
 	},
 	"boss_furnace": {
 		"name": "熔炉执法者", "hp": 1150.0, "speed": 54.0, "damage": 16.0, "radius": 27.0, "xp": 48.0, "scale": 1.05,
@@ -714,27 +744,30 @@ const BOSS_SCHEDULE_FOUNDRY := [
 ]
 const ELITE_SCHEDULE_FOUNDRY := [
 	{"time": 120.0, "kind": "saber_android", "name": "精英·猎杀仿生人", "hp": 13.0},
-	{"time": 390.0, "kind": "bulwark_frame", "name": "精英·镇炉铁傀", "hp": 15.0},
-	{"time": 660.0, "kind": "saber_android", "name": "精英·猎杀仿生人", "hp": 15.0},
-	{"time": 930.0, "kind": "bulwark_frame", "name": "精英·镇炉铁傀", "hp": 16.0},
-	{"time": 1200.0, "kind": "saber_android", "name": "精英·猎杀仿生人", "hp": 17.0},
-	{"time": 1470.0, "kind": "bulwark_frame", "name": "精英·镇炉铁傀", "hp": 18.0},
+	{"time": 390.0, "kind": "bulwark_frame", "name": "精英·缝合壁垒", "hp": 14.0},
+	{"time": 660.0, "kind": "magma_crawler", "name": "精英·熔岩喷吐者", "hp": 14.5},
+	{"time": 930.0, "kind": "bulwark_frame", "name": "精英·缝合壁垒", "hp": 16.0},
+	{"time": 1200.0, "kind": "magma_hound", "name": "精英·熔岩猎犬", "hp": 16.5},
+	{"time": 1470.0, "kind": "bulwark_frame", "name": "精英·缝合壁垒", "hp": 18.0},
 ]
 const SQUADS_FOUNDRY := [
 	{"min_time": 180.0, "max_time": 720.0, "weight": 0.55, "comp": ["patrol_bot", "patrol_bot", "saber_android"]},
+	{"min_time": 300.0, "max_time": 900.0, "weight": 0.36, "comp": ["magma_hound", "magma_hound", "patrol_bot"]},
 	{"min_time": 360.0, "max_time": 1080.0, "weight": 0.50, "comp": ["patrol_bot", "saber_android", "saber_android"]},
-	{"min_time": 540.0, "max_time": 1200.0, "weight": 0.50, "comp": ["bulwark_frame", "saber_android", "patrol_bot", "patrol_bot"]},
-	{"min_time": 780.0, "max_time": 1500.0, "weight": 0.55, "comp": ["bulwark_frame", "saber_android", "patrol_bot", "patrol_bot"]},
-	{"min_time": 1080.0, "max_time": 1801.0, "weight": 0.65, "comp": ["bulwark_frame", "bulwark_frame", "saber_android", "patrol_bot", "patrol_bot"]},
-	{"min_time": 1320.0, "max_time": 1801.0, "weight": 0.60, "comp": ["bulwark_frame", "saber_android", "saber_android", "patrol_bot"]},
+	{"min_time": 540.0, "max_time": 1200.0, "weight": 0.50, "comp": ["bulwark_frame", "magma_crawler", "saber_android", "patrol_bot"]},
+	{"min_time": 600.0, "max_time": 1320.0, "weight": 0.38, "comp": ["magma_hound", "magma_hound", "magma_hound", "saber_android"]},
+	{"min_time": 780.0, "max_time": 1500.0, "weight": 0.55, "comp": ["bulwark_frame", "magma_crawler", "magma_hound", "patrol_bot"]},
+	{"min_time": 960.0, "max_time": 1801.0, "weight": 0.42, "comp": ["arc_weaver", "arc_weaver", "bulwark_frame", "saber_android"]},
+	{"min_time": 1080.0, "max_time": 1801.0, "weight": 0.65, "comp": ["bulwark_frame", "bulwark_frame", "saber_android", "magma_hound", "patrol_bot"]},
+	{"min_time": 1320.0, "max_time": 1801.0, "weight": 0.60, "comp": ["bulwark_frame", "magma_crawler", "saber_android", "magma_hound", "magma_hound"]},
 ]
 const STAGE_ENEMY_WEIGHTS := {
 	"iron_foundry": {
 		"dusk": {"patrol_bot": 1.0},
-		"climb": {"patrol_bot": 0.56, "saber_android": 0.30, "arc_weaver": 0.03, "bulwark_frame": 0.11},
-		"surge": {"patrol_bot": 0.26, "saber_android": 0.30, "arc_weaver": 0.06, "bulwark_frame": 0.38},
-		"peak": {"patrol_bot": 0.20, "saber_android": 0.30, "arc_weaver": 0.06, "bulwark_frame": 0.44},
-		"dawn": {"patrol_bot": 0.18, "saber_android": 0.30, "arc_weaver": 0.06, "bulwark_frame": 0.46},
+		"climb": {"patrol_bot": 0.42, "saber_android": 0.26, "magma_hound": 0.14, "bulwark_frame": 0.135, "arc_weaver": 0.025, "magma_crawler": 0.02},
+		"surge": {"patrol_bot": 0.20, "saber_android": 0.26, "magma_hound": 0.20, "bulwark_frame": 0.24, "arc_weaver": 0.04, "magma_crawler": 0.06},
+		"peak": {"patrol_bot": 0.14, "saber_android": 0.24, "magma_hound": 0.22, "bulwark_frame": 0.28, "arc_weaver": 0.04, "magma_crawler": 0.08},
+		"dawn": {"patrol_bot": 0.12, "saber_android": 0.22, "magma_hound": 0.24, "bulwark_frame": 0.30, "arc_weaver": 0.04, "magma_crawler": 0.08},
 	},
 }
 

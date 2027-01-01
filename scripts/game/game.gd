@@ -32,6 +32,21 @@ const BOSS_FREEZE_DURATION := 1.6
 const OB_GRID_CELL := 64.0
 ## 敌人分离网格的前向邻格键差（右、左下、下、右下）；自身格另行处理。
 const SEP_FORWARD := [65536, -65535, 1, 65537]
+## 每帧敌人软分离的最大配对检查次数：怪物全部围着不动的玩家挤成一团时，
+## 不再是 O(k²) 无上限循环，超出预算后宁可少推开几对也不让帧时间飙升。
+const SEP_CHECK_BUDGET := 2800
+## 命中/拾取类粒子的令牌桶：站立被围时每次命中都生成 Fx 会瞬间堆积上百个节点，
+## 每个节点还每帧 queue_redraw + 自绘光斑。限制每秒生成量与同屏活动上限，溢出的直接丢弃。
+const FX_SPARK_TOKEN_MAX := 24.0
+const FX_SPARK_TOKEN_RATE := 24.0
+const FX_ACTIVE_LIMIT := 130
+## 视野裁剪：镜头缩放 1.5，可视世界半宽 426.67、半高 240，再各留出 100 / 80 的缓冲带。
+const VIEW_MARGIN_X := 100.0
+const VIEW_MARGIN_Y := 80.0
+## 相机枢轴在玩家上方 6px（见 Player 的 Camera2D）。
+const CAMERA_FOCUS_OFFSET := Vector2(0.0, -6.0)
+## HUD 平时以 10Hz 刷新即可，事件（升级/受伤/击杀精英等）仍会立即刷新。
+const HUD_REFRESH_INTERVAL := 0.1
 
 const DIALOGUE_LINES := [
 	{"who": "孤刃客", "text": "血月照山门，今夜的路，比往常更长。"},
@@ -43,6 +58,7 @@ const TITLE_FONT = preload("res://assets/fonts/MaShanZheng-Regular.ttf")
 const BODY_FONT = preload("res://assets/fonts/ZCOOLXiaoWei-Regular.ttf")
 const PIXEL_FONT = preload("res://assets/fonts/fusion-pixel-10px-zh_hans.ttf")
 const TouchControls = preload("res://scripts/game/touch_controls.gd")
+const DamageNumberLayerScript = preload("res://scripts/game/fx/damage_number_layer.gd")
 
 const C_GOLD := Color("#e8b866")
 const C_PAPER := Color("#ece5d4")
@@ -101,6 +117,9 @@ var _pickup_root: Node2D
 var _pool_root: Node2D
 var _fx_root: Node2D
 var _telegraph_root: Node2D
+var _dn_layer: Node2D = null
+var _fx_tokens: float = FX_SPARK_TOKEN_MAX
+var _hud_refresh_accum: float = 0.0
 
 # feedback
 var _shake: float = 0.0
@@ -276,6 +295,9 @@ func _build_world() -> void:
 	_fx_root = Node2D.new()
 	_fx_root.name = "Fx"
 	add_child(_fx_root)
+	_dn_layer = DamageNumberLayerScript.new()
+	_dn_layer.name = "DamageNumbers"
+	_fx_root.add_child(_dn_layer)
 
 	_spawn_stage_stele()
 
@@ -774,6 +796,7 @@ func _process(delta: float) -> void:
 		return
 	elapsed += delta
 	_spawn_accum += delta
+	_fx_tokens = minf(FX_SPARK_TOKEN_MAX, _fx_tokens + FX_SPARK_TOKEN_RATE * delta)
 	_pool_text_cd = maxf(0.0, _pool_text_cd - delta)
 	_shake = maxf(0.0, _shake - delta)
 	_curse_timer = maxf(0.0, _curse_timer - delta)
@@ -790,11 +813,15 @@ func _process(delta: float) -> void:
 	_update_spawning(delta)
 	_update_bosses()
 	_update_events(delta)
+	_update_view_culling()
 	_separate_enemies()
 	_prune_lists()
 	_update_toast(delta)
 	_update_boss_intro(delta)
-	_refresh_hud()
+	_hud_refresh_accum += delta
+	if _hud_refresh_accum >= HUD_REFRESH_INTERVAL:
+		_hud_refresh_accum = 0.0
+		_refresh_hud()
 
 	if elapsed >= GameData.RUN_DURATION:
 		# 12 分钟硬性终局：终局 Boss 已伏诛则天明凯旋，否则血月收命直接落败。
@@ -1401,8 +1428,44 @@ func find_nearest_enemy(origin: Vector2, max_range: float) -> Variant:
 	return best
 
 
+## 世界坐标是否落在镜头可视范围（加缓冲带）内；用于隐藏屏幕外的敌人/拾取物与特效。
+func _is_world_pos_in_view(pos: Vector2, extra: float = 0.0) -> bool:
+	if player == null:
+		return true
+	var center: Vector2 = player.global_position + CAMERA_FOCUS_OFFSET
+	var half_w: float = VIEW_W * 0.5 / GameData.CAMERA_ZOOM + VIEW_MARGIN_X + extra
+	var half_h: float = VIEW_H * 0.5 / GameData.CAMERA_ZOOM + VIEW_MARGIN_Y + extra
+	return absf(pos.x - center.x) <= half_w and absf(pos.y - center.y) <= half_h
+
+
+## 屏幕外裁剪：把离开可视范围（含缓冲带）的普通敌人与拾取物整体隐藏并暂停精灵动画，
+## 回到屏内再恢复。Boss 始终保留可见，避免整场战斗“看不见 Boss 出招”。
+## 这只影响绘制与视觉逻辑，敌人 AI/碰撞/伤害仍照常运行，保证玩法和后台模拟结果一致。
+func _update_view_culling() -> void:
+	if player == null:
+		return
+	var center: Vector2 = player.global_position + CAMERA_FOCUS_OFFSET
+	var half_w: float = VIEW_W * 0.5 / GameData.CAMERA_ZOOM + VIEW_MARGIN_X
+	var half_h: float = VIEW_H * 0.5 / GameData.CAMERA_ZOOM + VIEW_MARGIN_Y
+	for e in enemies:
+		if not is_instance_valid(e):
+			continue
+		if e.is_boss:
+			e.set_in_view(true)
+		else:
+			# 用身体中心（脚底上方约 14px）判断，避免体型大的怪在屏幕边缘提前消失。
+			var ep: Vector2 = e.global_position + Vector2(0.0, -14.0)
+			e.set_in_view(absf(ep.x - center.x) <= half_w and absf(ep.y - center.y) <= half_h)
+	for p in pickups:
+		if not is_instance_valid(p):
+			continue
+		var pp: Vector2 = p.global_position
+		p.set_in_view(absf(pp.x - center.x) <= half_w + 24.0 and absf(pp.y - center.y) <= half_h + 24.0)
+
+
 ## 敌人之间的软分离：整数键网格 + 只遍历「自身格 + 4 个前向邻格」，每对敌人只结算一次。
 ## 位置在 PackedArray 里累积，最后每个敌人只写回一次 global_position，避免大量节点变换通知。
+## 每帧配对检查有全局预算：站立被围时敌人挤成高密度格，预算用尽即停止比较，防止 O(k²) 拖垮帧率。
 func _separate_enemies() -> void:
 	var count: int = enemies.size()
 	if count < 2:
@@ -1430,17 +1493,25 @@ func _separate_enemies() -> void:
 		return
 	var moved: PackedByteArray = PackedByteArray()
 	moved.resize(nodes.size())
+	var checks_left: int = SEP_CHECK_BUDGET
+	var exhausted: bool = false
 	var keys: Array = grid.keys()
 	for key in keys:
 		var list: Array = grid[key]
 		var bn: int = list.size()
 		# 同格内两两比较
 		for i in range(bn):
+			if exhausted:
+				break
 			var ia: int = list[i]
 			var ax: float = px[ia]
 			var ay: float = py[ia]
 			var ar: float = radii[ia]
 			for j in range(i + 1, bn):
+				if checks_left <= 0:
+					exhausted = true
+					break
+				checks_left -= 1
 				var ib: int = list[j]
 				var dx: float = ax - px[ib]
 				var dy: float = ay - py[ib]
@@ -1465,17 +1536,27 @@ func _separate_enemies() -> void:
 			px[ia] = ax
 			py[ia] = ay
 		# 与 4 个前向邻格比较
+		if exhausted:
+			break
 		for off in SEP_FORWARD:
+			if exhausted:
+				break
 			var other = grid.get(int(key) + int(off))
 			if other == null:
 				continue
 			var on: int = other.size()
 			for i in range(bn):
+				if exhausted:
+					break
 				var ia2: int = list[i]
 				var bx: float = px[ia2]
 				var by: float = py[ia2]
 				var br: float = radii[ia2]
 				for j in range(on):
+					if checks_left <= 0:
+						exhausted = true
+						break
+					checks_left -= 1
 					var ib2: int = other[j]
 					var dx2: float = bx - px[ib2]
 					var dy2: float = by - py[ib2]
@@ -1711,15 +1792,21 @@ func _open_chest(pos: Vector2) -> void:
 func on_enemy_damaged(enemy: Enemy, amount: float, is_crit: bool) -> void:
 	if not is_instance_valid(enemy):
 		return
+	# 屏幕外的溅射伤害不需要飘字（暴击也一样），只保留屏内反馈。
+	if not enemy.is_boss and not _is_world_pos_in_view(enemy.center(), 24.0):
+		return
 	var color := Color("#ffd36b") if is_crit else Color("#f6f0e2")
 	if is_crit:
 		spawn_damage_number(enemy.center() + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-22.0, -12.0)) + Vector2(0, -10), str(int(round(amount))), color, true, 0.7)
 	else:
-		spawn_damage_number(enemy.center() + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-18.0, -8.0)), str(int(round(amount))), color, false, 0.55)
+		# 同一敌人短时间内的连续非暴击伤害在批绘层内合并成递增总数，避免被围殴时几十条飘字同屏。
+		spawn_damage_number(enemy.center() + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-18.0, -8.0)), str(int(round(amount))), color, false, 0.55, enemy.get_instance_id())
 
 
 func on_pool_damage(enemy: Enemy, amount: float, pool_kind: String = "venom") -> void:
 	if _pool_text_cd > 0.0 or not is_instance_valid(enemy):
+		return
+	if not enemy.is_boss and not _is_world_pos_in_view(enemy.center(), 24.0):
 		return
 	_pool_text_cd = 0.085
 	var col := Color("#ffb35c") if pool_kind == "fire" else Color("#b8e36a")
@@ -1730,7 +1817,8 @@ func on_enemy_killed(enemy: Enemy) -> void:
 	if not is_instance_valid(enemy):
 		return
 	kills += 1
-	spawn_fx("burst", enemy.center(), {"color": Color("#ff9a80"), "radius": 18.0, "count": 6, "duration": 0.3})
+	if enemy.is_boss or _is_world_pos_in_view(enemy.center(), 40.0):
+		spawn_fx("burst", enemy.center(), {"color": Color("#ff9a80"), "radius": 18.0, "count": 6, "duration": 0.3})
 	if enemy.is_boss:
 		_on_boss_killed(enemy)
 	else:
@@ -1773,7 +1861,7 @@ func _on_boss_killed(boss: Enemy) -> void:
 	var center: Vector2 = boss.center()
 	spawn_fx("ring", center, {"color": Color("#ffcf7a"), "radius": 120.0, "duration": 0.9})
 	spawn_fx("ring", center, {"color": Color("#ff7a66"), "radius": 76.0, "duration": 0.65})
-	spawn_fx("burst", center, {"color": Color("#ffe2a0"), "radius": 30.0, "count": 12, "duration": 0.5})
+	spawn_fx("burst", center, {"color": Color("#ffe2a0"), "radius": 30.0, "count": 12, "duration": 0.5, "force": true})
 	_shake = maxf(_shake, 0.38)
 	_spawn_pickup("heal", boss.global_position + Vector2(-26.0, 8.0), {"value": 30.0, "pop": 60.0})
 	_spawn_pickup("heal", boss.global_position + Vector2(26.0, 4.0), {"value": 30.0, "pop": 60.0})
@@ -1910,19 +1998,26 @@ func spawn_boss_afterimage(tex: Texture2D, pos: Vector2, sprite_offset: Vector2,
 func spawn_fx(mode: String, pos: Vector2, opts: Dictionary = {}) -> void:
 	if _fx_root == null:
 		return
+	var force: bool = bool(opts.get("force", false))
+	var splash: bool = mode == "burst" or mode == "sparkle" or mode == "dust"
+	# 命中与拾取特效走令牌桶 + 同屏上限；大范围预警圈与 Boss 死亡等重要演出不受令牌限制。
+	if not force:
+		if splash:
+			if _fx_tokens < 1.0 or _fx_root.get_child_count() >= FX_ACTIVE_LIMIT:
+				return
+			_fx_tokens -= 1.0
+		elif _fx_root.get_child_count() >= FX_ACTIVE_LIMIT * 2:
+			return
 	var fx := Fx.new()
 	_fx_root.add_child(fx)
 	fx.position = pos
 	fx.setup(mode, opts, rng)
 
 
-func spawn_damage_number(pos: Vector2, text: String, color: Color = Color.WHITE, crit: bool = false, lifetime: float = 0.65) -> void:
-	if _fx_root == null:
+func spawn_damage_number(pos: Vector2, text: String, color: Color = Color.WHITE, crit: bool = false, lifetime: float = 0.65, merge_key: int = -1) -> void:
+	if _dn_layer == null:
 		return
-	var dn := DamageNumber.new()
-	_fx_root.add_child(dn)
-	dn.position = pos
-	dn.setup(text, color, crit, 20, lifetime)
+	_dn_layer.add_entry(pos, text, color, crit, lifetime, merge_key)
 
 
 func on_player_hurt(amount: float) -> void:

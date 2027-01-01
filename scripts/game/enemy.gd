@@ -54,6 +54,9 @@ var _charge_aura: Sprite2D = null
 var _sprite_mod: Color = Color(0.0, 0.0, 0.0, 0.0)
 var _sprite_flip: int = -1
 var _move_anim: String = "move"
+## 是否位于镜头可视范围内（由 Game 的 _update_view_culling 维护）。
+## 屏幕外的普通敌人整节点隐藏并暂停精灵动画；AI、碰撞与伤害结算不受影响。
+var _in_view: bool = true
 
 # ---- Boss move state machine ----
 var _move_cd: float = 1.4
@@ -179,6 +182,15 @@ func center() -> Vector2:
 	return global_position + Vector2(0, -14.0 * body_scale)
 
 
+func set_in_view(v: bool) -> void:
+	if _in_view == v:
+		return
+	_in_view = v
+	visible = v
+	if sprite != null:
+		sprite.speed_scale = 1.0 if v else 0.0
+
+
 func take_damage(amount: float, is_crit: bool = false, show_number: bool = true) -> void:
 	if not alive:
 		return
@@ -268,22 +280,27 @@ func _process(delta: float) -> void:
 		return
 	if _hit_flash > 0.0:
 		_hit_flash -= delta
-		_set_sprite_mod(Color(1.85, 1.55, 1.45, 1.0))
-	else:
-		_set_sprite_mod(_base_modulate)
-	if game.has_method("is_enemy_frozen") and game.is_enemy_frozen(self):
-		if _hit_flash <= 0.0:
+	var frozen: bool = game.has_method("is_enemy_frozen") and game.is_enemy_frozen(self)
+	# 屏幕外的敌人跳过受击闪色/光环/朝向/动画等纯视觉计算，只保留移动与伤害逻辑。
+	if _in_view:
+		if _hit_flash > 0.0:
+			_set_sprite_mod(Color(1.85, 1.55, 1.45, 1.0))
+		elif frozen:
 			_set_sprite_mod(Color(_base_modulate.r * 0.55, _base_modulate.g * 0.82, minf(1.6, _base_modulate.b * 1.25 + 0.25), 1.0))
+		else:
+			_set_sprite_mod(_base_modulate)
+		if not frozen:
+			if _elite_aura != null:
+				_elite_aura.modulate.a = 0.48 + 0.16 * sin(Time.get_ticks_msec() * 0.006 + float(get_instance_id() % 100))
+			_update_charge_aura()
+	if frozen:
 		return
-	if _elite_aura != null:
-		_elite_aura.modulate.a = 0.48 + 0.16 * sin(Time.get_ticks_msec() * 0.006 + float(get_instance_id() % 100))
 	_contact_cd = maxf(0.0, _contact_cd - delta)
-	_update_charge_aura()
 
 	var to_player: Vector2 = player.global_position - global_position
 	var dist: float = to_player.length()
 	var dir: Vector2 = to_player / dist if dist > 0.001 else Vector2.RIGHT
-	if absf(dir.x) > 0.05:
+	if _in_view and absf(dir.x) > 0.05:
 		var want_flip: int = 1 if dir.x < 0.0 else 0
 		if want_flip != _sprite_flip:
 			_sprite_flip = want_flip
@@ -295,7 +312,8 @@ func _process(delta: float) -> void:
 		_process_caster(delta, dir, dist)
 	else:
 		_move_with_collision(dir * speed * delta)
-		_play(_move_anim, false)
+		if _in_view:
+			_play(_move_anim, false)
 
 	# contact damage（Boss 冲锋期间由冲锋本身结算，不叠加贴身碰撞）
 	if is_boss and _dash_timer > 0.0:
@@ -325,6 +343,8 @@ func _process_caster(delta: float, dir: Vector2, dist: float) -> void:
 		if float(cfg.get("slow_mult", 0.0)) > 0.0:
 			params["slow_mult"] = float(cfg["slow_mult"])
 			params["slow_time"] = float(cfg.get("slow_time", 2.0))
+		if cfg.has("projectile_tint"):
+			params["tint"] = cfg["projectile_tint"]
 		game.spawn_enemy_projectile(
 			global_position + Vector2(0, -16) + aim * 14.0,
 			aim,
@@ -635,7 +655,7 @@ func _spawn_boss_bolt(origin: Vector2, bolt_dir: Vector2, bolt_speed: float, mul
 
 
 func _play(anim: String, restart: bool) -> void:
-	if sprite == null or not sprite.sprite_frames.has_animation(anim):
+	if not _in_view or sprite == null or not sprite.sprite_frames.has_animation(anim):
 		return
 	if restart or sprite.animation != anim or not sprite.is_playing():
 		sprite.play(anim)
