@@ -130,18 +130,22 @@ func _run() -> void:
 	var kill_rect := Rect2(_game._hud.get_node("KillPanel").position, _game._hud.get_node("KillPanel").size)
 	var timer_box: Control = _game._hud.get_node("TimerBox")
 	var timer_rect := Rect2(timer_box.position, timer_box.size)
-	var intro_card: Control = _game._boss_intro_card
-	var intro_rect := Rect2(intro_card.position, intro_card.size)
+	var intro: BossIntro = _game._boss_intro
+	var portrait_rest: Rect2 = intro.get_portrait_rect()
+	var clear_band: Rect2 = intro.get_clear_band()
 	_ok(xp_rect.end.y <= badge_rect.position.y + 0.5, "XP strip clears level badge")
 	_ok(not badge_rect.intersects(loadout_rect), "level badge clears loadout panel")
 	_ok(not loadout_rect.intersects(toast_rect), "loadout panel clears toast")
 	_ok(not loadout_rect.intersects(kill_rect), "loadout panel clears kill panel")
 	_ok(not loadout_rect.intersects(timer_rect), "loadout panel clears center timer")
-	_ok(not intro_rect.intersects(loadout_rect), "boss intro card clears loadout panel")
-	_ok(not intro_rect.intersects(toast_rect), "boss intro card clears toast")
 	_ok(Rect2(0, 0, 1280, 720).encloses(loadout_rect), "loadout panel inside 1280x720")
+	_ok(intro != null and intro.name == "BossIntro" and intro.size == Vector2(1280, 720), "boss intro is a full-screen overlay")
+	_ok(intro.mouse_filter == Control.MOUSE_FILTER_IGNORE, "boss intro ignores mouse and touch")
+	_ok(not intro.visible, "boss intro hidden before a Boss appears")
+	_ok(clear_band.position.y <= 240.0 and clear_band.size.y >= 180.0, "boss intro leaves a tall center band for the hero")
+	_ok(portrait_rest.position.y >= clear_band.position.y + 180.0, "boss portrait rests below the center band")
+	_ok(portrait_rest.position.x >= 0.0 and portrait_rest.end.x <= 1280.0, "boss portrait stays inside screen width")
 	if _touch.is_touch():
-		_ok(intro_card.position.y >= 170.0, "touch boss intro card moved below top-left loadout")
 		_ok(not Rect2(61, 469, 182, 182).intersects(loadout_rect), "touch joystick clears top-left loadout")
 		_ok(not Rect2(1047, 485, 174, 174).intersects(loadout_rect), "touch ultimate button clears top-left loadout")
 

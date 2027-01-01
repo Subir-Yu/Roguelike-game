@@ -34,8 +34,9 @@ func _run() -> void:
 	if game.state == game.State.LEVEL_UP and game._active_choices.size() > 0:
 		game._on_upgrade_chosen(game._active_choices[0])
 	await create_timer(0.8).timeout
-	game.boss_index = 1
-	game._spawn_boss(GameData.BOSS_SCHEDULE[0])
+	# 用终局 Boss（血衣宗主）展示全屏登场演出：顶部「最终决战」+ 大字 + 底部半身立绘。
+	game.boss_index = GameData.BOSS_SCHEDULE.size()
+	game._spawn_boss(GameData.BOSS_SCHEDULE[GameData.BOSS_SCHEDULE.size() - 1])
 	await create_timer(0.6).timeout
 	game._boss.position = game.player.global_position + Vector2(115, -88)
 	await create_timer(0.9).timeout

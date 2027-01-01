@@ -83,6 +83,9 @@ func _run() -> void:
 		var stage_id: String = str(c[0])
 		var sched: Array = GameData.stage_boss_schedule(stage_id)
 		_game._spawn_boss(sched[int(c[1])])
+		# 预警区截图不需要全屏登场演出遮挡画面。
+		if _game._boss_intro != null:
+			_game._boss_intro.stop()
 		await process_frame
 		var boss = _game._boss
 		if boss == null:

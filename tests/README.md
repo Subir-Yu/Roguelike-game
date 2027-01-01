@@ -31,7 +31,8 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 | `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 单独重跑） |
 | `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 隔离存档重跑） |
 | `tests/test_touch_adaptation.gd` | 触屏 / 桌面双模式输入与提示适配，headless | `MINGYUE_TOUCH=1`：**65 PASS / 0 FAIL**；`MINGYUE_TOUCH=0`：**39 PASS / 0 FAIL**；退出码 0（2027-01-01 HUD 重排后重跑） |
-| `tests/test_hud_layout.gd` | HUD 重排版式与状态回归（经验条 / 境界徽章 / 兵器心法背包 / 世界空间血条 / 浮层显隐），headless | `MINGYUE_TOUCH=0`：**56 PASS / 0 FAIL**；`MINGYUE_TOUCH=1`：**59 PASS / 0 FAIL**；退出码 0（2027-01-01 新增） |
+| `tests/test_hud_layout.gd` | HUD 重排版式与状态回归（经验条 / 境界徽章 / 兵器心法背包 / 世界空间血条 / 浮层显隐 / Boss 全屏演出几何），headless | `MINGYUE_TOUCH=0`：**60 PASS / 0 FAIL**；`MINGYUE_TOUCH=1`：**62 PASS / 0 FAIL**；退出码 0（2027-01-02 Boss 登场演出改版后重跑） |
+| `tests/test_boss_intro.gd` | Boss 全屏登场演出回归（时间轴 / 落位震屏 / 中央留白 / 六位立绘与主题色 / 重开重置），headless | **69 PASS / 0 FAIL**，退出码 0（2027-01-02 新增） |
 | `tests/test_environment_features.gd` | 环境与节奏新特性回归（30 分钟局、远程权重、弹幕上限、河桥通行、房屋实体、AI 素材），headless | **74 PASS / 0 FAIL**，退出码 0（2027-01-01 土路对齐桥面后重跑；含 `RoadLayer` 挂载 / 着色器代码 / 无位图覆盖、机坊地板与 9 种摆件贴图断言，以及土路与桥心对齐 / 着色器 `u_bridge` 参数断言） |
 | `tests/test_mobile_perf.gd` | 手机端性能回归（屏外裁剪、伤害数字合批上限、命中特效令牌桶、分离预算），headless | **31 PASS / 0 FAIL**，退出码 0（2027-01-01 新增） |
 | `tests/test_foundry_enemies.gd` | 赤炉机坊新怪（独立帧集、刷怪权重、小队与精英轮换），headless | 全部 PASS，退出码 0（2027-01-01 新增） |
@@ -42,7 +43,7 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 | `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 江湖状态 / 修行阁 / 侠客录流程 | **236 PASS / 0 FAIL**，退出码 0，15 张截图（2026-12-31 侠客录 AI 美术改版后重跑） |
 | `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/`（2027-01-01 HUD 重排后重跑；新 HUD 与满配兵器 / 心法背包无溢出） |
 | `tests/capture_boss_moves.gd` | Boss 招式地面预警真实渲染采集 | 退出码 0，12 张 1280×720 截图 `tests/shots/telegraph_<boss>_<move>.png`（2026-12-31 新增） |
-| `tests/capture_showcase.gd` | README 展示截图采集（可选） | 2026-12-31 重跑退出码 0，输出 `gameplay` / `levelup` / `boss` 3 张到 `MINGYUE_QA_OUT`（含 Boss 出场提示卡；人工查看 `boss` 确认显示 AI 半身立绘） |
+| `tests/capture_showcase.gd` | README 展示截图采集（可选） | 2027-01-02 重跑退出码 0，输出 `gameplay` / `levelup` / `boss` 3 张到 `MINGYUE_QA_OUT`（`boss` 在终局 Boss 登场 1.5s 时截取全屏演出；`SHOWCASE_OK`） |
 | `tools/art/verify_art.py` | 美术覆盖校验（Python + Pillow） | **29 个覆盖文件全部通过，退出码 0**（6 张 Boss 立绘 + 4 张侠客立绘 + 4 张专属兵器图谱 + 1 张主菜单背景 + 14 张环境覆盖：1 张 256×256 不透明机坊钢板底图 + 13 个透明 RGBA 摆件/可破坏物；竹影土路无位图覆盖，由 `RoadLayer` 程序绘制） |
 
 ### `test_progression_fusion.gd` —— 成长 / 合成 / 美术回归
@@ -55,7 +56,7 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 
 ### Boss 美术与动作表示（2026-12-31 下半场）
 
-- 六位 Boss 的 `assets/art/ai_generated/characters/<kind>/portrait.png` 为 512×512 RGBA AI 半身立绘（`minimax-image-h3` 生成，原图 2048×2048 后 LANCZOS 缩至 512）；原 `assets/art/characters/<kind>/portrait.png`（288×248）保留为回退。`art_registry.gd` 的 `texture("characters/<kind>/portrait", fallback)` 自动优先使用覆盖图，Boss 出场提示卡与菜单提示卡无需额外改动。
+- 六位 Boss 的 `assets/art/ai_generated/characters/<kind>/portrait.png` 为 512×512 RGBA AI 半身立绘（`minimax-image-h3` 生成，原图 2048×2048 后 LANCZOS 缩至 512）；原 `assets/art/characters/<kind>/portrait.png`（288×248）保留为回退。`art_registry.gd` 的 `texture("characters/<kind>/portrait", fallback)` 自动优先使用覆盖图，Boss 全屏登场演出（`BossIntro`）与菜单提示卡无需额外改动。
 - `tools/art/verify_art.py` 新增立绘规则：`characters/<kind>/portrait` 映射到 `assets/art/characters/<kind>/portrait.png`，仅要求 RGBA、正方形且边长 ≥256，不要求透明底；当时运行输出 `6 个覆盖文件通过校验；失败 0`（2026-12-31 收尾轮扩展侠客立绘 / 兵器图谱 / 背景后累计 15 个覆盖文件，见上表）。
 - Boss 蓄力时 `enemy.gd` 的 `_charge_aura` 按该招 `_telegraph_color` 在脚下显示脉动光晕；带冲锋招式的四位 Boss（血衣护法 / 血衣宗主 / 熔炉执法者 / 天工主宰）冲刺阶段每 0.07s 由 `Game.spawn_boss_afterimage` 在 `_fx_root` 生成 z=-1 的动作残影，0.24s 淡出并放大 1.06×。已用临时窗口脚本逐 Boss 验证：6 人蓄力光晕可见（alpha 0.33–0.53）、4 位冲锋 Boss 均生成 3 个残影；截图目视正常（临时脚本不入库）。
 - 全量回归（headless + 真实窗口）在本次改动后重跑，结果见上表。
@@ -137,7 +138,7 @@ MINGYUE_TOUCH=1 MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg path/to/Godot --headless 
 MINGYUE_TOUCH=0 MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg path/to/Godot --headless --path . --script tests/test_touch_adaptation.gd
 ```
 
-通过 `MINGYUE_TOUCH` 强制触屏模式（`1`）或桌面模式（`0`，默认桌面角色）跑同一份脚本；进入真实 `game.tscn` 实例并注入触屏事件。覆盖：`TouchMode` 的触屏识别与 `hint()` 文案切换（`{space}` / `{escape}` / `{enter}` / `{wasd}` 等记号在触屏显示为虚拟按键名，桌面保留键盘名）、底部 HUD 提示在两种模式下的文案差异、虚拟摇杆按下 / 拖动向 `move_*` 输入动作注入移动轴、多点触控（摇杆与绝技同时按下）、大招按钮（未满 / 满能量释放 / 余韵冷却提示）、心绪按钮开关对话、对话中触屏「继续 / 合上心绪」按钮、暂歇按钮与头像 / 暂停面板的触屏提示、升级面板提示与点按卡牌、暂停 / 继续后虚拟按键的显隐、隐藏触屏层时释放仍按住的摇杆动作、HUD 与虚拟按键矩形不重叠、新 HUD 背包固定在左上 (12,54)、背包 / 境界徽章 / 提示条 / Boss 提示卡 / 虚拟摇杆 / 绝技按钮互不重叠；桌面模式下忽略触摸摇杆与触摸大招、不显示虚拟按键，键盘 / 鼠标路径保持原样。触屏模式共 65 项、桌面模式共 39 项断言。
+通过 `MINGYUE_TOUCH` 强制触屏模式（`1`）或桌面模式（`0`，默认桌面角色）跑同一份脚本；进入真实 `game.tscn` 实例并注入触屏事件。覆盖：`TouchMode` 的触屏识别与 `hint()` 文案切换（`{space}` / `{escape}` / `{enter}` / `{wasd}` 等记号在触屏显示为虚拟按键名，桌面保留键盘名）、底部 HUD 提示在两种模式下的文案差异、虚拟摇杆按下 / 拖动向 `move_*` 输入动作注入移动轴、多点触控（摇杆与绝技同时按下）、大招按钮（未满 / 满能量释放 / 余韵冷却提示）、心绪按钮开关对话、对话中触屏「继续 / 合上心绪」按钮、暂歇按钮与头像 / 暂停面板的触屏提示、升级面板提示与点按卡牌、暂停 / 继续后虚拟按键的显隐、隐藏触屏层时释放仍按住的摇杆动作、HUD 与虚拟按键矩形不重叠、新 HUD 背包固定在左上 (12,54)、背包 / 境界徽章 / 提示条 / 虚拟摇杆 / 绝技按钮互不重叠；桌面模式下忽略触摸摇杆与触摸大招、不显示虚拟按键，键盘 / 鼠标路径保持原样。触屏模式共 65 项、桌面模式共 39 项断言（2027-01-02 Boss 登场演出改版后重跑：65 / 39 全部 PASS）。
 
 在 Web 构建（`build/web/`，自定义 `web/shell.html`）上还做了 Chromium 实测（本仓库测试不自动启动浏览器）：桌面 1908×934（键盘 `Enter` 开始对局、键盘焦点在 canvas）、手机模拟 390×844 竖屏（页面给出「请横屏游玩 / 将手机横置，即可继续夜行 / 画面已按横屏布局呈现」提示，画面按横屏布局旋转呈现，对局自动暂歇且提示层拦截误触）与 844×390 横屏触屏（摇杆拖动移动走位、点「心绪」开对话、点「继续」推进、点「暂歇」打开暂停面板、点「继续前行」恢复、点「孤月斩 / 绝技」未蓄满时显示蓄势提示；满能量释放与升级卡片点选由本文脚本的触屏模式 headless 断言覆盖）；由竖流转为横屏后对局自动恢复。见 `docs/WEB_DEPLOY.md` 的「触屏 / 移动端适配」一节。
 
@@ -148,7 +149,7 @@ MINGYUE_TOUCH=0 MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg HOME=/tmp/qa_home path/to
 MINGYUE_TOUCH=1 MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg HOME=/tmp/qa_home path/to/Godot --headless --path . --script tests/test_hud_layout.gd
 ```
 
-进入真实 `game.tscn`，无需图形环境。覆盖：顶部经验条位于 (0,0) / 全宽 ≥1279 / 高度 ≤16px / 当前经验与升级阈值 / 满级填充；左上境界与福缘徽章位置、不压经验条且福缘文本归属徽章；兵器 / 心法背包固定 (12,54)、尺寸 ≤320×88、兵器在上排心法在下排、心法空态「尚未习得」与完整词条提示、满配 6 兵器（34×34）与 10 心法（24×24）全部留在面板内不溢出；对话期间背包收起与恢复；主角世界空间血条的 46×7 尺寸、抵消 1.5× 镜头缩放后屏幕宽度仍 46px、跟随移动、三段血量颜色（>50% 绿 / >28% 琥珀 / 其余红）、受击同步与死亡隐藏；击杀面板 / 计时 / 提示条 / Boss 提示卡与背包不相交；触屏模式下 Boss 提示卡下移至 y≥170、背包 / 摇杆 / 绝技按钮矩形不重叠。2027-01-01 实测桌面 56 项、触屏 59 项全部 PASS，退出码 0。
+进入真实 `game.tscn`，无需图形环境。覆盖：顶部经验条位于 (0,0) / 全宽 ≥1279 / 高度 ≤16px / 当前经验与升级阈值 / 满级填充；左上境界与福缘徽章位置、不压经验条且福缘文本归属徽章；兵器 / 心法背包固定 (12,54)、尺寸 ≤320×88、兵器在上排心法在下排、心法空态「尚未习得」与完整词条提示、满配 6 兵器（34×34）与 10 心法（24×24）全部留在面板内不溢出；对话期间背包收起与恢复；主角世界空间血条的 46×7 尺寸、抵消 1.5× 镜头缩放后屏幕宽度仍 46px、跟随移动、三段血量颜色（>50% 绿 / >28% 琥珀 / 其余红）、受击同步与死亡隐藏；击杀面板 / 计时 / 提示条 / Boss 全屏登场演出与背包不相交；BossIntro 覆盖 1280×720、不拦鼠标、初始隐藏、中央留白 ≥180px、顶部文字基线在中央带上方、立绘静止位在 y≥420、底部立绘宽 560 且不出屏；触屏模式下背包 / 摇杆 / 绝技按钮矩形不重叠。2027-01-02 实测桌面 60 项、触屏 62 项全部 PASS，退出码 0。
 
 ### `sim_full_run.gd` —— 30 分钟整局模拟（支持 `MINGYUE_STAGE` / `MINGYUE_CHARACTER` 指定关卡与角色，仅测试内存不写存档）
 
@@ -206,7 +207,16 @@ SIM_EXIT=0
 & $godot --path . --resolution 1280x720 --script tests/visual_capture.gd
 ```
 
-需要图形环境；脚本自己在实例化游戏前把 `MINGYUE_SAVE_PATH` 设为 `user://qa/visual_capture_progress.cfg`，不碰真实存档。运行时清空杂兵、设 62 / 100 能量、布置能抽到合成牌的兵器 + 心法（HUD 采集使用 6 兵器 + 6 心法、68% 气血的代表性中期配置）并循环挑种子、再显式 spawn 竹林三位 Boss 并截对话与结算。输出 8 张 1280×720 PNG 到 `tests/shots/`：`game_hud`、`game_ult_ready`、`game_levelup_art`、`game_boss_0/1/2`、`game_dialogue`、`game_result`。`tests/shots/` 为生成物，已列入 `.gitignore`；README 与 docs 展示图从中挑选后复制到受版本管理的 `docs/screenshots/`。2027-01-01 HUD 重排后重跑并人工查看 `game_hud`、`game_boss_0`、`game_dialogue`、`game_levelup_art`、`game_result`，确认新 HUD 正常、代表性图标无溢出、对话时背包收起。
+需要图形环境；脚本自己在实例化游戏前把 `MINGYUE_SAVE_PATH` 设为 `user://qa/visual_capture_progress.cfg`，不碰真实存档。运行时清空杂兵、设 62 / 100 能量、布置能抽到合成牌的兵器 + 心法（HUD 采集使用 6 兵器 + 6 心法、68% 气血的代表性中期配置）并循环挑种子、再显式 spawn 竹林三位 Boss（截图前调用 `_boss_intro.stop()` 收起全屏演出，截图只展示 Boss 本体与血条）并截对话与结算。输出 8 张 1280×720 PNG 到 `tests/shots/`：`game_hud`、`game_ult_ready`、`game_levelup_art`、`game_boss_0/1/2`、`game_dialogue`、`game_result`。`tests/shots/` 为生成物，已列入 `.gitignore`；README 与 docs 展示图从中挑选后复制到受版本管理的 `docs/screenshots/`。2027-01-01 HUD 重排后重跑并人工查看 `game_hud`、`game_boss_0`、`game_dialogue`、`game_levelup_art`、`game_result`，确认新 HUD 正常、代表性图标无溢出、对话时背包收起。
+
+### `test_boss_intro.gd` —— Boss 全屏登场演出（2027-01-02 新增）
+
+```bash
+HOME=/tmp/godot_web_home MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg \
+  path/to/Godot --headless --path . --script tests/test_boss_intro.gd
+```
+
+在真实 `game.tscn` 中冻结时钟后手动推进 `BossIntro.advance(dt)`：断言 3.6s 时间轴、0.80s 时立绘接近顶部但未触发落位、0.94s `impact` 只触发一次并把 `Game._shake` 抬到 ≥0.37、结束信号只触发一次且节点隐藏、立绘顶边全程 ≥426（`get_clear_band()` 把 y 232–412 留给主角、`TOP_BAND_BOTTOM=232`）、`MOUSE_FILTER_IGNORE`、六位 Boss 512×512 AI 立绘与出招主题色、最终 Boss 标签「最 终 决 战」、无立绘回退不崩、重复 `start()` 重置时间与文案。当前 **69 PASS / 0 FAIL**（`BOSS_INTRO_SUMMARY passes=69 failures=0`）。
 
 ### `capture_boss_moves.gd` —— Boss 招式地面预警真实渲染采集
 
@@ -219,7 +229,7 @@ HOME=/tmp/mingyue_qa MINGYUE_SETTINGS_PATH=/tmp/mingyue_qa/settings.cfg MINGYUE_
 
 ### `capture_showcase.gd`（旧展示采集，可选）
 
-输出 `gameplay.png` / `levelup.png` / `boss.png` 到 `MINGYUE_QA_OUT` 或 `user://qa`。2026-12-31 改造后已重跑（退出码 0，`SHOWCASE_OK`），用于目视确认 1.5× 镜头下的对局与 Boss 出场提示卡；README 正式展示图以 `visual_capture` + `menu_meta_flow` 采集的版本为准。
+输出 `gameplay.png` / `levelup.png` / `boss.png` 到 `MINGYUE_QA_OUT` 或 `user://qa`。2027-01-02 重跑（退出码 0，`SHOWCASE_OK`），`boss` 在终局 Boss（血衣宗主）登场 1.5s 时截取全屏演出（顶部「最 终 决 战」+ 大字 + 底部 AI 立绘）；README 正式展示图以 `visual_capture` + `menu_meta_flow` 采集的版本为准。
 
 ## 2. 冷启动与美术校验
 

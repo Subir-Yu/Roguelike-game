@@ -96,6 +96,9 @@ func _run() -> void:
 		game.projectiles.clear()
 		game._spawn_accum = -600.0
 		game._spawn_boss(GameData.BOSS_SCHEDULE[i])
+		# 这里的截图只展示 Boss 本体与血条，先关掉全屏登场演出。
+		if game._boss_intro != null:
+			game._boss_intro.stop()
 		game._boss.position = game.player.global_position + Vector2(82, -20)
 		game.state = game.State.PAUSED
 		game._boss.sprite.play("cast")

@@ -127,12 +127,7 @@ var _hit_flash: float = 0.0
 var _pool_text_cd: float = 0.0
 var _toast_timer: float = 0.0
 var _toast_duration: float = 1.0
-var _boss_intro_timer: float = 0.0
-var _boss_intro_card: PanelContainer
-var _boss_intro_portrait: TextureRect
-var _boss_intro_tag: Label
-var _boss_intro_name: Label
-var _boss_intro_sub: Label
+var _boss_intro: BossIntro
 
 # UI nodes
 var _ui_root: Control
@@ -1286,33 +1281,25 @@ func _spawn_boss(conf: Dictionary) -> void:
 	_show_boss_intro(boss)
 
 
-## 强敌登场：在左下（触屏在左上）弹出 Boss 半身立绘卡片，数秒后淡出。
+## 强敌登场：全屏演出——顶部大字从上方落入、底部 AI 半身立绘自下升起，
+## 中间留给玩家；不拦截输入，也不改变对局状态。
 func _show_boss_intro(boss: Enemy) -> void:
-	if _boss_intro_card == null or boss == null or not is_instance_valid(boss):
+	if _boss_intro == null or boss == null or not is_instance_valid(boss):
 		return
 	var portrait_path: String = "res://assets/art/characters/%s/portrait.png" % boss.kind
-	_boss_intro_portrait.texture = ArtRegistry.texture("characters/%s/portrait" % boss.kind, portrait_path)
-	_boss_intro_name.text = boss.display_name
-	if boss.is_final_boss:
-		_boss_intro_tag.text = "最 终 决 战"
-		_boss_intro_tag.add_theme_color_override("font_color", Color("#ff8f73"))
-	else:
-		_boss_intro_tag.text = "强 敌 现 身"
-		_boss_intro_tag.add_theme_color_override("font_color", Color("#ffc46b"))
-	_boss_intro_card.visible = true
-	_boss_intro_card.modulate.a = 1.0
-	_boss_intro_timer = 3.4
+	var portrait: Texture2D = ArtRegistry.texture("characters/%s/portrait" % boss.kind, portrait_path)
+	var accent_raw = GameData.ENEMIES[boss.kind].get("telegraph_color", Color("#ffc46b"))
+	var accent: Color = accent_raw if accent_raw is Color else Color(str(accent_raw))
+	_boss_intro.start(boss.display_name, portrait, boss.is_final_boss, accent)
 
 
 func _update_boss_intro(delta: float) -> void:
-	if _boss_intro_card == null or not _boss_intro_card.visible:
-		return
-	_boss_intro_timer -= delta
-	if _boss_intro_timer <= 0.0:
-		_boss_intro_card.visible = false
-		_boss_intro_timer = 0.0
-	elif _boss_intro_timer < 0.5:
-		_boss_intro_card.modulate.a = clampf(_boss_intro_timer / 0.5, 0.0, 1.0)
+	if _boss_intro != null and _boss_intro.is_playing():
+		_boss_intro.advance(delta)
+
+
+func _on_boss_intro_impact() -> void:
+	_shake = maxf(_shake, BossIntro.IMPACT_SHAKE)
 
 
 func summon_boss_adds(pos: Vector2, is_final: bool) -> void:
@@ -2167,6 +2154,8 @@ func _return_to_menu() -> void:
 func _finish_run(victory: bool, hard_stop: bool = false) -> void:
 	if state == State.RESULT:
 		return
+	if _boss_intro != null:
+		_boss_intro.stop()
 	if _dialogue_overlay != null:
 		_dialogue_overlay.visible = false
 	AudioDirector.end_run()
@@ -2417,41 +2406,6 @@ func _build_hud() -> void:
 	_toast_label.visible = false
 	_hud.add_child(_toast_label)
 
-	# ---- Boss 登场半身立绘横幅
-	_boss_intro_card = _panel(_style(Color(0.045, 0.03, 0.035, 0.94), Color(0.78, 0.46, 0.28, 0.92), 8, 8, 8, 2))
-	_boss_intro_card.name = "BossIntroCard"
-	_boss_intro_card.position = Vector2(22, 178) if TouchMode.is_touch() else Vector2(22, 494)
-	_boss_intro_card.size = Vector2(372, 108)
-	_boss_intro_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_intro_card.visible = false
-	_hud.add_child(_boss_intro_card)
-	var intro_row := HBoxContainer.new()
-	intro_row.add_theme_constant_override("separation", 10)
-	intro_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_intro_card.add_child(intro_row)
-	var portrait_frame := PanelContainer.new()
-	portrait_frame.add_theme_stylebox_override("panel", _style(Color(0.1, 0.07, 0.09, 0.95), Color(0.55, 0.36, 0.24, 0.9), 6, 2, 2, 1))
-	portrait_frame.custom_minimum_size = Vector2(88, 88)
-	portrait_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	intro_row.add_child(portrait_frame)
-	_boss_intro_portrait = TextureRect.new()
-	_boss_intro_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_boss_intro_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_boss_intro_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	portrait_frame.add_child(_boss_intro_portrait)
-	var intro_text := VBoxContainer.new()
-	intro_text.add_theme_constant_override("separation", 0)
-	intro_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	intro_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	intro_row.add_child(intro_text)
-	_boss_intro_tag = _label("强 敌 现 身", 15, Color("#ffc46b"), null, 2)
-	intro_text.add_child(_boss_intro_tag)
-	_boss_intro_name = _label("", 27, Color("#ffe4b5"), TITLE_FONT, 3)
-	_boss_intro_name.clip_text = true
-	intro_text.add_child(_boss_intro_name)
-	_boss_intro_sub = _label("红影涨满前，先离开预警圈。", 14, Color("#d7c5ab"), null, 2)
-	intro_text.add_child(_boss_intro_sub)
-
 	# ---- top-right: kill count & coins
 	var kill_panel := _panel(_style(Color(0.035, 0.062, 0.10, 0.86), Color(0.45, 0.35, 0.24, 0.85), 8, 12, 8, 1))
 	kill_panel.name = "KillPanel"
@@ -2520,6 +2474,19 @@ func _build_hud() -> void:
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.visible = not TouchMode.is_touch()
 	_hud.add_child(_hint_label)
+	# 最上层的 Boss 登场演出；升级 / 暂停 / 对话 / 结算浮层仍叠在它上面。
+	_build_boss_intro()
+
+
+func _build_boss_intro() -> void:
+	_boss_intro = BossIntro.new()
+	_boss_intro.name = "BossIntro"
+	_boss_intro.position = Vector2.ZERO
+	_boss_intro.size = Vector2(VIEW_W, VIEW_H)
+	_boss_intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_intro.visible = false
+	_boss_intro.impact.connect(_on_boss_intro_impact)
+	_hud.add_child(_boss_intro)
 
 
 func _make_slot(glyph: String, color: Color, level: int, px: int, glyph_size: int, show_level: bool, tooltip: String, icon_path: String = "") -> PanelContainer:
