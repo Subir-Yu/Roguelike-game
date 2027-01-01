@@ -2,7 +2,7 @@
 
 本文档写给“后续接入生图模型 / 人工美术”的使用者与 Agent。目标：**不改游戏逻辑，只靠放入图片文件，就能把当前代码生成的美术逐项替换为 AI 生成或手绘的高质量素材。**
 
-> 当前状态：角色动画帧、场景、图标、升级卡插画与特效仍主要是代码生成的像素美术；`assets/art/ai_generated/` 已接入 **15 张 AI 图**（`minimax-image-h3`，无水印）：6 张 Boss 与 4 名可操作侠客的半身立绘（`characters/<key>/portrait.png`，各 512×512 RGBA，允许不透明背景）、4 张专属兵器图谱（`weapons/<weapon_id>.png`，各 512×512 RGBA，显示在侠客录卡片）与 1 张主菜单背景（`ui/menu_backdrop.png`，1920×1080 RGB，16:9），均由 2048×2048 原图缩至目标尺寸。其余帧、卡图、局内 64px 图标与场景仍为 Pillow 代码生成像素画。
+> 当前状态：角色动画帧、图标、升级卡插画与特效仍主要是代码生成的像素美术；`assets/art/ai_generated/` 已接入 **29 张 AI 覆盖图**（`minimax-image-h3`，无水印）：6 张 Boss 与 4 名可操作侠客的半身立绘（`characters/<key>/portrait.png`，各 512×512 RGBA，允许不透明背景）、4 张专属兵器图谱（`weapons/<weapon_id>.png`，各 512×512 RGBA，显示在侠客录卡片）、1 张主菜单背景（`ui/menu_backdrop.png`，1920×1080 RGB，16:9）与 14 张环境覆盖（`environment/`：3 张竹屋、木桥、1 张 256×256 机坊钢板地面 `floor_foundry.png` 与 9 张透明抠图摆件/可破坏物），AI 图均由 2048×2048 原图缩至目标尺寸。其余帧、卡图、局内 64px 图标与场景仍为 Pillow 代码生成像素画；竹影血夜土路与河面为程序化着色器绘制。
 
 ---
 
@@ -81,6 +81,14 @@
 | 月下石砖地面 | `environment/moon_ground/tile_0.png`、`tile_1.png`、`tile_2.png` | 3 张 64×64 | 64×64 | 最底层大面积平铺，**必须四边可无缝衔接**；主题为深青石砖、缝隙藏暗苔。这张图不经过 `ArtRegistry`，直接按路径读取 |
 | 幽竹 | `environment/bamboo/sway_0.png`、`sway_1.png`（2 fps） | 2 | 40×64 | 场景摆件，轻微摇曳 |
 | 石灯笼 | `environment/stone_lantern/burn_0.png`～`burn_2.png`（5 fps） | 3 | 28×44 | 暖黄灯焰循环；场景会自动放置多盏 |
+| 竹影血夜土路 | 无位图覆盖（`scripts/game/road_layer.gd` 的 `RoadLayer`，着色器层） | — | 程序化 | 沿 `_path_y` 弯道生成带状多边形，片元着色器按世界坐标 2px 像素网格绘制路沿起伏、踩实土带、干湿土斑、两条随路弯曲且断续的车辙、碎石与苔边；跟随相机中心平移。不使用位图/AI 图：土路弯弯曲曲，位图沿弧长铺贴会出现横向条纹与拉伸，已试过后改回程序化。`arena_ground.gd` 的 `setup()` 在 `bamboo` 主题挂载它，位于地面 z=-100 与河面 z=1 之间 |
+| 赤炉机坊钢板地面 | `environment/floor_foundry.png` | 1 | 256×256（RGB，不透明） | 俯视深蓝铆接钢板、青橙反光；必须四边可循环平铺，按世界坐标 256 对齐平铺，上方仍叠加热流管线与霓虹灯带 |
+| 可破坏物 / 场景摆件 | `environment/rock_0.png`、`rock_1.png`、`crate_bamboo.png`、`crate_foundry.png`、`barrel_bamboo.png`、`barrel_foundry.png`、`machine_foundry.png`、`stele_bamboo.png`、`stele_foundry.png` | 各 1 | 透明 RGBA，16～192px | 俯视 3/4 像素风硬边剪影、透明底、无地面投影（引擎另画椭圆阴影）。`obstacle.gd` 按主题/种子读取，`stele_*` 是招募石碑，`machine_foundry` 是机坊机关；所有绘制分支在无图时回退程序绘制。 |
+| 竹屋 / 木桥（既有） | `environment/hut_0.png`～`hut_2.png`、`bridge.png` | 各 1 | 透明 RGBA（竹屋约 90×100；木桥约 2014×536） | 竹屋三变体与横跨河面的木桥；`hut_*` 同样由 `ArtRegistry.texture` 读取，`bridge.png` 由 `bridge_layer.gd` 读取 |
+
+> **环境覆盖的两段式键**：`environment/<name>.png` 没有旧图回退（未接入前全是程序化绘制），由 `ArtRegistry.texture("environment/<name>", path)` 读取。**注意**：在 Node2D 的 `_draw()` 里取贴图一定要走 `ArtRegistry` 的静态缓存，不要临时 `load()` 后只留局部变量——`_draw` 返回后资源被释放，渲染指令会退化成白色矩形。
+>
+> **原始生图与处理脚本**：10 张 2048×2048 原始 JPG 存在 `docs/art_sources/environment/<name>_raw.jpg`（机坊地板为中心裁方缩放 256 无缝底图；摆件去背景后按连通域裁切、硬边化、缩小到目标尺寸）；竹影血夜土路原稿与 `road_bamboo.png` 已随改回程序化绘制一并删除。`tools/art/process_map_ai_art.py` 只处理 `TILES = {floor_foundry}` 与 `PROPS` 摆件，把结果写入 `assets/art/ai_generated/environment/`。重新处理：`python tools/art/process_map_ai_art.py`，然后 `godot --headless --path . --import`。
 
 ### 2.5 特效（单图或静态）
 
@@ -162,7 +170,7 @@
 
 ### 当前实现情况与尚未预留的能力
 
-- 已落地：**20 枚兵器图标**（`assets/art/ui/weapon_icons/<weapon_id>.png`，64×64）与 **31 张升级卡插画**（`assets/art/ui/card_art/<card_id>.png`，256×128，覆盖 20 兵器 + 10 心法 + `rest`）；六套独立 Boss 帧集（`assets/art/characters/boss_guardian|boss_elder|boss_lord|boss_furnace|boss_core|boss_overseer/frames`，各 32 帧 72×88，代码生成）与 **15 张 AI 覆盖图**：6 张 Boss 半身立绘 + 4 张侠客半身立绘（`ai_generated/characters/<kind>/portrait.png`、`ai_generated/characters/swordsman|blade_dancer|hammerer|night_owl/portrait.png`，各 512×512 RGBA；原 288×248 Boss 立绘与英雄 32×32 `frames/idle_0.png` 保留作回退）、4 张专属兵器图谱（`ai_generated/weapons/<weapon_id>.png`，512×512 RGBA，回退为 64px 图标）与 1 张主菜单背景（`ai_generated/ui/menu_backdrop.png`，1920×1080 RGB，回退为原 1280×720 像素图）；四名英雄各有 6 帧 32×32 行走帧（`swordsman` / `blade_dancer` / `hammerer` / `night_owl`）；磁吸符 2 帧（`pickups/magnet`，16×20）；三组扩展弹道帧（`fire_talisman`、`peach_boomerang`、`bamboo_sword`）。
+- 已落地：**20 枚兵器图标**（`assets/art/ui/weapon_icons/<weapon_id>.png`，64×64）与 **31 张升级卡插画**（`assets/art/ui/card_art/<card_id>.png`，256×128，覆盖 20 兵器 + 10 心法 + `rest`）；六套独立 Boss 帧集（`assets/art/characters/boss_guardian|boss_elder|boss_lord|boss_furnace|boss_core|boss_overseer/frames`，各 32 帧 72×88，代码生成）与 **29 张 AI 覆盖图**：6 张 Boss 半身立绘 + 4 张侠客半身立绘（`ai_generated/characters/<kind>/portrait.png`、`ai_generated/characters/swordsman|blade_dancer|hammerer|night_owl/portrait.png`，各 512×512 RGBA；原 288×248 Boss 立绘与英雄 32×32 `frames/idle_0.png` 保留作回退）、4 张专属兵器图谱（`ai_generated/weapons/<weapon_id>.png`，512×512 RGBA，回退为 64px 图标）、1 张主菜单背景（`ai_generated/ui/menu_backdrop.png`，1920×1080 RGB，回退为原 1280×720 像素图）与 **14 张场景 AI 覆盖图**（`ai_generated/environment/`：3 张竹屋 `hut_0～2.png`、木桥 `bridge.png`、1 张机坊钢板地面 `floor_foundry.png`、9 张可破坏物与摆件 `rock_0/1`、`crate_bamboo/foundry`、`barrel_bamboo/foundry`、`machine_foundry`、`stele_bamboo/foundry`；无图时全部回退程序绘制）。竹影血夜土路为 `RoadLayer` 程序化着色器、河面为 `RiverLayer` 着色器，均无位图覆盖；四名英雄各有 6 帧 32×32 行走帧（`swordsman` / `blade_dancer` / `hammerer` / `night_owl`）；磁吸符 2 帧（`pickups/magnet`，16×20）；三组扩展弹道帧（`fire_talisman`、`peach_boomerang`、`bamboo_sword`）。
 - 生成脚本分工：基础图标 / 卡图 / Boss 帧 / 扩展弹道由 `tools/art/generate_expansion_art.py` 生成；本轮新增的 4 枚兵器图标、6 张卡图、绯月剑姬 6 帧与磁吸符 2 帧由 `tools/art/generate_meta_art.py` 生成（支持 `--only icons|cards|character|pickups`）。
 - `ArtRegistry` 与 `verify_art.py` 的 AI 覆盖覆盖 §2 表中的角色（含 Boss / 侠客立绘） / 专属兵器图谱 / 弹道 / 拾取物 / 特效 / 菜单背景；**升级卡插画与局内 64px 兵器图标没有 `ai_generated/` 覆盖层**，要换成 AI 生图需直接替换 `assets/art/ui/weapon_icons` 与 `card_art` 下的同名 PNG（保持尺寸与透明通道），或扩展 `game.gd` 的加载路径。侠客录用的专属兵器图谱已由 `weapons/<weapon_id>` 键单独支持。
 - 生图 API 客户端 / 自动任务队列（当前只预留文件协议，不绑定具体模型或厂商）。
@@ -182,7 +190,8 @@
 | `tools/art/generate_backdrop.py` | 生成主菜单 / 开场的像素夜月竹林背景与图标（原像素图保留作回退；当前主菜单优先使用 `ai_generated/ui/menu_backdrop.png`） |
 | `tools/art/generate_new_roster_art.py` | 生成铁山客（`hammerer`）与夜枭（`night_owl`）的 32×32 独立角色帧（idle×2 + walk×4）与对照图 `tools/art/preview_new_roster.png`；纯 Python + Pillow（需用打包的 Python 3.12），巨锤 / 光头黑须 / 鸮耳兜帽 / 发光青眼 / 羽披风 / 双匕 / 紫尾斗篷均为逐像素绘制，无水印、无 AI 生图依赖 |
 | `tools/art/generate_vfx.py` | 生成 `vfx/glow.png`、`shadow.png`、`boss_telegraph.png` |
-| `tools/art/verify_art.py` | 校验 `ai_generated/` 覆盖图是否与当前帧规格匹配（不依赖 Godot）：角色立绘 `characters/<kind>/portrait` 优先回退到 `assets/art/characters/<kind>/portrait.png`（Boss 6 人），否则回退到 `assets/art/characters/<kind>/frames/idle_0.png`（侠客 `swordsman` / `blade_dancer` / `hammerer` / `night_owl`）；立绘均要求 RGBA、正方形 ≥256，允许不透明背景。`weapons/<id>` 回退到 `assets/art/ui/weapon_icons/<id>.png`，要求 RGBA、正方形 ≥256；`ui/menu_backdrop.png` 要求 16:9 且至少 1280×720。现有 **15 个覆盖文件全部通过**；不检查 `ui/weapon_icons` 本身与 `ui/card_art` |
+| `tools/art/process_map_ai_art.py` | 把 `docs/art_sources/environment/*_raw.jpg` 生图原稿处理成 `assets/art/ai_generated/environment/` 下的游戏贴图：摆件边缘连通去背 + 裁切 + 硬边化 + 目标尺寸缩小；机坊地板中心裁方缩放为 256×256 无缝底图；竹影土路由 `scripts/game/road_layer.gd` 程序绘制，不在此脚本内。依赖 Pillow，可重复运行 |
+| `tools/art/verify_art.py` | 校验 `ai_generated/` 覆盖图是否与当前帧规格匹配（不依赖 Godot）：角色立绘 `characters/<kind>/portrait` 优先回退到 `assets/art/characters/<kind>/portrait.png`（Boss 6 人），否则回退到 `assets/art/characters/<kind>/frames/idle_0.png`（侠客 `swordsman` / `blade_dancer` / `hammerer` / `night_owl`）；立绘均要求 RGBA、正方形 ≥256，允许不透明背景。`weapons/<id>` 回退到 `assets/art/ui/weapon_icons/<id>.png`，要求 RGBA、正方形 ≥256；`ui/menu_backdrop.png` 要求 16:9 且至少 1280×720；`environment/<name>.png`：`floor_foundry` 要求 256×256 不透明底图，其余 13 个摆件要求 RGBA 透明底、同时有透明与不透明像素并落在各自尺寸区间内。现有 **29 个覆盖文件全部通过**；不检查 `ui/weapon_icons` 本身与 `ui/card_art` |
 | `assets/art/**` | 已导入的游戏素材（PNG + Godot `.import`） |
 | `assets/art/ai_generated/README.md` | 覆盖目录的快速提示 |
 

@@ -4,8 +4,11 @@
 Checks file names, frame dimensions, RGBA mode and transparency against the
 current code-generated fallback art. Character portraits (bosses and the four
 playable heroes) and exclusive weapon illustrations are square RGBA images
-(>=256x256) and may keep an opaque illustration background. Never modifies
-any file.
+(>=256x256) and may keep an opaque illustration background. Map overrides
+(environment/floor_foundry.png and the prop sprites next to it) follow their
+own contract: seamless opaque 256x256 tile for the foundry floor, transparent
+RGBA cutouts for props. The bamboo road is drawn procedurally by RoadLayer
+and intentionally has no bitmap override. Never modifies any file.
 
 Usage:
     python tools/art/verify_art.py
@@ -22,6 +25,27 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / "assets" / "art"
 OVERRIDES = ART / "ai_generated"
+
+# 环境覆盖：两段式键 environment/<name>（没有旧图回退，未接入时全部是程序化绘制）。
+# 机坊地面是循环平铺的 256x256 不透明底图；其余是带透明通道的贴图剪影。
+ENV_TILE_SIZE = 256
+ENV_PROPS: dict[str, tuple[int, int, int, int]] = {
+    # name: (min_w, min_h, max_w, max_h)
+    "rock_0": (16, 16, 128, 128),
+    "rock_1": (16, 16, 128, 128),
+    "crate_bamboo": (16, 16, 128, 128),
+    "crate_foundry": (16, 16, 128, 128),
+    "barrel_bamboo": (12, 16, 96, 128),
+    "barrel_foundry": (12, 16, 96, 128),
+    "machine_foundry": (24, 24, 192, 192),
+    "stele_bamboo": (24, 24, 160, 192),
+    "stele_foundry": (24, 24, 160, 192),
+    "hut_0": (48, 48, 256, 256),
+    "hut_1": (48, 48, 256, 256),
+    "hut_2": (48, 48, 256, 256),
+    "bridge": (512, 64, 4096, 1024),
+}
+ENV_TILES = {"floor_foundry"}
 
 
 def resolve_fallback(key: Path) -> Path | None:
@@ -62,6 +86,8 @@ def validate(path: Path) -> tuple[list[str], list[str]]:
     notes: list[str] = []
     rel = path.relative_to(OVERRIDES)
     key = rel.with_suffix("")
+    if len(key.parts) == 2 and key.parts[0] == "environment":
+        return _validate_environment(path, rel, key.parts[1])
     fallback = resolve_fallback(key)
     if fallback is None or not fallback.exists():
         return [f"未知的覆盖键，未在 ArtRegistry 契约中定义：{rel.as_posix()}"], notes
@@ -103,6 +129,48 @@ def validate(path: Path) -> tuple[list[str], list[str]]:
                     errors.append(f"{rel}: 没有任何透明像素，疑似把背景 / 棋盘格一起导出了")
                 elif key.parts[:2] not in {("vfx", "glow")} and not _touches_edge(im):
                     notes.append(f"{rel}: 提示 — 前景离画布边缘至少 1px；请确认不是被裁切")
+    except Exception as exc:  # noqa: BLE001 - report any decode failure to the artist
+        errors.append(f"{rel}: 无法读取 PNG（{exc}）")
+    return errors, notes
+
+
+def _validate_environment(path: Path, rel: Path, name: str) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    notes: list[str] = []
+    if name not in ENV_PROPS and name not in ENV_TILES:
+        known = ", ".join(sorted(ENV_TILES | set(ENV_PROPS)))
+        return [f"未知的环境覆盖键：{rel.as_posix()}（可用：{known}）"], notes
+    try:
+        with Image.open(path) as im:
+            im.load()
+            if im.format != "PNG":
+                errors.append(f"{rel}: 必须是 PNG（当前 {im.format}）")
+            w, h = im.size
+            if name in ENV_TILES:
+                if im.mode not in ("RGB", "RGBA"):
+                    errors.append(f"{rel}: 环境底图需为 RGB/RGBA（当前 {im.mode}）")
+                elif im.mode == "RGBA" and im.getchannel("A").getextrema()[0] < 255:
+                    errors.append(f"{rel}: 循环平铺底图必须完全不透明")
+                if (w, h) != (ENV_TILE_SIZE, ENV_TILE_SIZE):
+                    errors.append(f"{rel}: 环境底图需为 {ENV_TILE_SIZE}x{ENV_TILE_SIZE}（当前 {w}x{h}）")
+                else:
+                    notes.append(f"{rel}: {w}x{h}（无缝平铺底图）")
+            else:
+                min_w, min_h, max_w, max_h = ENV_PROPS[name]
+                if im.mode != "RGBA":
+                    errors.append(f"{rel}: 环境摆件/可破坏物需为 RGBA 透明贴图（当前 {im.mode}）")
+                else:
+                    alpha = im.getchannel("A").getextrema()
+                    if alpha[0] > 0:
+                        errors.append(f"{rel}: 没有任何透明像素，疑似把背景一起导出了")
+                    elif alpha[1] < 255:
+                        errors.append(f"{rel}: 没有完全不透明的前景像素")
+                if not (min_w <= w <= max_w and min_h <= h <= max_h):
+                    errors.append(
+                        f"{rel}: 尺寸应在 {min_w}..{max_w} x {min_h}..{max_h} 之间（当前 {w}x{h}）"
+                    )
+                else:
+                    notes.append(f"{rel}: {w}x{h}（透明抠图摆件）")
     except Exception as exc:  # noqa: BLE001 - report any decode failure to the artist
         errors.append(f"{rel}: 无法读取 PNG（{exc}）")
     return errors, notes

@@ -3,7 +3,8 @@ extends Node2D
 ## Endless moonlit flagstone floor drawn from 3 tile variants, plus
 ## deterministic per-chunk bamboo clumps and burning stone lanterns.
 ## Over the floor we paint a moonlit bamboo-forest scene: a winding dirt
-## road, a dark river crossed by a wooden bridge, and small warm-lit huts.
+## road (procedural RoadLayer), a dark river crossed by a wooden bridge,
+## and small warm-lit huts.
 
 const TILE := 64.0
 const CHUNK_TILES := 6
@@ -21,6 +22,8 @@ var _time: float = 0.0
 var _shimmer_accum: float = 0.0
 var _river_layer: Node2D = null
 var _bridge_layer: Node2D = null
+var _road_layer: Node2D = null
+var _foundry_tex: Texture2D = null
 
 
 func setup(game_ref: Node) -> void:
@@ -44,7 +47,18 @@ func setup(game_ref: Node) -> void:
 		[{"name": "burn", "files": ["burn_0", "burn_1", "burn_2"], "fps": 5.0, "loop": true}],
 		"environment/stone_lantern"
 	)
+	# 竹夜土路由 RoadLayer 程序化着色器绘制（不用贴图）；机坊使用 AI 无缝钢板地面。
+	_foundry_tex = null
+	var floor_path := "res://assets/art/ai_generated/environment/floor_foundry.png"
+	if ResourceLoader.exists(floor_path):
+		var floor_res = load(floor_path)
+		if floor_res is Texture2D:
+			_foundry_tex = floor_res
 	if theme_id == "bamboo":
+		# 土路由 RoadLayer 以世界坐标噪声程序绘制，贴合弯道且无贴图接缝；z=0 压在河/桥之下。
+		_road_layer = RoadLayer.new()
+		add_child(_road_layer)
+		_road_layer.setup(self)
 		# 夜河由独立子层以着色器程序绘制，木桥另设一层压在河面之上；两者不被父节点地面绘制顺序影响。
 		_river_layer = RiverLayer.new()
 		add_child(_river_layer)
@@ -92,14 +106,52 @@ func _draw() -> void:
 			var tex: Texture2D = _tiles[idx]
 			draw_texture_rect(tex, Rect2(Vector2(tx * TILE, ty * TILE), Vector2(TILE, TILE)), false)
 	_draw_grass(center)
-	_draw_path(center)
-	# 河面（RiverLayer）与木桥（BridgeLayer）由 z=1/2 的子层绘制在土路之上、地面砖之上。
+	# 土路（RoadLayer，z=0）、河面（RiverLayer，z=1）与木桥（BridgeLayer，z=2）由子层依次叠在地面砖之上。
 
 
 ## 赤炉机坊：冷铁钢板地面、橙色热流管线、霓虹灯带与淡墨工业标记（武侠 × 未来工厂）。
 func _draw_foundry(center: Vector2) -> void:
 	var half := Vector2(350.0, 220.0)
-	draw_rect(Rect2(center.x - half.x - 80.0, center.y - half.y - 80.0, half.x * 2.0 + 160.0, half.y * 2.0 + 160.0), Color("#0a0f16"))
+	var view_rect := Rect2(center.x - half.x - 80.0, center.y - half.y - 80.0, half.x * 2.0 + 160.0, half.y * 2.0 + 160.0)
+	if _foundry_tex != null:
+		# AI 无缝钢板贴图按世界坐标 256 对齐铺贴，镜头移动时纹理不会漂移。
+		var tile: float = 256.0
+		var tx0: int = int(floor(view_rect.position.x / tile))
+		var ty0: int = int(floor(view_rect.position.y / tile))
+		var tx1: int = int(ceil(view_rect.end.x / tile))
+		var ty1: int = int(ceil(view_rect.end.y / tile))
+		for ty in range(ty0, ty1):
+			for tx in range(tx0, tx1):
+				draw_texture(_foundry_tex, Vector2(float(tx) * tile, float(ty) * tile))
+	else:
+		draw_rect(view_rect, Color("#0a0f16"))
+		_draw_foundry_plates(center, half)
+	# 橙色热流管线（世界坐标锚定，随镜头滚动）
+	var pulse: float = 0.5 + 0.3 * sin(_time * 2.2)
+	var pipe_y: float = (floor((center.y - half.y - 60.0) / 768.0) + 0.0) * 768.0 + 384.0
+	while pipe_y <= center.y + half.y + 80.0:
+		draw_line(Vector2(center.x - 460.0, pipe_y), Vector2(center.x + 460.0, pipe_y), Color("#1b2a3a"), 10.0)
+		draw_line(Vector2(center.x - 460.0, pipe_y), Vector2(center.x + 460.0, pipe_y), Color(1.0, 0.62, 0.25, 0.20 + 0.16 * pulse), 2.6)
+		pipe_y += 768.0
+	# 霓虹灯带
+	var neon_y: float = floor((center.y - half.y - 40.0) / 384.0) * 384.0 + 192.0
+	while neon_y <= center.y + half.y + 60.0:
+		draw_line(Vector2(center.x - 430.0, neon_y), Vector2(center.x + 430.0, neon_y), Color(0.3, 0.85, 1.0, 0.07), 7.0)
+		draw_line(Vector2(center.x - 430.0, neon_y), Vector2(center.x + 430.0, neon_y), Color(0.55, 0.95, 1.0, 0.28 + 0.08 * sin(_time * 1.7)), 1.4)
+		neon_y += 384.0
+	# 淡墨大字：赤炉
+	var mark_x: float = floor((center.x - half.x) / 640.0) * 640.0 + 320.0
+	while mark_x <= center.x + half.x + 40.0:
+		var mark_y: float = floor((center.y - half.y) / 480.0) * 480.0 + 220.0
+		while mark_y <= center.y + half.y + 60.0:
+			draw_string(TITLE_FONT, Vector2(mark_x - 36.0, mark_y), "赤炉", HORIZONTAL_ALIGNMENT_LEFT, -1, 72, Color(0.55, 0.72, 0.9, 0.055))
+			draw_string(TITLE_FONT, Vector2(mark_x + 190.0, mark_y + 250.0), "机关", HORIZONTAL_ALIGNMENT_LEFT, -1, 48, Color(0.55, 0.72, 0.9, 0.045))
+			mark_y += 480.0
+		mark_x += 640.0
+
+
+## 程序钢板地面：AI 贴图缺失时的回退。
+func _draw_foundry_plates(center: Vector2, half: Vector2) -> void:
 	var cell := 64.0
 	var x0: int = int(floor((center.x - half.x) / cell)) - 1
 	var x1: int = int(ceil((center.x + half.x) / cell)) + 1
@@ -129,28 +181,6 @@ func _draw_foundry(center: Vector2) -> void:
 			if h % 13 == 5:
 				for i in range(4):
 					draw_line(rect.position + Vector2(14.0 + float(i) * 12.0, 18.0), rect.position + Vector2(14.0 + float(i) * 12.0, cell - 16.0), Color("#22354a"), 2.4)
-	# 橙色热流管线（世界坐标锚定，随镜头滚动）
-	var pulse: float = 0.5 + 0.3 * sin(_time * 2.2)
-	var pipe_y: float = (floor((center.y - half.y - 60.0) / 768.0) + 0.0) * 768.0 + 384.0
-	while pipe_y <= center.y + half.y + 80.0:
-		draw_line(Vector2(center.x - 460.0, pipe_y), Vector2(center.x + 460.0, pipe_y), Color("#1b2a3a"), 10.0)
-		draw_line(Vector2(center.x - 460.0, pipe_y), Vector2(center.x + 460.0, pipe_y), Color(1.0, 0.62, 0.25, 0.20 + 0.16 * pulse), 2.6)
-		pipe_y += 768.0
-	# 霓虹灯带
-	var neon_y: float = floor((center.y - half.y - 40.0) / 384.0) * 384.0 + 192.0
-	while neon_y <= center.y + half.y + 60.0:
-		draw_line(Vector2(center.x - 430.0, neon_y), Vector2(center.x + 430.0, neon_y), Color(0.3, 0.85, 1.0, 0.07), 7.0)
-		draw_line(Vector2(center.x - 430.0, neon_y), Vector2(center.x + 430.0, neon_y), Color(0.55, 0.95, 1.0, 0.28 + 0.08 * sin(_time * 1.7)), 1.4)
-		neon_y += 384.0
-	# 淡墨大字：赤炉
-	var mark_x: float = floor((center.x - half.x) / 640.0) * 640.0 + 320.0
-	while mark_x <= center.x + half.x + 40.0:
-		var mark_y: float = floor((center.y - half.y) / 480.0) * 480.0 + 220.0
-		while mark_y <= center.y + half.y + 60.0:
-			draw_string(TITLE_FONT, Vector2(mark_x - 36.0, mark_y), "赤炉", HORIZONTAL_ALIGNMENT_LEFT, -1, 72, Color(0.55, 0.72, 0.9, 0.055))
-			draw_string(TITLE_FONT, Vector2(mark_x + 190.0, mark_y + 250.0), "机关", HORIZONTAL_ALIGNMENT_LEFT, -1, 48, Color(0.55, 0.72, 0.9, 0.045))
-			mark_y += 480.0
-		mark_x += 640.0
 
 
 # ---------------------------------------------------------------- landmarks
@@ -181,64 +211,6 @@ func _draw_grass(center: Vector2) -> void:
 				var off: float = float(i - 1) * 3.2
 				var tip := Vector2(bx + off + sway + float(i) * 0.6, by - 7.0 - float((h / (i + 2)) % 5))
 				draw_line(Vector2(bx + off, by), tip, Color(0.16, 0.30, 0.21, 0.85), 1.6)
-
-
-func _band_polygon_x(x0: float, x1: float, half_w: float, step: float = 22.0) -> PackedVector2Array:
-	var top := PackedVector2Array()
-	var bottom := PackedVector2Array()
-	var x: float = x0
-	while x <= x1 + 0.01:
-		var cy: float = _path_y(x)
-		top.append(Vector2(x, cy - half_w))
-		bottom.append(Vector2(x, cy + half_w))
-		x += step
-	var poly := PackedVector2Array()
-	poly.append_array(top)
-	bottom.reverse()
-	poly.append_array(bottom)
-	return poly
-
-
-func _band_polygon_y(y0: float, y1: float, half_w: float, step: float = 22.0) -> PackedVector2Array:
-	var left := PackedVector2Array()
-	var right := PackedVector2Array()
-	var y: float = y0
-	while y <= y1 + 0.01:
-		var cx: float = _river_x(y)
-		left.append(Vector2(cx - half_w, y))
-		right.append(Vector2(cx + half_w, y))
-		y += step
-	var poly := PackedVector2Array()
-	poly.append_array(left)
-	right.reverse()
-	poly.append_array(right)
-	return poly
-
-
-func _draw_path(center: Vector2) -> void:
-	var x0: float = center.x - 400.0
-	var x1: float = center.x + 400.0
-	draw_colored_polygon(_band_polygon_x(x0, x1, 40.0), Color("#3b2f23"))
-	draw_colored_polygon(_band_polygon_x(x0, x1, 32.0), Color("#584533"))
-	draw_colored_polygon(_band_polygon_x(x0, x1, 15.0), Color("#6b5540"))
-	# 车辙与石子
-	var left_pts := PackedVector2Array()
-	var right_pts := PackedVector2Array()
-	var x: float = x0
-	while x <= x1:
-		var cy: float = _path_y(x)
-		left_pts.append(Vector2(x, cy - 20.0))
-		right_pts.append(Vector2(x, cy + 20.0))
-		x += 24.0
-	draw_polyline(left_pts, Color(0.22, 0.16, 0.11, 0.85), 2.6)
-	draw_polyline(right_pts, Color(0.22, 0.16, 0.11, 0.85), 2.6)
-	var sx: float = floor(x0 / 36.0) * 36.0
-	while sx <= x1:
-		var h: int = absi(int(sx) * 374761393) ^ 0x2545f491
-		if h % 3 == 0:
-			var py: float = _path_y(sx) + float((h % 41) - 20)
-			draw_circle(Vector2(sx + float(h % 17), py), 2.0 + float(h % 2), Color("#7c6951"))
-		sx += 36.0
 
 
 func _bridge_crossing() -> Dictionary:

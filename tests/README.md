@@ -31,17 +31,18 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 | `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 单独重跑） |
 | `tests/test_audio_integration.gd` | 真实 `game.tscn` 音频生命周期，headless | **64 PASS / 0 FAIL**，退出码 0（2026-12-31 隔离存档重跑） |
 | `tests/test_touch_adaptation.gd` | 触屏 / 桌面双模式输入与提示适配，headless | `MINGYUE_TOUCH=1`：**63 PASS / 0 FAIL**；`MINGYUE_TOUCH=0`：**37 PASS / 0 FAIL**；退出码 0（2026-12-31 重跑） |
-| `tests/test_environment_features.gd` | 环境与节奏新特性回归（30 分钟局、远程权重、弹幕上限、河桥通行、房屋实体、AI 素材），headless | 全部 PASS，退出码 0（2027-01-01 机坊新怪接入后重跑） |
+| `tests/test_environment_features.gd` | 环境与节奏新特性回归（30 分钟局、远程权重、弹幕上限、河桥通行、房屋实体、AI 素材），headless | **70 PASS / 0 FAIL**，退出码 0（2027-01-01 土路改程序化着色器后重跑；新增 `RoadLayer` 挂载 / 着色器代码 / 无位图覆盖、机坊地板与 9 种摆件贴图断言） |
 | `tests/test_mobile_perf.gd` | 手机端性能回归（屏外裁剪、伤害数字合批上限、命中特效令牌桶、分离预算），headless | **31 PASS / 0 FAIL**，退出码 0（2027-01-01 新增） |
 | `tests/test_foundry_enemies.gd` | 赤炉机坊新怪（独立帧集、刷怪权重、小队与精英轮换），headless | 全部 PASS，退出码 0（2027-01-01 新增） |
 | `tests/capture_foundry_roster.gd` | 真实窗口抓取六种机坊新怪展示图到 `tests/shots/foundry_roster.png` | 退出码 0，1280×720（2027-01-01 新增） |
+| `tests/capture_map_art.gd` | 真实窗口两张地图 AI 素材采集（`MINGYUE_STAGE=bamboo_night|iron_foundry`、`MINGYUE_QA_OUT=<dir>`），输出 `map_<stage>.png` | 退出码 0，两张 1280×720 截图已存 `tests/shots/map_art_bamboo_night.png` / `map_art_iron_foundry.png`（2027-01-01 新增） |
 | `tests/sim_full_run.gd` | 整局机器人模拟（默认 1800 秒 / 30 分钟），headless 固定步长 | 30 分钟 `bamboo_night / swordsman` seed 1 通关：`victory=true` 1800.02s kills=28614 coins=1244 level=67，6 把神兵全部成型（最后一件约 1191.5s），`COINS_PERSISTED=true`，`SIM_EXIT=0` |
 | `tests/gui_smoke.gd` | 真实窗口鼠标 / 键盘 GUI 流程 | `FLOW_FAILURES=0`，退出码 0，6 张流程截图（2026-12-31 重跑） |
 | `tests/menu_meta_flow.gd` | 真实窗口主菜单 / 江湖状态 / 修行阁 / 侠客录流程 | **236 PASS / 0 FAIL**，退出码 0，15 张截图（2026-12-31 侠客录 AI 美术改版后重跑） |
 | `tests/visual_capture.gd` | 真实窗口对局视觉采集 | 退出码 0，8 张 1280×720 截图到 `tests/shots/`（2026-12-31 Boss 动作强化后重跑；Boss 出场提示卡已显示 AI 立绘） |
 | `tests/capture_boss_moves.gd` | Boss 招式地面预警真实渲染采集 | 退出码 0，12 张 1280×720 截图 `tests/shots/telegraph_<boss>_<move>.png`（2026-12-31 新增） |
 | `tests/capture_showcase.gd` | README 展示截图采集（可选） | 2026-12-31 重跑退出码 0，输出 `gameplay` / `levelup` / `boss` 3 张到 `MINGYUE_QA_OUT`（含 Boss 出场提示卡；人工查看 `boss` 确认显示 AI 半身立绘） |
-| `tools/art/verify_art.py` | 美术覆盖校验（Python + Pillow） | `15 个覆盖文件通过校验；失败 0`，退出码 0（6 张 Boss 512×512 RGBA 立绘 + 4 张侠客立绘 + 4 张专属兵器图谱 + 1 张 1920×1080 主菜单背景） |
+| `tools/art/verify_art.py` | 美术覆盖校验（Python + Pillow） | **29 个覆盖文件全部通过，退出码 0**（6 张 Boss 立绘 + 4 张侠客立绘 + 4 张专属兵器图谱 + 1 张主菜单背景 + 14 张环境覆盖：1 张 256×256 不透明机坊钢板底图 + 13 个透明 RGBA 摆件/可破坏物；竹影土路无位图覆盖，由 `RoadLayer` 程序绘制） |
 
 ### `test_progression_fusion.gd` —— 成长 / 合成 / 美术回归
 
@@ -65,6 +66,17 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 - `tools/art/verify_art.py` 新增规则并扩展候选遍历：角色立绘 `characters/<folder>/portrait` 先回退 `characters/<folder>/portrait.png`（Boss），否则回退 `characters/<folder>/frames/idle_0.png`（侠客）；`weapons/<id>` 回退 `assets/art/ui/weapon_icons/<id>.png`，要求 RGBA、正方形、≥256；`ui/menu_backdrop.png` 要求 16:9 且宽 ≥1280、高 ≥720。实际运行输出 `15 个覆盖文件通过校验；失败 0`。
 - `tests/menu_meta_flow.gd` 新增主菜单背景覆盖、四名侠客立绘 / 专属兵器图谱的覆盖与节点断言，并保留回退路径用例（缺失 art_key / frames 仍回退）；`tests/test_roster_art.gd` 第 5 节由“夜枭 / 铁山客专属帧”扩展为四名侠客 AI 立绘 / 图谱 + 回退校验。
 - 本轮回归：headless 全部通过（见上表）；真实窗口 `gui_smoke` `FLOW_FAILURES=0`，`menu_meta_flow` **236 PASS / 0 FAIL**。窗口日志中的 `ObjectDB instances were leaked at exit` 仍为已知退出期警告。
+
+### 地图 AI 素材（2027-01-01）
+
+- 新增 10 张 AI 生图环境素材：竹影血夜/赤炉机坊共用的 `rock_0.png`（56×50）、`rock_1.png`（51×52）、`crate_bamboo.png`（51×52）、`crate_foundry.png`（47×54）、`barrel_bamboo.png`（31×50）、`barrel_foundry.png`（29×50）、`machine_foundry.png`（80×72）、`stele_bamboo.png`（76×100）、`stele_foundry.png`（58×98），以及 1 张 256×256 循环平铺底图 `floor_foundry.png`（深蓝铆接钢板）。它们由 `tools/art/process_map_ai_art.py` 从 `docs/art_sources/environment/*_raw.jpg` 处理生成（边缘连通抠图去背、裁切、硬边化、缩放；底图中心裁方后 LANCZOS 缩到 256）。连同已在仓库的 `hut_0～2.png`、`bridge.png`，`assets/art/ai_generated/environment/` 下现共 14 张 AI 环境覆盖。竹影血夜土路曾试过 AI 位图，但弯弯曲曲的路径沿弧长贴图会产生拉伸条纹且不像路，已改回程序化绘制并删除 `road_bamboo.png` 与原始生图。
+- `scripts/game/obstacle.gd` 新增 `_prop_texture(name)`，通过 `ArtRegistry.texture("environment/<name>", path)` 读取并**静态缓存**（早期用局部 `load()` 会在 `_draw` 返回后释放资源，渲染成白色矩形，已修复）；`_draw_rock` / `_draw_crate` / `_draw_barrel` / `_draw_machine` / `_draw_stele` 分别优先画 AI 贴图，再叠加阴影、裂纹、呼吸光效；贴图缺失或加载非 Texture2D 时保留原程序绘制回退。
+- `scripts/game/road_layer.gd`（`class_name RoadLayer`）：竹影血夜的土路不再用位图，而是像 `RiverLayer` 一样由独立子层以 `ShaderMaterial` 实时绘制。`arena_ground.gd` 在 `bamboo` 主题的 `setup()` 里创建 `_road_layer` 并 `add_child` / `setup(self)`，`_draw()` 不再调用旧 `_draw_path`；地面 z=-100，`RoadLayer` z=0 在河面 z=1 与木桥 z=2 之下。`RoadLayer` 按 `_path_y` 路心线（`sin(x/260)*90 + sin(x/90+1.3)*20`）生成 `x±420`、半宽 50 的带状多边形，UV 仅携带相对相机中心的局部坐标；片元着色器在量化后的世界坐标上（2px 网格）算路沿起伏、踩实土带、干湿土斑、两条随路弯曲的车辙、抖动网格碎石、土粒噪点、暗土路肩与边缘苔痕。无贴图即无弧长映射，弯道处不会出现横向条纹、拉伸或拼缝。
+- `scripts/game/arena_ground.gd`：`setup()` 仅读取 `_foundry_tex`；`_draw_foundry` 在 `_foundry_tex` 可用时按世界坐标 256 对齐 `draw_texture` 平铺，否则画底色并走 `_draw_foundry_plates(center, half)`，两种路径之后都保留原有热流管线 / 霓虹灯带 / 淡墨大字叠加。旧 `_road_tex` / `_draw_path` / `_draw_road_texture` / `_band_polygon_x` 等已移除。
+- `tools/art/verify_art.py`：`ENV_TILES = {floor_foundry}` 要求 256×256 RGB/RGBA 且完全不透明；`ENV_PROPS`（13 个，含 `hut_0/1/2` 与 `bridge`）要求 RGBA、同时存在透明（alpha=0）与完全不透明（alpha=255）像素并落在各自尺寸区间。实际运行 `29 个覆盖文件… 全部通过`，退出码 0。`tools/art/process_map_ai_art.py` 的 `TILES` 同步删除 `road_bamboo`。
+- `tests/test_environment_features.gd` 现 **70 PASS / 0 FAIL**：`_road_layer` 已挂载、材质为含 `road_cy` 的 `ShaderMaterial`、`environment/road_bamboo.png` 不存在（不再使用位图）、`_foundry_tex` 已加载、机坊底图 256×256 且 `detect_alpha()==ALPHA_NONE`、9 张摆件/可破坏物贴图存在且尺寸正确、四角透明、中心不透明。
+- 真实窗口采集 `tests/capture_map_art.gd`（`MINGYUE_STAGE=bamboo_night|iron_foundry`）输出 `tests/shots/map_bamboo_night.png` 与 `map_iron_foundry.png`（各 1280×720）：人工查看确认竹影土路呈像素风世界坐标噪声土路，沿弯道自然弯曲并带两道车辙，无横向贴图条纹；机坊钢板无缝平铺并保留热流灯带；两关的岩石、竹/铁箱、竹/铁桶、机关、招募石碑贴图全部正常渲染，无白块、无洋红边，阴影与受损叠层可见。
+- 回归：`test_environment_features.gd` 70 PASS / 0 FAIL；`test_stele_minimap.gd` 45 PASS / 0 FAIL；`tools/art/verify_art.py` 29 个覆盖全部通过（退出码 0）。
 
 ### `test_boss_telegraph.gd` —— Boss 招式与地面预警回归
 

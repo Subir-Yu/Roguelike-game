@@ -8,7 +8,8 @@ extends Node2D
 ##   curse → 秽气翻涌（8 秒内怪潮更密）
 ##   relic → 石碑碎裂，掉落招募令（可在侠客录招募新侠客）
 ## 圆形障碍以 origin 为碰撞圆心；房屋等大型建筑可改用带偏移的轴对齐箱体碰撞。
-## 第一张地图的房屋使用 AI 绘制的像素贴图，其余障碍保持程序绘制并随主题切换。
+## 房屋、山石、可破坏物与石碑均优先使用 AI 绘制的像素贴图（按主题取图），
+## 贴图缺失时回退到程序绘制。
 
 var game: Node = null
 var kind: String = "rock"
@@ -155,6 +156,16 @@ func _draw_shadow(width: float, depth: float = 0.36) -> void:
 	_ellipse(Vector2(0.0, radius * 0.78), Vector2(width, width * depth), Color(0, 0, 0, 0.34))
 
 
+## 读取环境 AI 贴图；不存在时返回 null，由各绘制函数回退到程序绘制。
+## 必须走 ArtRegistry 的静态缓存，保证贴图在 _draw 返回后仍被引用，绘制指令不会失效成白块。
+func _prop_texture(name: String) -> Texture2D:
+	var key := "environment/%s" % name
+	var path: String = ArtRegistry.AI_OVERRIDE_ROOT + key + ".png"
+	if not ResourceLoader.exists(path):
+		return null
+	return ArtRegistry.texture(key, path)
+
+
 func _draw_hut() -> void:
 	var base := Vector2(0.0, 17.0)
 	var variant: int = int(data.get("hut_variant", absi(_seed) % 3))
@@ -216,6 +227,14 @@ func _draw_hut_procedural(base: Vector2) -> void:
 
 
 func _draw_rock() -> void:
+	var variant: int = absi(_seed) % 2
+	var tex: Texture2D = _prop_texture("rock_%d" % variant)
+	if tex != null:
+		# 底边贴地：贴图底边落在碰撞圆下沿附近，柔影在石脚下。
+		_draw_shadow(27.0, 0.38)
+		var size: Vector2 = tex.get_size()
+		draw_texture(tex, Vector2(-size.x * 0.5, radius * 0.95 - size.y))
+		return
 	_draw_shadow(24.0, 0.4)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed
@@ -242,6 +261,17 @@ func _draw_rock() -> void:
 
 func _draw_crate() -> void:
 	var metal: bool = theme_id == "foundry"
+	var tex: Texture2D = _prop_texture("crate_foundry" if metal else "crate_bamboo")
+	if tex != null:
+		_draw_shadow(24.0, 0.38)
+		var size: Vector2 = tex.get_size()
+		var bottom: float = radius * 0.92
+		draw_texture(tex, Vector2(-size.x * 0.5, bottom - size.y))
+		if hp < max_hp * 0.6:
+			var c := Vector2(0.0, bottom - size.y * 0.52)
+			draw_polyline(PackedVector2Array([c + Vector2(-size.x * 0.2, -size.y * 0.16), c, c + Vector2(size.x * 0.12, -size.y * 0.04)]), Color(0.03, 0.03, 0.04, 0.7), 1.7)
+			draw_line(c, c + Vector2(size.x * 0.2, size.y * 0.12), Color(0.03, 0.03, 0.04, 0.6), 1.5)
+		return
 	var half: float = 19.0
 	_draw_shadow(22.0, 0.36)
 	draw_rect(Rect2(-half, -half + 2.0, half * 2.0, half * 2.0), Color("#3a4656") if metal else Color("#5a3f27"))
@@ -269,6 +299,12 @@ func _draw_crate() -> void:
 
 func _draw_barrel() -> void:
 	var metal: bool = theme_id == "foundry"
+	var tex: Texture2D = _prop_texture("barrel_foundry" if metal else "barrel_bamboo")
+	if tex != null:
+		_draw_shadow(20.0, 0.4)
+		var size: Vector2 = tex.get_size()
+		draw_texture(tex, Vector2(-size.x * 0.5, radius * 0.95 - size.y))
+		return
 	_draw_shadow(19.0, 0.38)
 	var body: Color = Color("#7a3b2a") if metal else Color("#6e4a2a")
 	var hoop: Color = Color("#ff8a3d") if metal else Color("#c9a35e")
@@ -286,6 +322,16 @@ func _draw_barrel() -> void:
 
 
 func _draw_machine() -> void:
+	var tex: Texture2D = _prop_texture("machine_foundry")
+	if tex != null:
+		_draw_shadow(33.0, 0.36)
+		var size: Vector2 = tex.get_size()
+		var bottom: float = radius * 0.95
+		draw_texture(tex, Vector2(-size.x * 0.5, bottom - size.y))
+		if hp < max_hp * 0.5:
+			var spark: float = 0.55 + 0.35 * sin(_pulse * 9.0)
+			draw_line(Vector2(-size.x * 0.06, bottom - size.y * 0.58), Vector2(size.x * 0.1, bottom - size.y * 0.36), Color(1.0, 0.8, 0.4, spark), 1.6)
+		return
 	_draw_shadow(27.0, 0.38)
 	# 基座
 	draw_colored_polygon(PackedVector2Array([Vector2(-22.0, 18.0), Vector2(-16.0, -6.0), Vector2(16.0, -6.0), Vector2(22.0, 18.0)]), Color("#2c3a4a"))
@@ -312,6 +358,24 @@ func _draw_stele() -> void:
 	# 古石碑：碑座 + 圭首碑身 + 剑纹刻痕。竹夜为苔石古碑，机坊为带电路刻纹的玄铁碑。
 	var metal: bool = theme_id == "foundry"
 	var rune: Color = Color("#8fd8ff") if metal else Color("#ffd27a")
+	var tex: Texture2D = _prop_texture("stele_foundry" if metal else "stele_bamboo")
+	if tex != null:
+		var glow_tex: float = 0.35 + 0.22 * sin(_pulse * 2.4)
+		var size: Vector2 = tex.get_size()
+		var bottom: float = radius * 0.76
+		_draw_shadow(42.0, 0.34)
+		# 地辉：招募令灵光自碑底映出（贴图自带剑纹/电路光，这里叠加呼吸光晕）。
+		_ellipse(Vector2(0.0, radius * 0.62), Vector2(size.x * 0.55, 11.0), Color(rune.r, rune.g, rune.b, 0.10 + glow_tex * 0.12))
+		draw_texture(tex, Vector2(-size.x * 0.5, bottom - size.y))
+		draw_circle(Vector2(0.0, bottom - size.y * 0.52), 7.0, Color(rune.r, rune.g, rune.b, 0.05 + glow_tex * 0.07))
+		var ratio_tex: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
+		if ratio_tex < 0.72:
+			var c1 := Vector2(0.0, bottom - size.y * 0.55)
+			draw_polyline(PackedVector2Array([c1 + Vector2(size.x * 0.3, -size.y * 0.2), c1 + Vector2(size.x * 0.12, -size.y * 0.06), c1 + Vector2(size.x * 0.22, size.y * 0.08)]), Color(0, 0, 0, 0.6), 1.7)
+		if ratio_tex < 0.36:
+			var c2 := Vector2(0.0, bottom - size.y * 0.28)
+			draw_polyline(PackedVector2Array([c2 + Vector2(-size.x * 0.34, -size.y * 0.02), c2 + Vector2(-size.x * 0.16, size.y * 0.08), c2 + Vector2(-size.x * 0.28, size.y * 0.22)]), Color(0, 0, 0, 0.55), 1.6)
+		return
 	var stone: Color = Color("#3d4a5e") if metal else Color("#4d5866")
 	var stone_dark: Color = Color("#273246") if metal else Color("#343d4a")
 	var edge: Color = Color("#7d93b5") if metal else Color("#8b98a8")

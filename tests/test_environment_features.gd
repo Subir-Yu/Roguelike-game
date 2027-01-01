@@ -116,5 +116,38 @@ func _run() -> void:
 		_ok(over.y <= rect.position.y - 13.0 + 0.1, "从屋顶上方走过去被挡住（y=%.1f）" % over.y)
 
 	_ok(game._ground._river_layer != null and game._ground._bridge_layer != null, "河面着色器层与木桥层已创建")
+	_ok(game._ground._road_layer != null, "竹影土路由程序化 RoadLayer 绘制")
+	var road_mat: ShaderMaterial = game._ground._road_layer.material if game._ground._road_layer != null else null
+	_ok(road_mat != null and road_mat.shader != null and road_mat.shader.code.find("road_cy") != -1, "土路着色器已加载（世界坐标噪声 + 车辙）")
+	_ok(not ResourceLoader.exists("res://assets/art/ai_generated/environment/road_bamboo.png"), "竹影土路不再使用位图贴图")
+
+	# 地图 AI 覆盖：机坊钢板平铺底图 + 摆件与可破坏物透明抠图（竹影土路为程序绘制）。
+	_ok(game._ground._foundry_tex != null, "机坊地板 AI 贴图已加载")
+	for tile_name in ["floor_foundry"]:
+		var tile_tex: Texture2D = ArtRegistry.texture("environment/%s" % tile_name, "res://assets/art/ai_generated/environment/%s.png" % tile_name)
+		_ok(tile_tex != null, "平铺地面贴图存在 %s" % tile_name)
+		if tile_tex != null:
+			_ok(tile_tex.get_size() == Vector2(256.0, 256.0), "%s 为 256x256" % tile_name)
+			var tile_img: Image = tile_tex.get_image()
+			_ok(tile_img.detect_alpha() == Image.ALPHA_NONE, "%s 为不透明 RGB 底图" % tile_name)
+	var env_props: Dictionary = {
+		"rock_0": Vector2(56.0, 50.0), "rock_1": Vector2(51.0, 52.0),
+		"crate_bamboo": Vector2(51.0, 52.0), "crate_foundry": Vector2(47.0, 54.0),
+		"barrel_bamboo": Vector2(31.0, 50.0), "barrel_foundry": Vector2(29.0, 50.0),
+		"machine_foundry": Vector2(80.0, 72.0), "stele_bamboo": Vector2(76.0, 100.0),
+		"stele_foundry": Vector2(58.0, 98.0),
+	}
+	for pname in env_props:
+		var env_tex: Texture2D = ArtRegistry.texture("environment/%s" % pname, "res://assets/art/ai_generated/environment/%s.png" % pname)
+		_ok(env_tex != null, "可破坏物/摆件 AI 贴图存在 %s" % pname)
+		if env_tex != null:
+			_ok(env_tex.get_size() == env_props[pname], "%s 尺寸 %s" % [pname, str(env_props[pname])])
+			var env_img: Image = env_tex.get_image()
+			var ew: int = env_img.get_width()
+			var eh: int = env_img.get_height()
+			var corners_clear: bool = env_img.get_pixel(0, 0).a < 0.01 and env_img.get_pixel(ew - 1, 0).a < 0.01 \
+				and env_img.get_pixel(0, eh - 1).a < 0.01 and env_img.get_pixel(ew - 1, eh - 1).a < 0.01
+			_ok(corners_clear, "%s 四角为透明背景" % pname)
+			_ok(env_img.get_pixel(ew / 2, eh / 2).a > 0.5, "%s 中心有实体内容" % pname)
 	print("ENV_FEATURES_SUMMARY passes=%d failures=%d" % [_passes, _fails])
 	quit(0 if _fails == 0 else 1)
