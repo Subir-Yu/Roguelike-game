@@ -139,11 +139,7 @@ var _ui_root: Control
 var _hud: Control
 var _vignette_mat: ShaderMaterial
 var _vignette_rect: ColorRect
-var _hero_name_label: Label
-var _hp_bar: ProgressBar
-var _hp_value_label: Label
 var _xp_bar: ProgressBar
-var _xp_value_label: Label
 var _level_label: Label
 var _luck_label: Label
 var _kills_label: Label
@@ -163,10 +159,8 @@ var _ult_bar: ProgressBar
 var _ult_label: Label
 var _hint_label: Label
 var _toast_label: Label
-var _hp_color_state: int = -1
 var _last_time_text: String = ""
 var _last_level_text: String = ""
-var _last_xp_text: String = ""
 var _last_luck_text: String = ""
 var _last_kills_text: String = ""
 var _last_coins_text: String = ""
@@ -996,8 +990,8 @@ func _open_dialogue() -> void:
 	state = State.DIALOGUE
 	_dialogue_index = 0
 	_dialogue_overlay.visible = true
-	if TouchMode.is_touch() and _loadout_panel != null:
-		# 触屏端装备面板在底部正中，会从对话面板下方露出；对话期间先收起。
+	if _loadout_panel != null:
+		# 对话时先收起左上角装备面板，避免从半透明对话浮层边缘露出干扰阅读。
 		_loadout_panel.visible = false
 	_refresh_dialogue()
 	# 以“存在即压低”的方式常驻请求，对话关闭时显式释放。
@@ -2359,84 +2353,66 @@ func _build_hud() -> void:
 	_vignette_rect = vignette
 	_hud.add_child(vignette)
 
-	# ---- top-left: swordsman status
-	var status := _panel(_style(Color(0.035, 0.062, 0.10, 0.88), Color(0.56, 0.42, 0.26, 0.9), 8, 14, 10, 1))
-	status.position = Vector2(22, 18)
-	status.size = Vector2(372, 104)
-	_hud.add_child(status)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 6)
-	sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status.add_child(sv)
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 8)
-	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sv.add_child(top_row)
-	_hero_name_label = _label("孤刃客", 27, C_GOLD, TITLE_FONT, 3)
-	top_row.add_child(_hero_name_label)
-	_luck_label = _label("福缘 5", 16, C_JADE, null, 2)
+	# ---- top edge: full-width thin XP strip + compact level badge
+	_xp_bar = _make_bar(Color("#3fc7b0"), Color("#0b222b"), Vector2(VIEW_W, 14), 0)
+	_xp_bar.name = "XpBar"
+	_xp_bar.position = Vector2.ZERO
+	_hud.add_child(_xp_bar)
+
+	var level_badge := _panel(_style(Color(0.035, 0.055, 0.085, 0.84), Color(0.62, 0.48, 0.30, 0.9), 6, 10, 3, 1))
+	level_badge.name = "LevelBadge"
+	level_badge.position = Vector2(12, 18)
+	_hud.add_child(level_badge)
+	var lb_row := HBoxContainer.new()
+	lb_row.add_theme_constant_override("separation", 8)
+	lb_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	level_badge.add_child(lb_row)
+	_level_label = _label("境界 1 重", 18, Color("#ffe2a0"), TITLE_FONT, 3)
+	_level_label.name = "LevelLabel"
+	lb_row.add_child(_level_label)
+	_luck_label = _label("福缘 5", 12, C_JADE, null, 2)
 	_luck_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top_row.add_child(_luck_label)
-	var top_spacer := Control.new()
-	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_row.add_child(top_spacer)
-	_level_label = _label("境界 第 1 重", 26, Color("#ffe2a0"), TITLE_FONT, 3)
-	top_row.add_child(_level_label)
-	_hp_bar = _make_bar(Color("#73bf80"), Color("#1b1318"), Vector2(344, 24), 4)
-	sv.add_child(_hp_bar)
-	_hp_value_label = _label("气血 100 / 100", 16, Color("#f5f0e6"), null, 3)
-	_hp_value_label.position = Vector2(0, 0)
-	_hp_value_label.size = Vector2(344, 24)
-	_hp_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hp_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hp_bar.add_child(_hp_value_label)
-	_xp_bar = _make_bar(Color("#4fa9b6"), Color("#0c1a25"), Vector2(344, 18), 3)
-	sv.add_child(_xp_bar)
-	_xp_value_label = _label("修为 0 / 16", 12, Color("#f5f0e6"), PIXEL_FONT, 3)
-	_xp_value_label.position = Vector2(0, 0)
-	_xp_value_label.size = Vector2(344, 18)
-	_xp_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_xp_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_xp_bar.add_child(_xp_value_label)
+	lb_row.add_child(_luck_label)
 
 	# ---- top-centre: timer, phase and boss bar
 	var timer_box := VBoxContainer.new()
-	timer_box.position = Vector2(390, 14)
-	timer_box.size = Vector2(500, 130)
-	timer_box.add_theme_constant_override("separation", 4)
+	timer_box.name = "TimerBox"
+	timer_box.position = Vector2(430, 18)
+	timer_box.size = Vector2(420, 120)
+	timer_box.add_theme_constant_override("separation", 2)
 	timer_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(timer_box)
 	var time_row := HBoxContainer.new()
 	time_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	time_row.add_theme_constant_override("separation", 10)
+	time_row.add_theme_constant_override("separation", 8)
 	time_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	timer_box.add_child(time_row)
-	_time_prefix = _label("距黎明", 19, Color("#e5dcc8"), null, 3)
+	_time_prefix = _label("距黎明", 14, Color("#e5dcc8"), null, 3)
 	time_row.add_child(_time_prefix)
-	_time_value = _label("06:00", 30, Color("#fff0cb"), PIXEL_FONT, 4)
+	_time_value = _label("06:00", 24, Color("#fff0cb"), PIXEL_FONT, 3)
 	time_row.add_child(_time_value)
-	_timer_bar = _make_bar(Color("#d8a95c"), Color("#0a1520"), Vector2(460, 7), 3)
+	_timer_bar = _make_bar(Color("#d8a95c"), Color("#0a1520"), Vector2(260, 5), 3)
 	_timer_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	timer_box.add_child(_timer_bar)
-	_phase_label = _label("", 17, C_MUTED, null, 2)
+	_phase_label = _label("", 13, C_MUTED, null, 2)
 	_phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	timer_box.add_child(_phase_label)
 	_boss_box = VBoxContainer.new()
-	_boss_box.add_theme_constant_override("separation", 2)
+	_boss_box.add_theme_constant_override("separation", 1)
 	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_box.visible = false
 	timer_box.add_child(_boss_box)
-	_boss_name_label = _label("", 21, Color("#f1c0ac"), TITLE_FONT, 3)
+	_boss_name_label = _label("", 16, Color("#f1c0ac"), TITLE_FONT, 3)
 	_boss_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_box.add_child(_boss_name_label)
-	_boss_bar = _make_bar(Color("#c9483e"), Color("#1c0c10"), Vector2(390, 14), 4)
+	_boss_bar = _make_bar(Color("#c9483e"), Color("#1c0c10"), Vector2(250, 9), 3)
 	_boss_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_boss_box.add_child(_boss_bar)
 
-	_toast_label = _label("", 28, Color("#ffe3a8"), TITLE_FONT, 5)
-	_toast_label.position = Vector2(240, 164)
-	_toast_label.size = Vector2(800, 40)
+	_toast_label = _label("", 22, Color("#ffe3a8"), TITLE_FONT, 4)
+	_toast_label.name = "ToastLabel"
+	_toast_label.position = Vector2(340, 130)
+	_toast_label.size = Vector2(600, 34)
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.visible = false
 	_hud.add_child(_toast_label)
@@ -2444,7 +2420,7 @@ func _build_hud() -> void:
 	# ---- Boss 登场半身立绘横幅
 	_boss_intro_card = _panel(_style(Color(0.045, 0.03, 0.035, 0.94), Color(0.78, 0.46, 0.28, 0.92), 8, 8, 8, 2))
 	_boss_intro_card.name = "BossIntroCard"
-	_boss_intro_card.position = Vector2(22, 132) if TouchMode.is_touch() else Vector2(22, 494)
+	_boss_intro_card.position = Vector2(22, 178) if TouchMode.is_touch() else Vector2(22, 494)
 	_boss_intro_card.size = Vector2(372, 108)
 	_boss_intro_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_intro_card.visible = false
@@ -2478,6 +2454,7 @@ func _build_hud() -> void:
 
 	# ---- top-right: kill count & coins
 	var kill_panel := _panel(_style(Color(0.035, 0.062, 0.10, 0.86), Color(0.45, 0.35, 0.24, 0.85), 8, 12, 8, 1))
+	kill_panel.name = "KillPanel"
 	kill_panel.position = Vector2(1086, 18)
 	kill_panel.size = Vector2(172, 106)
 	_hud.add_child(kill_panel)
@@ -2500,21 +2477,24 @@ func _build_hud() -> void:
 	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	kv.add_child(_coins_label)
 
-	# ---- bottom-left: weapons & passives
-	_loadout_panel = _panel(_style(Color(0.035, 0.062, 0.10, 0.86), Color(0.45, 0.35, 0.24, 0.85), 8, 12, 8, 1))
-	_loadout_panel.size = Vector2(448, 94)
+	# ---- top-left: acquired weapons (upper row) & passives (lower row)
+	_loadout_panel = _panel(_style(Color(0.028, 0.047, 0.072, 0.72), Color(0.55, 0.44, 0.28, 0.75), 7, 8, 6, 1))
+	_loadout_panel.name = "LoadoutPanel"
+	_loadout_panel.position = Vector2(12, 54)
+	_loadout_panel.size = Vector2(304, 76)
 	_hud.add_child(_loadout_panel)
 	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 6)
+	lv.add_theme_constant_override("separation", 4)
 	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_loadout_panel.add_child(lv)
 	_weapon_row = HBoxContainer.new()
-	_weapon_row.add_theme_constant_override("separation", 6)
+	_weapon_row.add_theme_constant_override("separation", 4)
 	_weapon_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lv.add_child(_weapon_row)
 	_passive_row = HBoxContainer.new()
-	_passive_row.add_theme_constant_override("separation", 4)
+	_passive_row.add_theme_constant_override("separation", 2)
 	_passive_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_passive_row.clip_contents = true
 	lv.add_child(_passive_row)
 
 	# ---- bottom centre: 装备的大招 gauge (空格释放)
@@ -2548,10 +2528,10 @@ func _make_slot(glyph: String, color: Color, level: int, px: int, glyph_size: in
 	slot.size = Vector2(px, px)
 	slot.mouse_filter = Control.MOUSE_FILTER_PASS
 	slot.tooltip_text = tooltip
-	var sb := _style(Color(color.r * 0.16, color.g * 0.16, color.b * 0.16, 0.94), color.darkened(0.08), 6, 0, 0, 1)
+	var sb := _style(Color(color.r * 0.16, color.g * 0.16, color.b * 0.16, 0.94), color.darkened(0.08), 5 if px <= 28 else 6, 0, 0, 1)
 	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 3
-	sb.shadow_offset = Vector2(0, 2)
+	sb.shadow_size = 2 if px <= 28 else 3
+	sb.shadow_offset = Vector2(0, 1)
 	slot.add_theme_stylebox_override("panel", sb)
 	var root := Control.new()
 	root.custom_minimum_size = Vector2(px, px)
@@ -2574,9 +2554,9 @@ func _make_slot(glyph: String, color: Color, level: int, px: int, glyph_size: in
 		gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		root.add_child(gl)
 	if show_level:
-		var ll := _label(str(level), 13, Color("#fff0cb"), null, 3)
-		ll.position = Vector2(px - 18, px - 19)
-		ll.size = Vector2(16, 16)
+		var ll := _label(str(level), 11 if px <= 34 else 13, Color("#fff0cb"), null, 3)
+		ll.position = Vector2(px - 16, px - 16)
+		ll.size = Vector2(14, 14)
 		ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		root.add_child(ll)
 	return slot
@@ -2589,8 +2569,8 @@ func _refresh_loadout() -> void:
 		for c in row.get_children():
 			row.remove_child(c)
 			c.queue_free()
-	var wcap := _label("兵器", 15, C_MUTED)
-	wcap.custom_minimum_size = Vector2(32, 40)
+	var wcap := _label("兵器", 12, Color("#d8c49a"))
+	wcap.custom_minimum_size = Vector2(26, 34)
 	wcap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_weapon_row.add_child(wcap)
 	for id in GameData.WEAPON_ORDER:
@@ -2601,9 +2581,9 @@ func _refresh_loadout() -> void:
 		var icon_path: String = "res://assets/art/ui/weapon_icons/%s.png" % id
 		if bool(w.get("evolved", false)) and not ResourceLoader.exists(icon_path):
 			icon_path = "res://assets/art/ui/weapon_icons/%s.png" % str(w.get("base", id))
-		_weapon_row.add_child(_make_slot(str(w["glyph"]), w["color"], lvl, 40, 24, true, "%s • 第 %d 重\n%s" % [w["name"], lvl, GameData.weapon_stats_text(id, lvl)], icon_path))
-	var pcap := _label("心法", 15, C_MUTED)
-	pcap.custom_minimum_size = Vector2(32, 28)
+		_weapon_row.add_child(_make_slot(str(w["glyph"]), w["color"], lvl, 34, 20, true, "%s • 第 %d 重\n%s" % [w["name"], lvl, GameData.weapon_stats_text(id, lvl)], icon_path))
+	var pcap := _label("心法", 12, Color("#d8c49a"))
+	pcap.custom_minimum_size = Vector2(26, 24)
 	pcap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_passive_row.add_child(pcap)
 	var has_passive := false
@@ -2613,16 +2593,15 @@ func _refresh_loadout() -> void:
 		has_passive = true
 		var p: Dictionary = GameData.PASSIVES[id]
 		var lvl: int = int(player.passives[id])
-		_passive_row.add_child(_make_slot(str(p["glyph"]), p["color"], lvl, 28, 17, false, "%s • 第 %d 重\n%s" % [p["name"], lvl, p["desc"]]))
+		_passive_row.add_child(_make_slot(str(p["glyph"]), p["color"], lvl, 24, 14, false, "%s • 第 %d 重\n%s" % [p["name"], lvl, p["desc"]]))
 	if not has_passive:
-		var empty_label := _label("尚未习得", 15, Color(0.62, 0.68, 0.72, 0.75))
-		empty_label.custom_minimum_size = Vector2(0, 28)
+		var empty_label := _label("尚未习得", 12, Color(0.62, 0.68, 0.72, 0.75))
+		empty_label.custom_minimum_size = Vector2(0, 24)
 		empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_passive_row.add_child(empty_label)
-	# keep the panel hugging its rows so passives appearing later expands it
-	_loadout_panel.size = Vector2(448, 94)
-	# 触屏端把装备面板移到下方正中，给左侧摇杆与右侧绝技按钮让位。
-	_loadout_panel.position = Vector2(416, 608) if TouchMode.is_touch() else Vector2(22, 704 - 94)
+	# 左上角固定位置：桌屏与触屏布局一致，避开底部摇杆、绝技键与右上雷达。
+	_loadout_panel.size = Vector2(304, 76)
+	_loadout_panel.position = Vector2(12, 54)
 
 
 func _build_touch_controls() -> void:
@@ -2680,42 +2659,17 @@ func _on_touch_pause() -> void:
 
 
 func _refresh_hud() -> void:
-	if player == null or _hp_bar == null:
+	if player == null or _xp_bar == null:
 		return
-	# HP
-	var max_hp: float = maxf(1.0, player.max_hp())
-	var hp_ratio: float = clampf(player.hp / max_hp, 0.0, 1.0)
-	if _hud_changed("hp_max", max_hp):
-		_hp_bar.max_value = max_hp
-	if _hud_changed("hp_val", player.hp):
-		_hp_bar.value = player.hp
-	var color_state: int = 0 if hp_ratio > 0.5 else (1 if hp_ratio > 0.28 else 2)
-	if color_state != _hp_color_state:
-		_hp_color_state = color_state
-		var fill: StyleBoxFlat = _hp_bar.get_meta("fill_style")
-		if color_state == 0:
-			fill.bg_color = Color("#73bf80")
-		elif color_state == 1:
-			fill.bg_color = Color("#d7a84a")
-		else:
-			fill.bg_color = Color("#cf4d44")
-	var hp_text: String = "气血 %d / %d" % [int(ceil(maxf(0.0, player.hp))), int(round(max_hp))]
-	if _hud_changed("hp_text", hp_text):
-		_hp_value_label.text = hp_text
-
 	# XP & level
 	if _hud_changed("xp_max", player.xp_to_next):
 		_xp_bar.max_value = maxf(1.0, player.xp_to_next)
 	if _hud_changed("xp_val", player.xp):
 		_xp_bar.value = player.xp
-	var lvl_text: String = "境界 第 %d 重" % player.level
+	var lvl_text: String = "境界 %d 重" % player.level
 	if lvl_text != _last_level_text:
 		_last_level_text = lvl_text
 		_level_label.text = lvl_text
-	var xp_text: String = "修为 %d / %d" % [int(floor(maxf(0.0, player.xp))), int(round(player.xp_to_next))]
-	if _xp_value_label != null and xp_text != _last_xp_text:
-		_last_xp_text = xp_text
-		_xp_value_label.text = xp_text
 	var luck_text: String = "福缘 %d" % int(round(player.luck()))
 	if _luck_label != null and luck_text != _last_luck_text:
 		_last_luck_text = luck_text
@@ -2730,11 +2684,6 @@ func _refresh_hud() -> void:
 	if _coins_label != null and c_text != _last_coins_text:
 		_last_coins_text = c_text
 		_coins_label.text = c_text
-	if _hero_name_label != null and player.has_method("display_name"):
-		var hero_name: String = str(player.display_name())
-		if _hero_name_label.text != hero_name:
-			_hero_name_label.text = hero_name
-
 	# timer
 	var remaining: float = maxf(0.0, GameData.RUN_DURATION - elapsed)
 	var time_text: String = GameData.format_time(remaining)

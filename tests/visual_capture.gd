@@ -32,6 +32,17 @@ func _run() -> void:
 	game.enemies.clear()
 	game._spawn_accum = -600.0
 
+	# 代表性中期配置：检查顶部经验条/等级、左上两行兵器与心法、主角脚下血条。
+	game.player.weapons = {
+		"moon_slash": 5, "gourd_venom": 4, "thunder_seal": 3,
+		"peach_boomerang": 3, "bamboo_swords": 2, "coin_darts": 1,
+	}
+	game.player.passives = {
+		"keen_eye": 3, "breath": 3, "lucky_star": 5,
+		"light_step": 2, "swift_blade": 2, "iron_robe": 1,
+	}
+	game.player.hp = game.player.max_hp() * 0.68
+	game.player.stats_changed.emit()
 	game._ultimate_charge = 62.0
 	await create_timer(0.5).timeout
 	await _save("game_hud")
@@ -49,6 +60,7 @@ func _run() -> void:
 	game.player.passives = {
 		"keen_eye": 3, "breath": 3, "lucky_star": 5, "light_step": 2, "swift_blade": 2,
 	}
+	game.player.hp = game.player.max_hp()
 	game.player.stats_changed.emit()
 	game.state = game.State.LEVEL_UP
 	for i in range(200):

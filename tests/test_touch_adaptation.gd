@@ -123,10 +123,10 @@ func _run() -> void:
 	_ok(_game._hint_label.visible == (not _expect_touch), "keyboard bottom hint hidden on touch / shown on desktop")
 	if _expect_touch:
 		_ok(_game._hint_label.text.contains("「绝技」") and not _game._hint_label.text.contains("空格"), "hint label uses touch copy")
-		_ok(_game._loadout_panel.position == Vector2(416, 608), "loadout panel moved to bottom-center on touch")
+		_ok(_game._loadout_panel.position == Vector2(12, 54), "loadout panel pinned top-left on touch")
 		_ok(_game._dialogue_touch_row.visible, "dialogue touch buttons visible on touch")
 	else:
-		_ok(_game._loadout_panel.position == Vector2(22, 610), "loadout panel keeps bottom-left on desktop")
+		_ok(_game._loadout_panel.position == Vector2(12, 54), "loadout panel pinned top-left on desktop")
 		_ok(not _game._dialogue_touch_row.visible, "dialogue touch buttons hidden on desktop")
 
 	# ---- 浮层提示文案
@@ -154,11 +154,13 @@ func _run() -> void:
 	var ult_rect := Rect2(ULT_CENTER - Vector2(87, 87), Vector2(174, 174))
 	var dialogue_rect := Rect2(1048, 132, 100, 44)
 	var pause_rect := Rect2(1156, 132, 100, 44)
-	var status_rect := Rect2(22, 18, 372, 104)
-	var timer_rect := Rect2(390, 14, 500, 150)
-	var toast_rect := Rect2(240, 164, 800, 40)
+	var badge: Control = _game._hud.get_node("LevelBadge")
+	var level_badge_rect := Rect2(badge.position, badge.size)
+	var timer_box: Control = _game._hud.get_node("TimerBox")
+	var timer_rect := Rect2(timer_box.position, timer_box.size)
+	var toast_rect := Rect2(_game._toast_label.position, _game._toast_label.size)
 	var kill_rect := Rect2(1086, 18, 172, 106)
-	var loadout_rect := Rect2(416, 608, 448, 94)
+	var loadout_rect := Rect2(_game._loadout_panel.position, _game._loadout_panel.size)
 	var screen_rect := Rect2(0, 0, 1280, 720)
 	for pair in [["stick", stick_rect], ["ult", ult_rect], ["dialogue", dialogue_rect], ["pause", pause_rect]]:
 		var r: Rect2 = pair[1]
@@ -166,7 +168,9 @@ func _run() -> void:
 	for pair2 in [
 		["stick", stick_rect, "loadout", loadout_rect],
 		["ult", ult_rect, "loadout", loadout_rect],
-		["stick", stick_rect, "status", status_rect],
+		["stick", stick_rect, "level badge", level_badge_rect],
+		["loadout", loadout_rect, "level badge", level_badge_rect],
+		["loadout", loadout_rect, "toast", toast_rect],
 		["dialogue", dialogue_rect, "kill", kill_rect],
 		["pause", pause_rect, "kill", kill_rect],
 		["dialogue", dialogue_rect, "toast", toast_rect],
@@ -241,7 +245,7 @@ func _run() -> void:
 	await process_frame
 	_ok(_game.state == _game.State.DIALOGUE and _game._dialogue_overlay.visible, "touch 心绪 opens dialogue")
 	_ok(not tc.visible, "touch controls hidden during dialogue")
-	_ok(not _game._loadout_panel.visible, "loadout panel hidden during touch dialogue")
+	_ok(not _game._loadout_panel.visible, "loadout panel hidden during dialogue")
 	_ok(_game._dialogue_touch_row.visible and _game._dialogue_touch_row.get_child_count() == 2, "dialogue shows two touch buttons")
 	var d_next: Button = _game._dialogue_touch_row.get_child(1)
 	var d_close: Button = _game._dialogue_touch_row.get_child(0)

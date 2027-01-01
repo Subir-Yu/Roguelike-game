@@ -6,6 +6,42 @@ extends Node2D
 signal leveled_up(count: int)
 signal stats_changed
 
+
+## 主角脚下的小血条：跟随角色移动，但在镜头缩放下保持固定的屏幕像素大小。
+## 数值只在变化时重绘，避免每帧触发 CanvasItem 重绘。
+class HealthBar extends Control:
+	var ratio: float = 1.0
+	var _color_state: int = -1
+
+	func sync(current_hp: float, max_hp: float) -> void:
+		var next_ratio: float = clampf(current_hp / maxf(1.0, max_hp), 0.0, 1.0)
+		var next_state: int = 0 if next_ratio > 0.5 else (1 if next_ratio > 0.28 else 2)
+		if is_equal_approx(next_ratio, ratio) and next_state == _color_state:
+			return
+		ratio = next_ratio
+		_color_state = next_state
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		# 深色墨影描边 + 暗底，保证在亮色地面与夜战背景上都清晰可辨。
+		draw_rect(Rect2(-1.0, -1.0, w + 2.0, h + 2.0), Color(0.01, 0.015, 0.025, 0.82))
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.105, 0.075, 0.095, 0.96))
+		var filled: float = maxf(0.0, (w - 2.0) * ratio)
+		if filled <= 0.0:
+			return
+		var col: Color = Color("#73bf80")
+		if _color_state == 1:
+			col = Color("#d7a84a")
+		elif _color_state == 2:
+			col = Color("#cf4d44")
+		draw_rect(Rect2(1.0, 1.0, filled, h - 2.0), col)
+		if h > 4.0:
+			# 顶部一抹浅高光，让短血条也有朴素的体积感。
+			draw_rect(Rect2(1.0, 1.0, filled, maxf(1.0, (h - 2.0) * 0.34)), Color(1.0, 1.0, 1.0, 0.20))
+
+
 const STEP_INTERVAL: float = 0.28
 const MAGNET_PICKUP_MULT: float = 1.6
 
@@ -36,6 +72,8 @@ var slow_mult: float = 1.0
 var sprite: AnimatedSprite2D
 var shadow: Sprite2D
 var camera: Camera2D
+var hp_bar_root: Node2D
+var health_bar: HealthBar
 
 
 func setup(game_ref: Node) -> void:
@@ -51,6 +89,9 @@ func setup(game_ref: Node) -> void:
 	_build_visuals()
 	hp = max_hp()
 	xp_to_next = xp_needed(level)
+	if not stats_changed.is_connected(_sync_health_bar):
+		stats_changed.connect(_sync_health_bar)
+	_sync_health_bar()
 	_skill_timer = 2.5 if str(character_cfg().get("skill", "")) != "" else 0.0
 	_timers = {}
 	for id in weapons.keys():
@@ -76,6 +117,19 @@ func _build_visuals() -> void:
 	sprite.position = Vector2(0, 0)
 	add_child(sprite)
 	sprite.play("idle")
+
+	# 主角脚下的紧凑血条：锚定在脚底，屏幕尺寸固定为 46x7 逻辑像素。
+	hp_bar_root = Node2D.new()
+	hp_bar_root.name = "HpBarRoot"
+	hp_bar_root.position = Vector2(0, 11)
+	hp_bar_root.scale = Vector2.ONE / GameData.CAMERA_ZOOM
+	add_child(hp_bar_root)
+	health_bar = HealthBar.new()
+	health_bar.name = "HealthBar"
+	health_bar.position = Vector2(-23, 0)
+	health_bar.size = Vector2(46, 7)
+	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_bar_root.add_child(health_bar)
 
 	camera = Camera2D.new()
 	camera.position = Vector2(0, -6)
@@ -219,6 +273,7 @@ func take_damage(raw: float, source: String = "") -> void:
 		game.on_player_hurt(final)
 	if hp <= 0.0:
 		alive = false
+		_sync_health_bar()
 		if game != null and game.has_method("on_player_died"):
 			game.on_player_died()
 
@@ -272,6 +327,13 @@ func restore_snapshot(snapshot: Dictionary) -> void:
 
 
 # ------------------------------------------------------------------ loop
+func _sync_health_bar() -> void:
+	if health_bar == null:
+		return
+	health_bar.visible = alive
+	health_bar.sync(hp, max_hp())
+
+
 func _process(delta: float) -> void:
 	if not alive or game == null:
 		return
