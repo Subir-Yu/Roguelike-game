@@ -170,7 +170,7 @@
 - **石碑**：`STAGES[id].tomb_name / tomb_pos / relic` 配置。竹影血夜「镇岳石碑」位于 `(-1880,1720)`（距出生点约 2548），赤炉机坊「无相石碑」位于 `(1840,-1760)`（约 2574）；`Obstacle.kind = "stele"`（`scripts/game/obstacle.gd`，实体、可破坏、160 气血、radius 30，`_draw_stele` 随主题绘青石 / 金属碑体、须弥座、发光剑纹 / 电路与裂纹）。`game._spawn_stage_stele()` 在 `_build_world` 注册；`arena_ground.gd` 的 `_near_tomb` 在碑周围 120 内不放置箱桶 / 山石 / 小屋。
 - **招募令**：击碎时 `game.on_obstacle_destroyed` 掉出 `pickup_type = "relic"`（`relic_id` 为配置的 `iron_edict / wraith_mask`，金边令牌带「令」字、颜色随主题），地图中靠近 / 14 秒后自动吸附；`_collect_relic` 调 `MetaProgression.grant_relic` 写档并提示可招募侠客；已持有时改掉两枚气血 26 葫芦并清场。
 - **注意**：`Obstacle.take_damage` 在调用 `game.on_obstacle_destroyed` 前已置 `alive=false`；`on_obstacle_destroyed` 只检查实例有效与 `destroyed_rewarded`（防重复触发），不要再用 `ob.alive` 做入口守卫，否则不掉落。
-- **迷你地图**：`scripts/game/minimap.gd`（`class_name MiniMap`，Control 自绘）实例由 `game._build_hud()` 创建于 HUD 右上 `Vector2(1086,196)`；`WORLD_RANGE = 900`、`RADAR_RADIUS = 70`，世界坐标相对玩家按 70/900 缩放到雷达圆内并裁剪；显示玩家白蓝点、敌人红点（精英金 / Boss 橙大点，最多 160）、障碍（小屋方块 / 山石 / 可破坏物）、石碑或招募令菱形标记与脉冲光晕；目标超出范围时在圆边画指向箭头并钳制显示；底部两行显示「石碑名 · 方位」（`_dir_text` 八方位：东 / 东南 / 南 / 西南 / 西 / 西北 / 北 / 东北）与「约 N 步」；鼠标过滤忽略，不拦截触屏。桌面上始终可见，触屏模式下位于顶部按钮下方、不压摇杆 / 绝技 / 对话暂停按钮。`tests/test_stele_minimap.gd` 覆盖。
+- **迷你地图**：`scripts/game/minimap.gd`（`class_name MiniMap`，Control 自绘）实例由 `game._build_hud()` 创建于 HUD 右上 `Vector2(1086,196)`；`WORLD_RANGE = 900`、`RADAR_RADIUS = 70`，世界坐标相对玩家按 70/900 缩放到雷达圆内并裁剪；**只显示玩家白蓝点、敌人红点（精英金 / Boss 橙大点，最多 160）、石碑或招募令菱形标记与脉冲光晕**；按用户要求不绘制河流、木桥等地形，也不绘制小屋、山石、箱桶、机关等障碍 / 可破坏物点位，雷达保持干净。目标超出范围时在圆边画指向箭头并钳制显示；底部两行显示「石碑名 · 方位」（`_dir_text` 八方位：东 / 东南 / 南 / 西南 / 西 / 西北 / 北 / 东北）与「约 N 步」；鼠标过滤忽略，不拦截触屏。桌面上始终可见，触屏模式下位于顶部按钮下方、不压摇杆 / 绝技 / 对话暂停按钮。`tests/test_stele_minimap.gd` 覆盖。
 
 ### 6.2 局外大招（`GameData.ULTIMATES`、修行阁）
 

@@ -88,6 +88,11 @@ func _run() -> void:
 		_check(mm._dir_text(Vector2(0, 1)) == "南", "_dir_text 南正确")
 		_check(mm._dir_text(Vector2(1, -1)) == "东北", "_dir_text 东北正确")
 		_check(mm._dir_text(Vector2(0, 0)) == "东", "_dir_text 零向量回退东")
+		# 雷达只保留玩家 / 敌人 / 石碑指引，不再绘制河流、木桥与障碍点位
+		var mm_src: String = FileAccess.get_file_as_string("res://scripts/game/minimap.gd")
+		_check(mm_src.find("RIVER_VISUAL_HALF") == -1 and mm_src.find("bridges_in_range") == -1, "迷你地图不绘制河流与木桥")
+		_check(mm_src.find("draw_rect(hr") == -1 and mm_src.find("draw_circle(c + sp") == -1 and mm_src.find("destructible") == -1, "迷你地图不绘制障碍与可破坏物点位")
+		_check(mm_src.find("stele_pos") != -1 and mm_src.find("招募令") != -1, "迷你地图保留石碑与招募令方位指引")
 
 	# 3) 击碎石碑 → 掉落招募令 → 拾取写入存档
 	var meta: Node = root.get_node("MetaProgression")
@@ -136,4 +141,3 @@ func _run() -> void:
 	await process_frame
 	print("RESULT stele_minimap passes=%d failures=%d" % [passes, failures])
 	quit(1 if failures > 0 else 0)
-

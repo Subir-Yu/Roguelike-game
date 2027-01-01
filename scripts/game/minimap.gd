@@ -1,7 +1,8 @@
 class_name MiniMap
 extends Control
 ## 右上角迷你地图（环形雷达）。
-## 只读 game 状态并自绘：玩家周围的地形/障碍、敌人，以及远处「招募令石碑」的方位与距离。
+## 只读 game 状态并自绘：玩家、敌人，以及远处「招募令石碑」的方位与距离。
+## 不绘制河流、木桥等地形与任何障碍/可破坏物点位，避免雷达被静物标记占满。
 ## 石碑超出雷达范围时，标记钉在雷达外沿并附方向箭头；纯展示控件，不拦截任何输入。
 
 const BODY_FONT = preload("res://assets/fonts/ZCOOLXiaoWei-Regular.ttf")
@@ -61,46 +62,17 @@ func _draw() -> void:
 	var pp: Vector2 = player.global_position
 	var scale_f: float = rr / WORLD_RANGE
 
-	# ---- 竹夜地图：河道与横跨木桥（只画进雷达圆内的部分）
-	if str(game.get("stage_id")) == "bamboo_night":
-		var river_r: float = GameData.RIVER_VISUAL_HALF * scale_f
-		var wy: float = floor((pp.y - WORLD_RANGE) / 36.0) * 36.0
-		while wy <= pp.y + WORLD_RANGE:
-			var rel_r: Vector2 = Vector2(GameData.river_x(wy) - pp.x, wy - pp.y) * scale_f
-			if rel_r.length() <= rr - 2.0:
-				draw_circle(c + rel_r, river_r, Color(0.16, 0.42, 0.52, 0.75))
-			wy += 36.0
-		for by in GameData.bridges_in_range(pp.y - WORLD_RANGE, pp.y + WORLD_RANGE):
-			var rel_b: Vector2 = Vector2(GameData.river_x(by) - pp.x, by - pp.y) * scale_f
-			if rel_b.length() <= rr - 6.0:
-				var half_b: float = GameData.BRIDGE_HALF_LENGTH * scale_f
-				var br := Rect2(c + rel_b - Vector2(half_b, 1.6), Vector2(half_b * 2.0, 3.2))
-				draw_rect(br, Color(0.86, 0.68, 0.42, 0.98))
-				draw_rect(br, Color(0.22, 0.14, 0.08, 0.95), false, 1.0)
-
-	# ---- 实体障碍/可破坏物
+	# ---- 只定位石碑目标；河流、木桥与障碍/可破坏物点位均不在雷达上显示
 	var stele_pos: Vector2 = Vector2.INF
 	var stele_name: String = "古石碑"
 	for ob in game.get("obstacles"):
 		if not is_instance_valid(ob) or not bool(ob.get("alive")):
 			continue
-		var kind: String = str(ob.get("kind"))
-		if kind == "stele":
+		if str(ob.get("kind")) == "stele":
 			stele_pos = ob.global_position
 			if "display_name" in ob:
 				stele_name = str(ob.display_name)
-			continue
-		var sp: Vector2 = (ob.global_position - pp) * scale_f
-		if sp.length() > rr - 4.0:
-			continue
-		if kind == "hut":
-			var hr := Rect2(c + sp - Vector2(4.0, 4.0), Vector2(8.0, 8.0))
-			draw_rect(hr, Color(0.78, 0.62, 0.42, 0.95))
-			draw_rect(hr, Color(0.25, 0.17, 0.1, 0.9), false, 1.0)
-		elif kind == "rock":
-			draw_circle(c + sp, 2.6, Color(0.58, 0.62, 0.68, 0.9))
-		elif bool(ob.get("destructible")):
-			draw_rect(Rect2(c + sp - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color(0.82, 0.66, 0.38, 0.72))
+			break
 
 	# ---- 敌人（红点 / 精英金点 / 首领橙红大点）
 	var drawn: int = 0

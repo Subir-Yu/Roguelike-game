@@ -25,7 +25,7 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 | :--- | :--- | :--- |
 | `tests/test_progression_fusion.gd` | 纯数据 / 逻辑，headless | **49 PASS / 0 FAIL**，退出码 0（30 分钟排期断言已更新） |
 | `tests/test_boss_telegraph.gd` | Boss 数据驱动招式 / 地面预警 / 走位躲避，headless | **43 PASS / 0 FAIL**，退出码 0（Boss 气血 2400/10000/42000、排期 420/960/1620 断言已更新） |
-| `tests/test_stele_minimap.gd` | 石碑 / 招募令 / 迷你地图，headless | **45 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
+| `tests/test_stele_minimap.gd` | 石碑 / 招募令 / 迷你地图，headless | **48 PASS / 0 FAIL**，退出码 0（2027-01-01 迷你地图精简后重跑） |
 | `tests/test_roster_art.gd` | 侠客专属美术回归（四名侠客 AI 立绘 / 专属兵器图谱 / 像素帧与图标回退），headless | **38 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_meta_progression.gd` | 局外逻辑 + 存档读写，headless | **49 PASS / 0 FAIL**，退出码 0（2026-12-31 重跑） |
 | `tests/test_audio_director.gd` | 音频合成 / 调度，headless | `AUDIO_TEST_SUMMARY failures=0`，退出码 0（2026-12-31 单独重跑） |
@@ -76,7 +76,7 @@ Linux / macOS 下把上述三个环境变量按普通 `VAR=value command` 方式
 - `tools/art/verify_art.py`：`ENV_TILES = {floor_foundry}` 要求 256×256 RGB/RGBA 且完全不透明；`ENV_PROPS`（13 个，含 `hut_0/1/2` 与 `bridge`）要求 RGBA、同时存在透明（alpha=0）与完全不透明（alpha=255）像素并落在各自尺寸区间。实际运行 `29 个覆盖文件… 全部通过`，退出码 0。`tools/art/process_map_ai_art.py` 的 `TILES` 同步删除 `road_bamboo`。
 - `tests/test_environment_features.gd` 现 **74 PASS / 0 FAIL**：`_road_layer` 已挂载、材质为含 `road_cy` 的 `ShaderMaterial`、`environment/road_bamboo.png` 不存在（不再使用位图）、`_foundry_tex` 已加载、机坊底图 256×256 且 `detect_alpha()==ALPHA_NONE`、9 张摆件/可破坏物贴图存在且尺寸正确、四角透明、中心不透明；另断言 `GameData.road_y` 在桥两端（`cx±150`）与桥心 `y=92.9` 同高、`RoadLayer._road_cy` 与 `arena_ground._path_y` 同值、着色器 `u_bridge=(cx, 92.9, 150, 510)` 与几何一致、桥外 `±510px` 处接回 `road_base_y` 原弯道。
 - 真实窗口采集 `tests/capture_map_art.gd`（`MINGYUE_STAGE=bamboo_night|iron_foundry`）输出 `tests/shots/map_bamboo_night.png` 与 `map_iron_foundry.png`（各 1280×720）：人工查看确认竹影土路呈像素风世界坐标噪声土路，沿弯道自然弯曲并带两道车辙，无横向贴图条纹；机坊钢板无缝平铺并保留热流灯带；两关的岩石、竹/铁箱、竹/铁桶、机关、招募石碑贴图全部正常渲染，无白块、无洋红边，阴影与受损叠层可见。
-- 回归：`test_environment_features.gd` 74 PASS / 0 FAIL；`test_stele_minimap.gd` 45 PASS / 0 FAIL（隔离 `MINGYUE_SAVE_PATH` 重跑）；`test_progression_fusion.gd` 49 PASS / 0 FAIL；`tools/art/verify_art.py` 29 个覆盖全部通过（退出码 0）。
+- 回归：`test_environment_features.gd` 74 PASS / 0 FAIL；`test_stele_minimap.gd` **48 PASS / 0 FAIL**（隔离 `MINGYUE_SAVE_PATH` 重跑，新增 3 条断言确认迷你地图不绘制河流 / 木桥与障碍 / 可破坏物点位、且保留石碑与招募令指引）；`test_progression_fusion.gd` 49 PASS / 0 FAIL；`tools/art/verify_art.py` 29 个覆盖全部通过（退出码 0）。
 - 桥路对齐后的真实窗口截图（`MINGYUE_STAGE=bamboo_night`）已覆盖 `tests/shots/map_bamboo_night.png`（1280×720，333,437 字节），确认土路在木桥跨度内居中并与桥面平齐。
 
 ### `test_boss_telegraph.gd` —— Boss 招式与地面预警回归
@@ -127,7 +127,7 @@ MINGYUE_SAVE_PATH=/tmp/qa/progress.cfg MINGYUE_SETTINGS_PATH=/tmp/qa/settings.cf
   path/to/Godot --headless --path . --script tests/test_stele_minimap.gd
 ```
 
-无窗口进入真实 `game.tscn`（依次 `MINGYUE_STAGE=bamboo_night` 与 `iron_foundry`），覆盖：两关 `STAGES` 配置的 `tomb_name` / `relic` / `tomb_pos`（距出生点 > 1800，实际约 2548 / 2546）与 `RELICS` 招募令名称、`令` 字图标；角色解锁仍绑定 `iron_edict / wraith_mask`（旧存档兼容）；竹影血夜与赤炉机坊均生成 `kind="stele"` 的实体可破坏障碍、不再生成 coffin、石碑不可站立且弹幕扫描被阻挡、出生点附近可通行；HUD 中 `MiniMap` 存在、尺寸 172×208、位于 1280×720 画面内且不压击杀面板与对话 / 暂停按钮；`_dir_text` 八方位；击碎石碑后掉出对应招募令拾取物、`_collect_relic` 写入局外存档并满足非金币解锁条件、仅持招募令且金币不足不能解锁。运行需隔离 `MINGYUE_SAVE_PATH`，测试会写入招募令。当前 45 项 PASS / 0 FAIL。
+无窗口进入真实 `game.tscn`（依次 `MINGYUE_STAGE=bamboo_night` 与 `iron_foundry`），覆盖：两关 `STAGES` 配置的 `tomb_name` / `relic` / `tomb_pos`（距出生点 > 1800，实际约 2548 / 2546）与 `RELICS` 招募令名称、`令` 字图标；角色解锁仍绑定 `iron_edict / wraith_mask`（旧存档兼容）；竹影血夜与赤炉机坊均生成 `kind="stele"` 的实体可破坏障碍、不再生成 coffin、石碑不可站立且弹幕扫描被阻挡、出生点附近可通行；HUD 中 `MiniMap` 存在、尺寸 172×208、位于 1280×720 画面内且不压击杀面板与对话 / 暂停按钮；`_dir_text` 八方位；迷你地图只保留玩家 / 敌人 / 石碑指引（源码断言不再引用河流 `RIVER_VISUAL_HALF`、桥位 `bridges_in_range`、障碍 / 可破坏物点位绘制代码，且保留石碑目标与「招募令」文字）；击碎石碑后掉出对应招募令拾取物、`_collect_relic` 写入局外存档并满足非金币解锁条件、仅持招募令且金币不足不能解锁。运行需隔离 `MINGYUE_SAVE_PATH`，测试会写入招募令。当前 48 项 PASS / 0 FAIL。
 
 ### `test_touch_adaptation.gd` —— 触屏 / 移动端适配回归
 
